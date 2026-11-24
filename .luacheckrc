@@ -117,7 +117,7 @@ local wow_read_globals = {
     "UnitName",
     "UnitSetRole",
     "date",
-    "issecretvalue", "canaccessvalue", "GameFontNormalSmall", "GameFontHighlightSmall", "geterrorhandler", "C_QuestLog", "QuestLogPushQuest", "QuestMapFrame_OpenToQuestDetails", "ToggleQuestLog", "WorldMapFrame", "C_EncounterJournal", "EJ_GetEncounterInfoByIndex", "EJ_GetInstanceForMap", "GetNumQuestLogEntries", "GetQuestLogTitle", "C_Map", "UiMapPoint", "C_SuperTrack", "UnitPosition", "CreateVector2D", "GetInstanceInfo",
+    "issecretvalue", "canaccessvalue", "GameFontNormalSmall", "GameFontHighlightSmall", "GameFontNormal", "GameFontDisableSmall", "UnitFactionGroup", "geterrorhandler", "C_QuestLog", "QuestLogPushQuest", "QuestMapFrame_OpenToQuestDetails", "ToggleQuestLog", "WorldMapFrame", "C_EncounterJournal", "EJ_GetEncounterInfoByIndex", "EJ_GetInstanceForMap", "GetNumQuestLogEntries", "GetQuestLogTitle", "C_Map", "UiMapPoint", "C_SuperTrack", "UnitPosition", "CreateVector2D", "GetInstanceInfo",
     "strsplit",
     "time",
 }
@@ -141,7 +141,7 @@ files["wow/"] = {
     },
 }
 
-local probe_read_globals = { "GetLFGRoles", "LFGInvitePopupAccept_OnClick", "LFGInvitePopup_Show", "SetLFGRoles",
+local probe_read_globals = { "GetFileIDFromPath", "GetQuestsCompleted", "GetLFGRoles", "LFGInvitePopupAccept_OnClick", "LFGInvitePopup_Show", "SetLFGRoles",
     "ChannelBan", "ChannelUnban", "DisplayChannelOwner", "GetChannelDisplayInfo", "GetChannelRosterInfo",
     "GetNumChannelMembers", "GetNumDisplayChannels", "SetChannelOwner", "SetChannelPassword",
     "SetSelectedDisplayChannel", "C_Club", "DEFAULT_CHAT_FRAME", "ChannelModerator",

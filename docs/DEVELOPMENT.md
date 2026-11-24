@@ -17,7 +17,7 @@ The addon by part, with its main files. `/bugscan` scans a part by it, so it nam
 | Join a group | Asking leaders to invite the player, reading their answers | `wow/lfgapply`; `core/asks`, `replies` |
 | Leading and wishes | Class choices and the level limit | `wow/partycompose`, `partylevels`; `core/compose`, `levels`, `classes` |
 | In the group | Places, roles, specs, entrance, bosses, replacements, taking the lead | `wow/group`, `groupview`, `groupplaces`, `run`, `takelead`, `partystatus`, `partyroles`, `rolesync`, `spec`, `inspectspec`, `entrances`, `zonemap`; `core/specs` |
-| Quests | The questing queue, finding and sharing quests | `wow/quests`, `questqueue`, `questfinder`, `questgroup`, `questshare`; `core/questmatch` |
+| Quests | The questing queue, finding and sharing quests, dungeon quests to pick up | `wow/quests`, `questqueue`, `questfinder`, `questgroup`, `questshare`, `questprep`; `core/questmatch`, `dungeonquests`, `dungeonquestdata` |
 | Battlegrounds | The battleground tab and its search | `wow/bgqueue`, `bgfinder`; `core/battlegrounds`, `bgmatch` |
 | Window and UI | The window, status, notices, the demo | `wow/ui/`, `wow/status`, `notify`, `demo` |
 | Other | Commands, bug report, log, languages, translations | `wow/slash`, `diagnostics`, `log`, `matchlanguages`, `playstyle`, `party`; `core/locale`, `languages`, `playstyles`, `locales/` |
@@ -26,7 +26,7 @@ The addon by part, with its main files. `/bugscan` scans a part by it, so it nam
 
 - `core/` – pure Lua 5.1, no WoW API: protocol, queue, matchmaking, election, proposals, engine
 - `wow/` – thin WoW layer: hidden channel, send queue, invites, `/fg` commands (`/dq` still works); `wow/ui/` window and proposal popup;
-  the main window is `wow/ui/window.lua` plus its parts in `wow/ui/window/` (shared, card, setup, compose, levels,
+  the main window is `wow/ui/window.lua` plus its parts in `wow/ui/window/` (shared, card, setup, dungeonquests, compose, levels,
   quests, battlegrounds, tabs). It is one screen per tab that stays the same while choosing, searching and in a
   group: the tabs (not in a group Forever Groups follows), the role tiles with join/lead and the playstyle (`W.layoutChoices`), then the
   status (`W.layoutStatus` in `card.lua`: a title line such as "In queue 4:31 as DPS" with the crown when leading,
@@ -41,8 +41,8 @@ The addon by part, with its main files. `/bugscan` scans a part by it, so it nam
   listing and, for a member whose leader has no addon, Make me leader. A party member sees the status and places
   without role tiles. When a group Forever Groups follows starts (a run, a questing group) the window turns to its
   tab (`W.followGroupTab`), and the tabs make way while it lasts (`W.paintTabs` returns false, the inner panel
-  moves up under the title bar: `W.fitInset`, `W.insetTop`), since a group leaves the other queues. The connection is a dot in the title bar, left
-  of the close button, with its word only while not plainly connected (`W.refreshConnection`); there is no
+  moves up under the title bar: `W.fitInset`, `W.insetTop`), since a group leaves the other queues. A gear in the title bar, left of the close
+  button, opens and closes the settings (`ui.settingsButton`); the connection is a dot on the left of the title bar, after the round icon, with its word ("Online" when plainly connected; `W.refreshConnection`); there is no
   connecting card; while connecting the dot pulses (an OnUpdate on the bar) and the join button reads
   "Connecting...". Hovering a member's place while a leader sets up the party tells the roles they are queued for
   and where those come from (`PartyRoles.sourceOf`)
@@ -398,7 +398,7 @@ take part and are told to update.
 Players are grouped by the language of their WoW client, as in WoW's Group Finder (`core/languages.lua`,
 `wow/matchlanguages.lua`). The own language is `GetLocale()` as the Group Finder names it (enGB → enUS, esMX →
 esES, ptPT → ptBR); the player is grouped only with players of their own language unless they tick others in
-Settings → Groups, "Languages you are matched with" (`db.languages`, a set of the extra codes; the old
+Settings → Languages, "Languages you are matched with" (`db.languages`, a set of the extra codes; the old
 `db.ownLanguageOnly` is cleared on load). The boxes are the codes `C_LFGList.GetAvailableLanguageSearchFilter()`
 offers when the window shows (else enUS, deDE, esES, frFR, ruRU, ptBR), the own one ticked, greyed out and marked
 "(your language)"; names are translated texts, not native ones (Western fonts have no Cyrillic).
@@ -959,7 +959,8 @@ is first opened): `world map strata: …, toplevel: …`.
 (left when there is no room on the screen), with a tab between them (`QueueWindow.attach`, made with the main window:
 the Group Finder eye and an arrow that points the way the drawer moves) that opens and closes it. It opens with the
 main window unless the player closed it (the tab, its close button or Escape while the main window stays:
-`db.whoClosed`); `/fg queue` opens it. Opening with the main window doesn't search (that can come from code; a
+`db.whoClosed`); `/fg queue` opens it. A search started with Find group (or Find replacement) on any tab closes it
+(`QueueWindow.collapse`); that is not remembered as closed, so it opens with the main window next time. Opening with the main window doesn't search (that can come from code; a
 search must follow a click), the tab and `/fg queue` do. `Window.refresh` also refreshes it, so it follows the main
 window's tab, roles and dungeons, and so do new Group Finder results (`LfgList.onUpdate`). Ticking a dungeon the
 last search didn't ask for searches at once (`LfgList.searchIfMissing`, from that click); unticking only filters. It moves with the main window and hides with it. No tabs and no part per source: two tables that each hold both sources, **Groups** (Forever Groups' queued
@@ -1050,7 +1051,7 @@ not on the Quests tab.
   other inviters are never accepted.
 - **Taskbar flash:** proposals and invites flash the WoW icon in the taskbar and play a sound (`wow/notify.lua`).
 - **Dungeon quests:** the dungeon table shows how many quests from the quest log belong to each dungeon (the quest
-  log's area headers; `wow/quests.lua`).
+  log's area headers; `wow/quests.lua`), as WoW's ? quest icon and the number (`cell.quests`).
 - **Group complete:** the leader's own notice, sound and waypoint, and one "Group complete for … Meet at the
   entrance." in party chat (`partyComplete`); not that party line again when a replacement completes a group that was
   complete before (`announce(again)` in `wow/groupview.lua`: the party met already).
@@ -1108,7 +1109,7 @@ not on the Quests tab.
   followed then is let go (`GroupView.forget`), so a party that stayed together after a run and searches the same
   dungeon again builds a new group: no bosses in the invite whisper, and Stop lets go of it as of any group never
   complete instead of offering "Find replacement". Why a run ends or starts over is logged ("run ended: …", "run kept until the party is known"). A dungeon's boss count comes from WoW's
-  Adventure Guide when it lists the dungeon, else from finished runs (the most ever killed in one run). When someone leaves the full group before every known boss is down, the leader gets a popup to
+  Adventure Guide when it lists the dungeon, else the built-in count (`core/dungeons.lua`), raised by finished runs (the most ever killed in one run). A rare spawn's kill (`Dungeons.isRareBoss`, names from OneForAll's data with its German and Spanish names) is not counted ("rare boss down, not counted: …"), so it can't raise that number. When someone leaves the full group before every known boss is down, the leader gets a popup to
   queue the group for a replacement (Forever Groups and the Group Finder, the leaver excluded); with
   `db.autoReplace` that happens without the popup. Only the popup's click searches the Group Finder; without it the
   filler starts from the current results and `wow/keysearch.lua` refreshes them on the next key press. While the
@@ -1135,7 +1136,7 @@ searches after the filler started, so the one search covers the run's dungeon.
 
 What the player reads is translated: `core/locale.lua` keeps the translations (`locales/deDE.lua`, `esES.lua` for
 esES and esMX, `ruRU.lua`) keyed by the English text, and `ns.L["English text"]` gives the player's language
-(`db.language` from Settings → Display → Language, else `GetLocale`), English when a text has none. Texts set once
+(`db.language` from Settings → Languages → "Language of Forever Groups", else `GetLocale`), English when a text has none. Texts set once
 when a window is built follow a new choice after a /reload, which the settings offer in a popup. Placeholders keep their order (Lua's `string.format` has no positional
 arguments). `Log.info`/`Log.warn` translate their format themselves (the saved log stays English), and so do the
 widgets for their labels and tooltips (`Widgets.button`, `check`, `header`, `link`, `tab`, `window`, `tooltip`) and
@@ -1155,7 +1156,13 @@ roles looked for (`Spec.myLabel(roles)`: a Feral druid looking as healer is a Re
 several specs could). A sentence whose placeholder is empty is dropped, `|` escapes are stripped and
 the text is cut at 255 bytes. Sent messages start with `[Forever Groups]` (the ask to a leader ends with
 "(Forever Groups)"), so incoming whispers with that mark are ignored. The settings window (`wow/ui/settings.lua`) has
-the tabs Groups, Messages and Display.
+a menu of subjects on the left (`PAGES`: Finding groups, Languages, Joining, In the group, Messages, Display, Sound,
+Advanced) and the chosen one's page on the right: its title, a line on what it is about (`intro`), and per option
+its check box with a line under it that says what it does (`desc`, measured with `GetStringHeight` so the next
+option starts below it; greyed with the option while its parent is off). The longer explanation stays in the
+option's tooltip (`tip`). The last page shown is `db.settingsTab`; an unknown one (such as the old "groups") opens
+the first. Opened from the gear in the main window's title bar, the minimap button's right-click or `/fg settings`.
+`tools/localekeys.lua` also reads the `desc` and `intro` fields.
 
 ### In the group
 
@@ -1180,6 +1187,40 @@ the tabs Groups, Messages and Display.
   show "inside" or the distance to the entrance even when the player is already inside.
 - **Secret values:** during boss fights Midnight makes chat event arguments secret (strings that error on any string
   operation). `wow/events.lua` replaces them with nil before any handler sees them (`ns.isSecret`).
+
+### Dungeon quests to pick up
+
+- **Data:** `core/dungeonquestdata.lua` is written by `tools/dungeonquests.lua` from the ForeverDungeonJournal addon's
+  data (`.lua51/bin/lua tools/dungeonquests.lua "<AddOns>/ForeverDungeonJournal" > core/dungeonquestdata.lua`; run it
+  again after a journal update). Only facts: quest id, English name, level and required level, faction, class, races
+  left out, the quest giver's name (or the item or object that starts it) and map position (`uiMapID`, x, y), inside
+  the dungeon, the chain steps to do first, quests that count it as done (`doneBy`) or make it unavailable (`lostIf`).
+  Left out at generation: quests not on Forever, hidden chain steps, repeatable, profession and reputation quests.
+  A quest can belong to two dungeons.
+- **Who gets what:** `DungeonQuests.toGet(wanted, player)` (`core/dungeonquests.lua`): the player's faction, class
+  and race; level at least the required level; not grey (the classic grey levels, `DungeonQuests.greyLevel`); not
+  done (`C_QuestLog.IsQuestFlaggedCompleted`, works on Forever, `/fgp questdata` 2026-11-24) nor in the log. Behind a
+  chain the first step not done stands in for the quest (with that step's giver and required level); a step in the
+  log counts the quest as in the log; a step that is itself a listed quest of the wanted dungeons, or already shown
+  for another quest, is not shown again.
+- **In the log and done:** `DungeonQuests.list` adds the wanted dungeons' quests in the log ("log", with the chain
+  step when only that is) and done ("done"), whatever their level; the row leaves the done ones out.
+- **Where:** `wow/questprep.lua` (`QuestPrep.lines`) orders a dungeon's quests to get by the quest giver's zone: the
+  player's zone first, then by zone steps from it (`ZoneMap.stepsFrom`, the borders of `wow/zonemap.lua`), inside
+  the dungeon and unknown places last; then those in the log. `QuestPrep.summary` counts them for the row. Names come
+  from the client (`C_QuestLog.GetTitleForQuestID`, in the client's language) once it has them
+  (`RequestLoadQuestByID` the first time, `QUEST_DATA_LOAD_RESULT`), the English name until then. Waypoint sets
+  `C_Map.SetUserWaypoint` and the arrow (`Entrances.setWaypointAt`; pin and arrow seen on Forever, 2026-11-24). WoW
+  keeps one waypoint at a time.
+- **Rows:** `wow/ui/window/dungeonquests.lua`. A detailed dungeon row has an arrow before its name (`cell.fold`,
+  shown when there are quests to get or in the log; the name moves `W.FOLD_WIDTH` right) and the ! count
+  (`cell.toGet`); both fold the row open (`W.toggleQuests`, kept in `charDb.openQuests`). Under it a block
+  (`cell.questBlock`, a child of the cell, so it hides with it): "Dungeon quests · 5 to get · 2 in your quest log",
+  then lines of 22 with the ! or ? icon, the name, "giver · zone", and a Waypoint button (to get), "In dungeon"
+  (starts inside), "In quest log", or a green "Complete" once the quest itself (not just a chain step) is done in the
+  log (`QuestGroup.progressOf`: `C_QuestLog.IsComplete` or all objectives); a chain's open step on a grey "first: …" line under its quest, with the
+  button. At most 6 lines, the mouse wheel scrolls ("1-6 of 9, scroll for more"). `W.layoutCells` stacks the blocks
+  between the rows, so the main window grows with them. Quest log, level and zone changes refresh it (0.3 s).
 
 ### Test tools
 

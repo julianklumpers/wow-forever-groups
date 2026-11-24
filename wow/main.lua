@@ -616,6 +616,7 @@ ns.on("ADDON_LOADED", function(name)
     ns.Diagnostics.init()
     ns.QuestGroup.init()
     ns.Entrances.init()
+    ns.QuestPrep.init()
     ns.Matchmaker.zoneDistance = ns.ZoneMap.distance
     ns.Matchmaker.levelRange = function(id)
         local dungeon = ns.Dungeons.get(id)

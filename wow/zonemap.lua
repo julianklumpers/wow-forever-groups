@@ -192,6 +192,23 @@ function ZoneMap.areaDistance(dungeon, area)
     return zone and info.steps[zone] or nil, info.most
 end
 
+-- The zone a map lies in (a city's map climbs to its zone), or nil.
+function ZoneMap.zoneOfMap(map)
+    if not current() then
+        return nil
+    end
+    return zoneOf(map)
+end
+
+-- Steps from a zone to every zone it reaches: { [zone] = steps }, or nil.
+function ZoneMap.stepsFrom(zone)
+    local map = current()
+    if not map or not zone then
+        return nil
+    end
+    return (Zones.steps(map.near, { zone }))
+end
+
 -- The zone a party member is in (a party unit), or nil when not known.
 function ZoneMap.unitZone(unit)
     if not current() then

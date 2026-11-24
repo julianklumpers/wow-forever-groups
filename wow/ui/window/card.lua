@@ -117,7 +117,7 @@ function W.refreshConnection()
     local color = CONNECTION_COLORS[connection.state]
     Widgets.paintDot(bar.dot, color)
     local plain = connection.state == "connected" and not newer
-    bar.label:SetText(plain and "" or L[connection.text])
+    bar.label:SetText(plain and L["Online"] or L[connection.text])
     bar.label:SetTextColor(color[1], color[2], color[3])
     bar.info = connection
     -- The dot pulses while connecting, so the window shows it is on its way.
@@ -493,36 +493,65 @@ function W.layoutActions(y)
     return y - ACTION_HEIGHT - W.SPACE.l
 end
 
--- The channel connection in the title bar, left of the close button: a dot
--- in the state's colour, with its word only while it is not simply
--- connected (connecting, a problem, an update out); details on hover.
+-- The panel's title bar and border are frames of their own; on the close
+-- button's level a title bar button is drawn above them.
+local function onCloseLevel(target)
+    local close = W.frame.CloseButton
+    local level = close and close.GetFrameLevel and close:GetFrameLevel()
+    if type(level) == "number" then
+        target:SetFrameLevel(level)
+    end
+end
+
+-- A gear in the title bar, left of the close button, that opens the settings.
+local function buildSettingsButton()
+    local button = CreateFrame("Button", nil, W.frame)
+    button:SetSize(16, 16)
+    if W.frame.CloseButton then
+        button:SetPoint("RIGHT", W.frame.CloseButton, "LEFT", -2, 0)
+    else
+        button:SetPoint("TOPRIGHT", W.frame, "TOPRIGHT", -32, -4)
+    end
+    onCloseLevel(button)
+    local icon = button:CreateTexture(nil, "ARTWORK")
+    icon:SetAllPoints()
+    icon:SetAtlas("OptionsIcon-Brown")
+    button.icon = icon
+    button:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    button.iconLabel = "Settings"
+    button:SetScript("OnClick", function()
+        ns.Settings.toggle()
+    end)
+    Widgets.tooltip(button, "Settings", "Opens the settings: the languages you are matched with, WoW's Group "
+        .. "Finder, joining, your messages and the display.")
+    ui.settingsButton = button
+end
+
+-- The channel connection on the left of the title bar, after the round
+-- icon: a dot in the state's colour and its word ("Online", "Connecting...",
+-- a problem, an update out); details on hover.
 local function buildConnection()
     local bar = CreateFrame("Frame", nil, W.frame)
     bar:SetSize(1, 16)
-    if W.frame.CloseButton then
-        bar:SetPoint("RIGHT", W.frame.CloseButton, "LEFT", -4, 0)
-        -- The panel's title bar and border are frames of their own; on the
-        -- close button's level the dot is drawn above them.
-        local level = W.frame.CloseButton.GetFrameLevel and W.frame.CloseButton:GetFrameLevel()
-        if type(level) == "number" then
-            bar:SetFrameLevel(level)
-        end
+    if W.frame.icon then
+        bar:SetPoint("LEFT", W.frame.icon, "RIGHT", 6, 0)
     else
-        bar:SetPoint("TOPRIGHT", W.frame, "TOPRIGHT", -32, -4)
+        bar:SetPoint("LEFT", W.frame, "TOPLEFT", 14, -12)
     end
+    onCloseLevel(bar)
     ui.connectionBar = bar
-    bar.label = Widgets.text(bar, "GameFontNormalSmall", "RIGHT")
-    bar.label:SetPoint("RIGHT", bar, "RIGHT", 0, 0)
     bar.dot = Widgets.dot(bar)
-    bar.dot:SetPoint("RIGHT", bar.label, "LEFT", -5, 0)
+    bar.dot:SetPoint("LEFT", bar, "LEFT", 0, 0)
+    bar.label = Widgets.text(bar, "GameFontNormalSmall")
+    bar.label:SetPoint("LEFT", bar.dot, "RIGHT", 5, 0)
     local hover = CreateFrame("Frame", nil, bar)
     hover:SetPoint("TOPLEFT", bar.dot, "TOPLEFT", -6, 6)
-    hover:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 4, -2)
+    hover:SetPoint("BOTTOMRIGHT", bar.label, "BOTTOMRIGHT", 6, -4)
     hover:EnableMouse(true)
     hover:SetScript("OnEnter", function(self)
         local info = bar.info
         if info and GameTooltip then
-            GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
+            GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
             GameTooltip:SetText(string.format(L["Forever Groups channel: %s"], L[info.text]))
             GameTooltip:AddLine(L[info.detail], 1, 1, 1, true)
             if ns.engine then
@@ -562,6 +591,7 @@ local function hideTooltip()
 end
 
 function W.buildStatus()
+    buildSettingsButton()
     buildConnection()
     local frame = W.frame
     ui.statusCrown = frame:CreateTexture(nil, "ARTWORK")

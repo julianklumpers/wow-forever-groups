@@ -706,6 +706,15 @@ local function buildEnv(world, client)
         end
         return nil, nil
     end
+    env.UnitRace = function(unit)
+        local race = unit == "player" and (client.race or "Human") or nil
+        return race, race
+    end
+    env.UnitFactionGroup = function(unit)
+        if unit == "player" then
+            return client.faction or "Alliance", client.faction or "Alliance"
+        end
+    end
     env.GetPlayerInfoByGUID = function(guid)
         local token = client.guids[guid]
         if token then
@@ -831,7 +840,17 @@ local function buildEnv(world, client)
         SetSelectedQuest = function(id)
             client.selectedQuest = id
         end,
+        -- questTitles: titles the client has only after RequestLoadQuestByID.
+        RequestLoadQuestByID = function(id)
+            client.questLoads = client.questLoads or {}
+            client.questLoads[#client.questLoads + 1] = id
+            client.loadedQuests = client.loadedQuests or {}
+            client.loadedQuests[id] = true
+        end,
         GetTitleForQuestID = function(id)
+            if client.questTitles and client.questTitles[id] then
+                return client.loadedQuests and client.loadedQuests[id] and client.questTitles[id] or nil
+            end
             if World.QUEST_TITLES[id] then
                 return World.QUEST_TITLES[id]
             end
@@ -1072,6 +1091,13 @@ local function buildEnv(world, client)
     end
     function methods.GetStringWidth(widget)
         return #(widget.text or "") * 7
+    end
+    -- Wrapped at the width set on it, 12 per line, as WoW measures it.
+    function methods.GetStringHeight(widget)
+        local width = widget.width
+        local full = #(widget.text or "") * 7
+        local lines = (type(width) == "number" and width > 0) and math.max(1, math.ceil(full / width)) or 1
+        return lines * 12
     end
     function methods.SetFontObject(widget, font)
         widget.font = font

@@ -233,6 +233,7 @@ function Window.onJoinClicked()
     end
     if not engine.myEntry and not ns.Filler.isActive() and ns.GroupView.isActive() then
         ns.Run.findReplacement(true)
+        ns.QueueWindow.collapse()
         W.setHint("")
         Window.refresh()
         return
@@ -266,6 +267,7 @@ function Window.onJoinClicked()
     W.setHint(ok and "" or string.format(L["Could not join: %s"], L[tostring(joinErr)]))
     if ok then
         ns.LfgList.search()
+        ns.QueueWindow.collapse()
     end
     Window.refresh()
 end

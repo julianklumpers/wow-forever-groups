@@ -333,6 +333,10 @@ local function onEncounterEnd(encounterId, encounterName, _, _, success)
         startRun(run.dungeon, run.instance, run.ambiguous)
     end
     local name = not isSecret(encounterName) and type(encounterName) == "string" and encounterName or true
+    if Dungeons.isRareBoss(run.dungeon, name) then
+        Log.debug("rare boss down, not counted: %s (%s)", name, Run.describe(Run.current()))
+        return
+    end
     run.lastAt = GetServerTime()
     run.kills[tostring(encounterId)] = name
     ns.charDb.run = run

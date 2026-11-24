@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+- Who is looking closes when Find group starts a search; it opens again with the window next time.
+- The connection dot moved to the left of the main window's title bar, with "Online" beside it (or what is going on
+  instead: connecting, a problem, an update out).
+- A gear in the main window's title bar opens the settings, so the languages you are matched with and the other
+  options no longer hide behind a right-click on the minimap button.
+- The settings have a new layout: a menu of subjects on the left (Finding groups, Languages, Joining, In the group,
+  Messages, Display, Sound, Advanced), and under every option a line that says what it does. Everything about
+  languages, the ones you are matched with and the language of Forever Groups itself, is together under Languages.
+- Dungeon quests to pick up: a dungeon in the list shows a yellow ! with the number of quests you can still pick up
+  for it (WoW's quest-giver icon; the quests already in your log now show as a ? with their number instead of "2 quests").
+  The arrow before its name (or the !) folds the row open to those quests: each with its quest giver and zone and a
+  Waypoint button for the arrow on screen ("In dungeon" for one that starts inside), your zone first, then nearer
+  before further; for a quest behind a chain, the first quest of the chain you still have to do on a line under it;
+  then the quests you have in your log, marked "Complete" once they are ready to turn in. Quests you did, can't take (faction, class, race) or that are grey for you
+  are left out. At most six lines, the mouse wheel scrolls the rest; what you fold open stays open.
+- Rare bosses (those that do not always spawn, like the Lordaeron Captain) no longer count toward a run's bosses, so
+  killing one can't make a dungeon look like it has one boss more.
+
 ## 0.33.0 (2026-11-23)
 
 - **Update needed:** Forever Groups moved to a new, password-protected channel, so older versions no longer see

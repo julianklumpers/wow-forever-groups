@@ -205,6 +205,7 @@ function W.onQuestJoinClicked()
     W.setHint(ok and "" or string.format(L["Could not join: %s"], L[tostring(err)]))
     if ok then
         ns.QuestFinder.searchNow()
+        ns.QueueWindow.collapse()
     end
     ns.Window.refresh()
 end

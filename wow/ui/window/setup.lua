@@ -28,6 +28,8 @@ local TILE_WIDTH = W.TILE_WIDTH
 local ERRORS = W.ERRORS
 local SEGMENT_HEIGHT = 22
 local BOX_HEIGHT, BOX_PAD, ARROW_SIZE = 22, 8, 15
+local QUEST_IN_LOG_ICON = "|TInterface\\GossipFrame\\ActiveQuestIcon:14|t"
+local QUEST_TO_GET_ICON = "|TInterface\\GossipFrame\\AvailableQuestIcon:14|t"
 local ui = W.ui
 local roleToggles = W.roleToggles
 local dungeonCells = W.dungeonCells
@@ -181,6 +183,8 @@ function W.refreshDungeons()
             cell.range:ClearAllPoints()
             cell.hover:ClearAllPoints()
             cell.hover:SetPoint("TOPLEFT", cell, "TOPLEFT", 0, 1)
+            cell.label:ClearAllPoints()
+            cell.label:SetPoint("LEFT", cell, "RIGHT", 1 + (detailed and W.FOLD_WIDTH or 0), 0)
             if detailed then
                 cell.range:SetPoint("LEFT", cell, "LEFT", RANGE_X, 0)
                 cell:SetHitRectInsets(0, -(ROW_WIDTH - 22), 0, 0)
@@ -196,7 +200,20 @@ function W.refreshDungeons()
             cell.groups:SetShown(detailed)
             local quests = #ns.Quests.forDungeon(dungeon.id)
             cell.quests:SetShown(detailed and quests > 0)
-            cell.quests:SetText(ns.Locale.count(quests, "%d quest", "%d quests"))
+            cell.quests:SetText(string.format("%s %d", QUEST_IN_LOG_ICON, quests))
+            local summary = detailed and ns.QuestPrep.summary(dungeon.id) or { get = 0, log = 0 }
+            local toGet = summary.get
+            cell.fold:SetShown(summary.get + summary.log > 0)
+            W.paintFold(cell.fold, W.questsOpen(dungeon.id))
+            cell.toGet:SetShown(toGet > 0)
+            cell.toGet:SetText(string.format("%s %d", QUEST_TO_GET_ICON, toGet))
+            cell.toGet:SetWidth(math.ceil(cell.toGet.label:GetStringWidth() or 40) + 2)
+            cell.toGet:ClearAllPoints()
+            if quests > 0 then
+                cell.toGet:SetPoint("LEFT", cell.quests, "RIGHT", 10, 0)
+            else
+                cell.toGet:SetPoint("LEFT", cell.range, "RIGHT", 10, 0)
+            end
             if detailed then
                 W.paintDemand(cell.groups, dungeon.id)
             end
@@ -239,6 +256,9 @@ function W.hideHeaderLooking()
 end
 
 function W.hideDungeonList()
+    for _, cell in ipairs(dungeonCells) do
+        W.hideQuestBlock(cell)
+    end
     ui.dungeonHeader:Hide()
     ui.dungeonHeader.line:Hide()
     ui.otherToggle:Hide()
@@ -394,17 +414,20 @@ end
 -- new y.
 function W.layoutCells(y, first, count)
     local detailed = W.isDetailed(count)
+    local below = y
     for i = 1, count do
         local cell = dungeonCells[first + i - 1]
         if detailed then
-            W.place(cell, PAD - CHECK_INSET, y - (i - 1) * DETAIL_HEIGHT)
+            W.place(cell, PAD - CHECK_INSET, below)
+            below = W.layoutQuestBlock(cell, below - DETAIL_HEIGHT)
         else
+            W.hideQuestBlock(cell)
             local row, column = math.floor((i - 1) / COLUMNS), (i - 1) % COLUMNS
             W.place(cell, PAD - CHECK_INSET + column * CELL_WIDTH, y - row * CELL_HEIGHT)
         end
     end
     if detailed then
-        return y - count * DETAIL_HEIGHT
+        return below
     end
     return y - math.ceil(count / COLUMNS) * CELL_HEIGHT
 end
@@ -626,6 +649,25 @@ function W.buildDungeons()
         cell.range = Widgets.text(cell, "GameFontDisableSmall")
         cell.quests = Widgets.text(cell, "GameFontNormalSmall")
         cell.quests:SetPoint("LEFT", cell.range, "RIGHT", 10, 0)
+        local function fold(self)
+            local owner = self:GetParent()
+            if owner.dungeon then
+                W.toggleQuests(owner.dungeon.id)
+            end
+        end
+        cell.toGet = Widgets.link(cell, "", fold)
+        Widgets.tooltip(cell.toGet, "Quests to pick up",
+            "Quests for this dungeon you can still pick up. Click to see where their quest givers are.")
+        cell.fold = CreateFrame("Button", nil, cell)
+        cell.fold:SetSize(W.FOLD_WIDTH, W.FOLD_WIDTH)
+        cell.fold:SetPoint("LEFT", cell, "LEFT", W.FOLD_X, 0)
+        cell.fold.arrow = cell.fold:CreateTexture(nil, "ARTWORK")
+        cell.fold.arrow:SetAllPoints()
+        cell.fold.arrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
+        cell.fold:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+        cell.fold.iconLabel = "Dungeon quests"
+        cell.fold:SetScript("OnClick", fold)
+        Widgets.tooltip(cell.fold, "Dungeon quests", "Show or hide the quests for this dungeon.")
         cell.counts = Widgets.roleCounts(cell, COUNT_SIZE)
         cell.counts:SetPoint("LEFT", cell, "LEFT", COUNTS_X, 0)
         cell.groups = Widgets.text(cell, "GameFontNormalSmall", "RIGHT")
@@ -657,7 +699,7 @@ function W.buildDungeons()
                 end
                 local quests = ns.Quests.forDungeon(self.dungeon.id)
                 if #quests > 0 then
-                    GameTooltip:AddLine(L["Your quests here:"], 1, 0.82, 0)
+                    GameTooltip:AddLine(string.format("%s %s", QUEST_IN_LOG_ICON, L["Your quests here:"]), 1, 0.82, 0)
                     for _, title in ipairs(quests) do
                         GameTooltip:AddLine("  " .. title, 1, 1, 1)
                     end

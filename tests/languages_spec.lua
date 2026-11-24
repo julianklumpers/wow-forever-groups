@@ -169,6 +169,7 @@ describe("languages in the game", function()
         client:slash("/dq join dps dm")
         assert.are.equal("enUS:1", client.ns.engine.myEntry.language)
         client:slash("/fg settings")
+        client:click("Button", "Languages")
         assert.is_not_nil(client:findText("^Languages you are matched with$"))
         local own = client:find("CheckButton", "English (your language)")
         assert.is_true(own.checked)
@@ -194,6 +195,7 @@ describe("languages in the game", function()
             return {}
         end
         client:slash("/fg settings")
+        client:click("Button", "Languages")
         assert.is_not_nil(client:find("CheckButton", "English (your language)"))
         for _, name in ipairs({ "German", "Spanish", "French", "Russian", "Portuguese" }) do
             assert.is_not_nil(client:find("CheckButton", name), name)

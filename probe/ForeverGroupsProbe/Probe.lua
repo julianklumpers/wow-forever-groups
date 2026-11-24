@@ -4014,6 +4014,209 @@ function Extra.chanWatch(rest)
     Extra.watchStart()
 end
 
+-- Gear icons this client has, shown side by side with a number so the player
+-- can pick one: atlases (C_Texture.GetAtlasInfo) and files (GetFileIDFromPath).
+-- "red": WoW's red title bar buttons, and a gold gear laid on each.
+Extra.GEAR_ATLASES = {
+    "QuestLog-icon-setting", "GM-icon-settings", "GM-icon-settings-hover", "GM-icon-settings-pressed",
+    "OptionsIcon-Brown", "mechagon-projects", "Garr_Building-Workshop", "orderhalltalents-gear",
+    "common-icon-settings", "Options_Gear", "uitools-icon-settings",
+    "chatframe-button-icon-settings", "communities-icon-settings", "lfg-icon-settings", "Gear",
+}
+Extra.GEAR_FILES = {
+    "Interface\\Buttons\\UI-OptionsButton", "Interface\\Worldmap\\Gear_64Grey", "Interface\\Worldmap\\Gear_64",
+    "Interface\\Scenarios\\ScenarioIcon-Interact", "Interface\\GossipFrame\\BinderGossipIcon",
+    "Interface\\HelpFrame\\HelpIcon-GameSettings", "Interface\\Icons\\Trade_Engineering",
+    "Interface\\Icons\\INV_Misc_Gear_01",
+}
+Extra.RED_ATLASES = {
+    "RedButton-Exit", "RedButton-Exit-Pressed", "RedButton-exit-disabled", "RedButton-Expand",
+    "RedButton-Expand-Pressed", "RedButton-Condense", "RedButton-Condense-Pressed", "RedButton-MiniCondense",
+    "RedButton-Highlight", "RedButton-Blank", "RedButton-Blank-Pressed", "RedButton-Normal", "RedButton-Background",
+    "RedButton-Settings", "RedButton-Gear", "RedButton-Options", "128-RedButton-Exit", "128-RedButton-Blank",
+    "128-RedButton-Refresh", "128-RedButton-Delete", "128-RedButton-Settings", "128-RedButton-Gear",
+    "128-RedButton-Visibility", "128-RedButton-UP", "128-RedButton-Back", "common-button-square-red",
+    "common-button-square-gray-up", "common-button-square-gray-down", "UI-Frame-Button-Red",
+}
+Extra.RED_GEARS = { "QuestLog-icon-setting", "GM-icon-settings", "OptionsIcon-Brown" }
+
+function Extra.hasAtlas(atlas)
+    local ok, info = pcall(function()
+        return C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(atlas)
+    end)
+    return ok and info ~= nil
+end
+
+function Extra.gears(rest)
+    if Extra.gearFrame then
+        Extra.gearFrame:Hide()
+    end
+    if rest == "off" then
+        return
+    end
+    local cells = {}
+    if rest == "red" then
+        local reds = {}
+        for _, atlas in ipairs(Extra.RED_ATLASES) do
+            local has = Extra.hasAtlas(atlas)
+            store("RECV", "gears: red atlas %s %s", atlas, has and "yes" or "no")
+            if has then
+                reds[#reds + 1] = atlas
+                cells[#cells + 1] = { label = atlas, layers = { { atlas = atlas, size = 24 } } }
+            end
+        end
+        for _, red in ipairs(reds) do
+            if not red:find("Highlight") and not red:find("Pressed") and not red:find("disabled") then
+                for _, gear in ipairs(Extra.RED_GEARS) do
+                    cells[#cells + 1] = { label = red .. " + " .. gear,
+                        layers = { { atlas = red, size = 24 }, { atlas = gear, size = 14 } } }
+                end
+            end
+        end
+    else
+        for _, atlas in ipairs(Extra.GEAR_ATLASES) do
+            local has = Extra.hasAtlas(atlas)
+            store("RECV", "gears: atlas %s %s", atlas, has and "yes" or "no")
+            if has then
+                cells[#cells + 1] = { label = atlas, layers = { { atlas = atlas, size = 32 } } }
+            end
+        end
+        for _, path in ipairs(Extra.GEAR_FILES) do
+            local ok, id = pcall(function()
+                return GetFileIDFromPath and GetFileIDFromPath(path)
+            end)
+            local has = ok and id ~= nil
+            store("RECV", "gears: file %s %s (%s)", path, has and "yes" or "no", tostring(id))
+            if has then
+                cells[#cells + 1] = { label = path:match("([^\\]+)$"), layers = { { file = path, size = 32 } } }
+            end
+        end
+    end
+    local columns, cell = 4, 190
+    local frame = CreateFrame("Frame", nil, UIParent)
+    Extra.gearFrame = frame
+    frame:SetSize(columns * cell + 20, math.ceil(math.max(#cells, 1) / columns) * 62 + 40)
+    frame:SetPoint("CENTER")
+    frame:SetFrameStrata("DIALOG")
+    local back = frame:CreateTexture(nil, "BACKGROUND")
+    back:SetAllPoints()
+    back:SetColorTexture(0.05, 0.05, 0.08, 0.95)
+    local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    title:SetPoint("TOP", 0, -8)
+    title:SetText("Gear icons (/fgp gears off closes)")
+    for i, item in ipairs(cells) do
+        local x, y = 10 + ((i - 1) % columns) * cell, -32 - math.floor((i - 1) / columns) * 62
+        for level, layer in ipairs(item.layers) do
+            for _, scale in ipairs({ 1, 0.6 }) do
+                local texture = frame:CreateTexture(nil, "ARTWORK", nil, level)
+                local size = layer.size * scale
+                texture:SetSize(size, size)
+                local centre = scale == 1 and 16 or 56
+                texture:SetPoint("CENTER", frame, "TOPLEFT", x + centre, y - 16)
+                if layer.atlas then
+                    texture:SetAtlas(layer.atlas)
+                else
+                    texture:SetTexture(layer.file)
+                end
+            end
+        end
+        local label = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        label:SetPoint("TOPLEFT", x, y - 36)
+        label:SetWidth(cell - 6)
+        label:SetJustifyH("LEFT")
+        label:SetText(i .. ". " .. item.label)
+    end
+    frame:Show()
+    print(string.format("Forever Groups Probe: %d shown; /fgp gears off closes the window.", #cells))
+end
+
+-- Dungeon quests from ForeverDungeonJournal's data (both factions, old and
+-- Forever's own dungeons) and the maps of their quest givers.
+Extra.QUEST_IDS = { 5723, 5722, 1221, 1144, 1142, 96395, 96403, 96394, 92422, 214, 166, 168 }
+Extra.QUEST_MAPS = { 1456, 1458, 1453, 1454, 1455, 1426, 1420, 1421, 1417, 1433, 1436 }
+Extra.QUEST_API = { "C_QuestLog.IsQuestFlaggedCompleted", "IsQuestFlaggedCompleted",
+    "C_QuestLog.GetAllCompletedQuestIDs", "GetQuestsCompleted", "C_QuestLog.GetTitleForQuestID",
+    "C_QuestLog.RequestLoadQuestByID", "C_QuestLog.GetQuestInfo", "QuestUtils_GetQuestName",
+    "C_Map.GetMapInfo", "C_Map.CanSetUserWaypointOnMap", "C_Map.SetUserWaypoint", "C_Map.HasUserWaypoint",
+    "C_Map.GetUserWaypoint", "C_Map.ClearUserWaypoint", "UiMapPoint.CreateFromCoordinates",
+    "C_SuperTrack.SetSuperTrackedUserWaypoint", "C_SuperTrack.IsSuperTrackingUserWaypoint" }
+
+function Extra.questTitles(tag)
+    for _, id in ipairs(Extra.QUEST_IDS) do
+        log("RECV", "questdata %s: quest %d done %s | title %s | GetQuestInfo %s", tag, id,
+            probeCall("C_QuestLog.IsQuestFlaggedCompleted", id), probeCall("C_QuestLog.GetTitleForQuestID", id),
+            probeCall("C_QuestLog.GetQuestInfo", id))
+    end
+end
+
+function Extra.questWaypoint(rest)
+    if rest == "wp off" then
+        log("INFO", "questdata: ClearUserWaypoint -> %s", probeCall("C_Map.ClearUserWaypoint"))
+        return
+    end
+    local map, x, y = rest:match("^wp%s+(%d+)%s+([%d%.]+)%s+([%d%.]+)")
+    map, x, y = tonumber(map) or 1456, tonumber(x) or 0.701, tonumber(y) or 0.295
+    log("INFO", "questdata: CanSetUserWaypointOnMap(%d) -> %s", map, probeCall("C_Map.CanSetUserWaypointOnMap", map))
+    local ok, point = pcall(UiMapPoint.CreateFromCoordinates, map, x, y)
+    log("INFO", "questdata: UiMapPoint(%d, %s, %s) -> %s", map, x, y, ok and dumpTable(point) or show(point))
+    if not ok then
+        return
+    end
+    log("INFO", "questdata: SetUserWaypoint -> %s", probeCall("C_Map.SetUserWaypoint", point))
+    log("INFO", "questdata: SetSuperTrackedUserWaypoint -> %s",
+        probeCall("C_SuperTrack.SetSuperTrackedUserWaypoint", true))
+    log("RECV", "questdata: HasUserWaypoint -> %s | GetUserWaypoint -> %s | IsSuperTracking -> %s",
+        probeCall("C_Map.HasUserWaypoint"), probeCall("C_Map.GetUserWaypoint"),
+        probeCall("C_SuperTrack.IsSuperTrackingUserWaypoint"))
+    print("  Look for the pin on the world map and an arrow on screen; /fgp questdata wp off clears it.")
+end
+
+function Extra.questData(rest)
+    rest = rest or ""
+    if rest:match("^wp") then
+        Extra.questWaypoint(rest)
+        return
+    end
+    for _, path in ipairs(Extra.QUEST_API) do
+        store("INFO", "questdata: %s %s", path, type(resolve(path)) == "function" and "yes" or "missing")
+    end
+    local okAll, all = pcall(function()
+        return C_QuestLog.GetAllCompletedQuestIDs()
+    end)
+    local ids = okAll and type(all) == "table" and all or {}
+    local sample = {}
+    for i = 1, math.min(#ids, 8) do
+        sample[#sample + 1] = string.format("%s=%s", tostring(ids[i]),
+            probeCall("C_QuestLog.IsQuestFlaggedCompleted", ids[i]))
+    end
+    log("RECV", "questdata: GetAllCompletedQuestIDs -> %s, %d quests; flagged check on the first: %s",
+        okAll and "ok" or show(all), #ids, table.concat(sample, ", "))
+    local okOld, old = pcall(function()
+        return GetQuestsCompleted()
+    end)
+    local oldCount = 0
+    for _ in pairs(okOld and type(old) == "table" and old or {}) do
+        oldCount = oldCount + 1
+    end
+    log("RECV", "questdata: GetQuestsCompleted -> %s, %d quests", okOld and "ok" or show(old), oldCount)
+    log("RECV", "questdata: IsQuestFlaggedCompleted(%s) -> %s (no quest has this id)", "999999",
+        probeCall("C_QuestLog.IsQuestFlaggedCompleted", 999999))
+    Extra.questTitles("now")
+    for _, id in ipairs(Extra.QUEST_IDS) do
+        pcall(C_QuestLog.RequestLoadQuestByID, id)
+    end
+    C_Timer.After(3, function()
+        Extra.questTitles("after RequestLoadQuestByID")
+    end)
+    for _, map in ipairs(Extra.QUEST_MAPS) do
+        local ok, info = pcall(C_Map.GetMapInfo, map)
+        log("RECV", "questdata: map %d -> %s", map, ok and type(info) == "table"
+            and string.format("%s (type %s, parent %s)", show(info.name), show(info.mapType), show(info.parentMapID))
+            or show(info))
+    end
+    print("  Titles are logged again in 3 s. Then /fgp questdata wp sets a waypoint at Rahauro, Thunder Bluff.")
+end
+
 -- /fgp realm: every global and C_ function with Realm, Region, Server or
 -- Shard in its name; the getters (Get/Is, no arguments) are called. Plus the
 -- player's and party's GUIDs. To find what still tells the internal realm
@@ -4377,6 +4580,10 @@ local COMMANDS = {
     { "chanwatch", "[hours] [channel] follow a channel's owner, password and bans (ForeverGroupsNet, 72 h; off)",
         Extra.chanWatch },
     { "realm", "every realm, region, server and shard function and what the getters return", Extra.realm },
+    { "gears", "[red | off] the gear icons this client has (red: WoW's red buttons, with a gear on them)",
+        Extra.gears },
+    { "questdata", "[wp [map x y] | wp off] completed quests, quest titles by id, quest-giver maps; wp: a waypoint",
+        Extra.questData },
     { "log", "[n] print the last n stored log lines", cmdLog },
     { "clear", "clear the stored log", cmdClear },
 }

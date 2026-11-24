@@ -129,6 +129,45 @@ local ENTRANCES = {
     ["35"] = { map = 1423, x = 0.440, y = 0.190,
         detail = "Eastern Plaguelands, north: the service gate on Stratholme's east side" },
 }
+
+-- Rare bosses: they do not always spawn and are not in the bosses count, so
+-- their kills must not count. Names from the OneForAll addon's dungeon data
+-- (2026-11-23), with its German and Spanish names where it has them; the
+-- client gives ENCOUNTER_END's name in its own language.
+local RARES = {
+    ["3"] = { "Lordaeron Captain" },
+    ["4"] = { "Deviate Faerie Dragon", "Deviatfeendrache", "Dragón feérico descarriado" },
+    ["5"] = { "Miner Johnson", "Minenarbeiter Johnson", "Minero Johnson" },
+    ["6"] = { "Deathsworn Captain", "Todeshöriger Captain", "Capitán Juramorte" },
+    ["8"] = { "Bruegal Ironknuckle", "Bruegal Eisenfaust", "Bruegal Nudoferro" },
+    ["10"] = { "Lyn the Ignored" },
+    ["11"] = { "Dark Iron Ambassador", "Botschafter der Dunkeleisenzwerge", "Embajador Hierro Negro" },
+    ["13"] = { "Azshir the Sleepless", "Azshir der Schlaflose", "Azshir el Insomne",
+        "Fallen Champion", "Gestürzter Held", "Campeón caído", "Ironspine", "Eisenrücken", "Dorsacerado" },
+    ["16"] = { "Gill", "Umbra", "\"Pyromancer\" Braxton", "Pyromancer Braxton" },
+    ["18"] = { "Ragglesnout", "Struppmähne", "Morrandrajos" },
+    ["20"] = { "Kroog" },
+    ["21"] = { "Zerillis", "Sandarr Dunereaver", "Dustwraith", "Karaburan", "Ánima de polvo" },
+    ["22"] = { "Meshlok the Harvester", "Meshlok der Ernter", "Meshlok el Cosechador" },
+    ["25"] = { "Pyromancer Loregrain", "Pyromant Weiskorn", "Piromántico Fruto del Saber",
+        "Panzor the Invincible", "Panzor der Unbesiegbare", "Panzor el Invencible" },
+    ["26"] = { "Moontouched Wanderer", "Gortek the Apprentice", "Tunnelweb Matriarch" },
+    ["28"] = { "Spirestone Butcher", "Metzger der Felsspitzoger", "Carnicero Cumbrerroca",
+        "Spirestone Battle Lord", "Kampflord der Felsspitzoger", "Señor de batalla Cumbrerroca",
+        "Spirestone Lord Magus", "Maguslord der Felsspitzoger", "Señor Magus Cumbrerroca",
+        "Crystal Fang", "Kristallfangzahn", "Colmillo de cristal", "Ghok Bashguud", "Ghok Haudrauf",
+        "Bannok Grimaxe", "Bannok Grimmaxt", "Bannok Hacha Macabra",
+        "Burning Felguard", "Brennende Teufelswache", "Guardia vil ardiente" },
+    ["29"] = { "Jed Runewatcher", "Jed Runenblick", "Jed Observarrunas" },
+    ["31"] = { "Tsu'zee" },
+    ["33"] = { "King Op" },
+}
+local STRATHOLME_RARES = { "Skul", "Hearthsinger Forresten", "Herdsinger Forresten", "Cantachimeneas Forresten",
+    "Stonespine", "Steinbuckel", "Pidrespina", "Malor the Zealous", "Malor der Eifrige", "Malor el Fanático",
+    "Crimson Hammersmith", "Purpurroter Hammerschmied", "Forjador de martillos carmesí",
+    "Black Guard Swordsmith", "Schwertschmied der schwarzen Wache", "Armero Guardia Negra", "Ezra Grimm" }
+RARES["34"] = STRATHOLME_RARES
+RARES["35"] = STRATHOLME_RARES
 -- luacheck: pop
 
 local Dungeons = { list = LIST, byId = {}, byActivity = {} }
@@ -147,6 +186,16 @@ end
 
 function Dungeons.get(id)
     return Dungeons.byId[id]
+end
+
+-- Whether the boss is one of the dungeon's rare spawns.
+function Dungeons.isRareBoss(id, bossName)
+    for _, name in ipairs(RARES[id] or {}) do
+        if name == bossName then
+            return true
+        end
+    end
+    return false
 end
 
 -- Where the picture sits in each kind of texture: classic loading screens

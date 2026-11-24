@@ -194,6 +194,9 @@ function W.onBattlegroundJoinClicked()
         ns.Log.info("Looking for a %s group.", names(ids))
     end
     W.setHint((queued or found) and "" or string.format(L["Could not start: %s"], L[tostring(err)]))
+    if queued or found then
+        ns.QueueWindow.collapse()
+    end
     ns.Window.refresh()
 end
 

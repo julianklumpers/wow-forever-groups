@@ -3,167 +3,177 @@ local _, ns = ...
 local Widgets = ns.Widgets
 local Log = ns.Log
 
--- The settings window, in tabs: Groups, Messages, Display. Every option is
--- stored in ForeverGroupsDB; options that are on by default are stored as
--- their opposite (e.g. noWhisper) so a fresh install needs no defaults table.
+-- The settings window: a menu of subjects on the left, the chosen subject's
+-- options on the right, each with a line that says what it does (the longer
+-- explanation stays in its tooltip). Every option is stored in
+-- ForeverGroupsDB; options that are on by default are stored as their
+-- opposite (e.g. noWhisper) so a fresh install needs no defaults table.
 local Settings = {}
 
-local WIDTH, HEIGHT = 600, 560
-local TAB_WIDTH = 140
-local TABS_Y = -30
-local CONTENT_Y = -64
+local WIDTH, HEIGHT = 720, 600
+local MENU_WIDTH = 170
+local MENU_Y = -40
+local MENU_ROW = 28
+local PAGE_WIDTH = WIDTH - MENU_WIDTH - 16
+local TEXT_WIDTH = PAGE_WIDTH - 40
 
-local TABS = {
+local PAGES = {
     {
-        key = "groups", title = "Groups",
-        sections = {
-            {
-                title = "Finding groups",
-                options = {
-                    { key = "noGroupFinder", inverted = true, label = "Use WoW's Group Finder",
-                        tip = "Off: Forever Groups only works with other Forever Groups players; it does not "
-                            .. "search, ask, invite from or list in WoW's Group Finder. On: choose below which "
-                            .. "parts it uses." },
-                    { key = "autoSearchOff", inverted = true, parent = "noGroupFinder",
-                        label = "Refresh WoW's Group Finder while I play",
-                        tip = "While your group still needs players, the Group Finder is searched again on your "
-                            .. "key presses and clicks in the game world, at most every 10 seconds and never in "
-                            .. "combat." },
-                    { key = "noApply", inverted = true, parent = "noGroupFinder",
-                        label = "Ask groups in WoW's Group Finder to invite me",
-                        tip = "When you search alone, first whisper the leader of a listed group that needs your "
-                            .. "role, one at a time (the next after 20 seconds, or at once on a no). Without an "
-                            .. "invite within a minute you build your own group." },
-                    { key = "noFill", inverted = true, parent = "noGroupFinder",
-                        label = "Invite players listed in WoW's Group Finder",
-                        tip = "When no other Forever Groups player fits, build your group from players listed in "
-                            .. "WoW's Group Finder (also the open places of a group the queue formed, and players "
-                            .. "in the zone of a group quest). Off: only Forever Groups players; the Fill button "
-                            .. "still works." },
-                    { key = "noClassVariety", inverted = true, parent = "noGroupFinder",
-                        label = "Prefer different classes in my group",
-                        tip = "For the first 5 minutes of building your group, Forever Groups invites no second "
-                            .. "player of a class for the same role, and no third of a class at all; after that "
-                            .. "anyone who fits, another class first when one is listed. Your own class choices "
-                            .. "always come first, and a replacement is "
-                            .. "never held back. Groups of Forever Groups players from the queue always follow this "
-                            .. "rule while their longest waiting player has waited less than 5 minutes." },
-                    { key = "noListing", inverted = true, parent = "noGroupFinder",
-                        label = "List my group in WoW's Group Finder",
-                        tip = "While your group still needs players, it is listed so others can apply; applicants "
-                            .. "with a role you need are invited." },
-                    { key = "noWhisperInvite", inverted = true, parent = "noGroupFinder",
-                        label = "Invite players who whisper me a needed role",
-                        tip = "While Forever Groups builds your group or has it listed (dungeons and quests), a "
-                            .. "whisper like 'heal?' or 'dps lf group' gets an invite if that role is still open. "
-                            .. "A whisper asking to join without a role gets asked which role they play." },
-                },
-                languages = true,
-            },
-            {
-                title = "Joining",
-                options = {
-                    { key = "noAutoAccept", inverted = true,
-                        label = "Join the group by itself once everyone accepted",
-                        tip = "After you accepted a group proposal, the invite from that group's leader is "
-                            .. "accepted for you, so you are in the group right away. Invites from anyone else "
-                            .. "are never accepted for you." },
-                    { key = "noAutoAcceptAsked", inverted = true,
-                        label = "Join a group I asked to invite me by itself",
-                        tip = "When the leader of a group you (or Forever Groups for you) whispered to ask for an "
-                            .. "invite sends it, you join at once while you're still looking. Invites from leaders "
-                            .. "you didn't ask are never accepted for you." },
-                },
-            },
-            {
-                title = "In the group",
-                options = {
-                    { key = "autoReplace",
-                        label = "Find a replacement by itself when someone leaves",
-                        tip = "As leader, when a player leaves before every boss is down, Forever Groups looks "
-                            .. "for a replacement right away instead of asking you first." },
-                    { key = "noAutoShareQuests", inverted = true,
-                        label = "Share my dungeon quests with players who lack them",
-                        tip = "In a group for a dungeon, your quests for it are shared with the players who don't "
-                            .. "have them yet. With several Forever Groups players holding the same quest, one of "
-                            .. "them shares it. Players without Forever Groups get every shareable quest (WoW "
-                            .. "skips those who have it)." },
-                },
-            },
+        key = "finding", title = "Finding groups",
+        intro = "Forever Groups always looks for other Forever Groups players. These options decide what it does "
+            .. "with WoW's Group Finder as well.",
+        options = {
+            { key = "noGroupFinder", inverted = true, label = "Use WoW's Group Finder",
+                desc = "Also finds players and groups listed in WoW's Group Finder, not only Forever Groups players.",
+                tip = "Off: Forever Groups only works with other Forever Groups players; it does not "
+                    .. "search, ask, invite from or list in WoW's Group Finder. On: choose below which "
+                    .. "parts it uses." },
+            { key = "autoSearchOff", inverted = true, parent = "noGroupFinder",
+                label = "Refresh WoW's Group Finder while I play",
+                desc = "Searches again on your key presses and clicks while your group still needs players.",
+                tip = "While your group still needs players, the Group Finder is searched again on your "
+                    .. "key presses and clicks in the game world, at most every 10 seconds and never in "
+                    .. "combat." },
+            { key = "noApply", inverted = true, parent = "noGroupFinder",
+                label = "Ask groups in WoW's Group Finder to invite me",
+                desc = "When you search alone, listed groups that need your role are asked for an invite first.",
+                tip = "When you search alone, first whisper the leader of a listed group that needs your "
+                    .. "role, one at a time (the next after 20 seconds, or at once on a no). Without an "
+                    .. "invite within a minute you build your own group." },
+            { key = "noFill", inverted = true, parent = "noGroupFinder",
+                label = "Invite players listed in WoW's Group Finder",
+                desc = "Fills your group with listed players when no Forever Groups player fits.",
+                tip = "When no other Forever Groups player fits, build your group from players listed in "
+                    .. "WoW's Group Finder (also the open places of a group the queue formed, and players "
+                    .. "in the zone of a group quest). Off: only Forever Groups players; the Fill button "
+                    .. "still works." },
+            { key = "noClassVariety", inverted = true, parent = "noGroupFinder",
+                label = "Prefer different classes in my group",
+                desc = "For the first 5 minutes no second player of a class for the same role.",
+                tip = "For the first 5 minutes of building your group, Forever Groups invites no second "
+                    .. "player of a class for the same role, and no third of a class at all; after that "
+                    .. "anyone who fits, another class first when one is listed. Your own class choices "
+                    .. "always come first, and a replacement is "
+                    .. "never held back. Groups of Forever Groups players from the queue always follow this "
+                    .. "rule while their longest waiting player has waited less than 5 minutes." },
+            { key = "noListing", inverted = true, parent = "noGroupFinder",
+                label = "List my group in WoW's Group Finder",
+                desc = "Others can apply to your group; applicants with a role you need are invited.",
+                tip = "While your group still needs players, it is listed so others can apply; applicants "
+                    .. "with a role you need are invited." },
+            { key = "noWhisperInvite", inverted = true, parent = "noGroupFinder",
+                label = "Invite players who whisper me a needed role",
+                desc = "A whisper like 'heal?' gets an invite while that role is still open.",
+                tip = "While Forever Groups builds your group or has it listed (dungeons and quests), a "
+                    .. "whisper like 'heal?' or 'dps lf group' gets an invite if that role is still open. "
+                    .. "A whisper asking to join without a role gets asked which role they play." },
+        },
+    },
+    {
+        key = "languages", title = "Languages", languages = true,
+        intro = "Like WoW's Group Finder, you are grouped with players whose game is in your language. Tick more "
+            .. "languages to be grouped with those players too.",
+        options = {},
+    },
+    {
+        key = "joining", title = "Joining",
+        intro = "What happens when a group wants you.",
+        options = {
+            { key = "noAutoAccept", inverted = true,
+                label = "Join the group by itself once everyone accepted",
+                desc = "After you accepted a group proposal, the leader's invite is accepted for you.",
+                tip = "After you accepted a group proposal, the invite from that group's leader is "
+                    .. "accepted for you, so you are in the group right away. Invites from anyone else "
+                    .. "are never accepted for you." },
+            { key = "noAutoAcceptAsked", inverted = true,
+                label = "Join a group I asked to invite me by itself",
+                desc = "An invite from a leader you asked is accepted while you are still looking.",
+                tip = "When the leader of a group you (or Forever Groups for you) whispered to ask for an "
+                    .. "invite sends it, you join at once while you're still looking. Invites from leaders "
+                    .. "you didn't ask are never accepted for you." },
+        },
+    },
+    {
+        key = "group", title = "In the group",
+        intro = "What Forever Groups does once your group is together.",
+        options = {
+            { key = "autoReplace",
+                label = "Find a replacement by itself when someone leaves",
+                desc = "As leader, a new player is looked for right away instead of asking you first.",
+                tip = "As leader, when a player leaves before every boss is down, Forever Groups looks "
+                    .. "for a replacement right away instead of asking you first." },
+            { key = "noAutoShareQuests", inverted = true,
+                label = "Share my dungeon quests with players who lack them",
+                desc = "Your quests for the dungeon are shared with the players who don't have them yet.",
+                tip = "In a group for a dungeon, your quests for it are shared with the players who don't "
+                    .. "have them yet. With several Forever Groups players holding the same quest, one of "
+                    .. "them shares it. Players without Forever Groups get every shareable quest (WoW "
+                    .. "skips those who have it)." },
         },
     },
     {
         key = "messages", title = "Messages", editor = true,
-        sections = {
-            {
-                title = "Sending",
-                options = {
-                    { key = "noWhisper", inverted = true, label = "Whisper players before inviting them",
-                        tip = "A short whisper with the dungeon and role, sent right before the invite." },
-                    { key = "showSentWhispers", inverted = true,
-                        label = "Hide the whispers Forever Groups sends for me",
-                        tip = "The players still get them; only the copy in your own chat (\"To ...\") is left "
-                            .. "out, and so are the answers of a leader Forever Groups asked for you (it answers "
-                            .. "their questions about your level, class or spec). Whispers you type yourself, and "
-                            .. "from anyone else, always show. /fg debug on shows everything." },
-                    { key = "noPartyAnnounce", inverted = true, label = "Post in party chat",
-                        tip = "As leader, says in party chat that the group is complete, and when you look for "
-                            .. "a replacement." },
-                },
-            },
+        intro = "What Forever Groups says for you in whispers and party chat.",
+        options = {
+            { key = "noWhisper", inverted = true, label = "Whisper players before inviting them",
+                desc = "A short whisper with the dungeon and role, sent right before the invite." },
+            { key = "showSentWhispers", inverted = true,
+                label = "Hide the whispers Forever Groups sends for me",
+                desc = "The players still get them; only the copy in your own chat is left out.",
+                tip = "The players still get them; only the copy in your own chat (\"To ...\") is left "
+                    .. "out, and so are the answers of a leader Forever Groups asked for you (it answers "
+                    .. "their questions about your level, class or spec). Whispers you type yourself, and "
+                    .. "from anyone else, always show. /fg debug on shows everything." },
+            { key = "noPartyAnnounce", inverted = true, label = "Post in party chat",
+                desc = "As leader, says in party chat that the group is complete, and when you look for a "
+                    .. "replacement." },
         },
     },
     {
         key = "display", title = "Display", extras = true,
-        sections = {
-            {
-                title = "Display",
-                options = {
-                    { key = "statusHidden", inverted = true, label = "Show the status bar",
-                        tip = "The small bar that shows the queue, proposals and your group while something "
-                            .. "happens." },
-                    { key = "minimapHidden", inverted = true, label = "Show the minimap button" },
-                },
-            },
-            {
-                title = "Sound",
-                options = {
-                    { key = "noSound", inverted = true, label = "Play a sound for proposals and a complete group" },
-                    { key = "noFlash", inverted = true,
-                        label = "Flash the WoW icon in the taskbar when you need to answer",
-                        tip = "For group proposals and invites, so you notice them while the game is in the "
-                            .. "background." },
-                },
-            },
-            {
-                title = "Advanced",
-                options = {
-                    { key = "debug", label = "Debug messages in chat",
-                        tip = "Shows every message the addon sends and receives, and why groups do or do not "
-                            .. "form." },
-                },
-            },
+        intro = "What Forever Groups shows besides its window.",
+        options = {
+            { key = "statusHidden", inverted = true, label = "Show the status bar",
+                desc = "The small bar that shows the queue, proposals and your group while something happens." },
+            { key = "minimapHidden", inverted = true, label = "Show the minimap button",
+                desc = "Left-click opens the window, right-click the settings." },
+        },
+    },
+    {
+        key = "sound", title = "Sound",
+        intro = "How Forever Groups gets your attention when you need to answer.",
+        options = {
+            { key = "noSound", inverted = true, label = "Play a sound for proposals and a complete group",
+                desc = "So you hear it while you are doing something else." },
+            { key = "noFlash", inverted = true,
+                label = "Flash the WoW icon in the taskbar when you need to answer",
+                desc = "For group proposals and invites, so you notice them while the game is in the background." },
+        },
+    },
+    {
+        key = "advanced", title = "Advanced",
+        intro = "For finding out why something does or does not happen.",
+        options = {
+            { key = "debug", label = "Debug messages in chat",
+                desc = "Shows every message the addon sends and receives, and why groups do or do not form." },
         },
     },
 }
 
-local LANGUAGE_COLUMNS, LANGUAGE_WIDTH = 3, 180
+local LANGUAGE_COLUMNS, LANGUAGE_WIDTH = 3, 170
 
 local frame
 local checks = {}
 local languageChecks, languageArea = {}, nil
 local styleRows = {}
 local languageBoxes = {}
-local tabs, pages = {}, {}
-local baseLines = {}
+local menu, pages = {}, {}
 
 local function findOption(key)
-    for _, tab in ipairs(TABS) do
-        for _, section in ipairs(tab.sections) do
-            for _, option in ipairs(section.options) do
-                if option.key == key then
-                    return option
-                end
+    for _, page in ipairs(PAGES) do
+        for _, option in ipairs(page.options) do
+            if option.key == key then
+                return option
             end
         end
     end
@@ -222,14 +232,14 @@ local function refreshLanguages()
     end
 end
 
-local function currentTab()
+local function currentPage()
     local key = ns.db.settingsTab
-    for _, tab in ipairs(TABS) do
-        if tab.key == key then
+    for _, page in ipairs(PAGES) do
+        if page.key == key then
             return key
         end
     end
-    return TABS[1].key
+    return PAGES[1].key
 end
 
 -- Options with a parent (the Group Finder parts) are greyed out while the
@@ -238,7 +248,9 @@ local function refresh()
     for _, check in ipairs(checks) do
         check:SetChecked(Settings.isOn(check.option.key))
         local parent = check.option.parent
-        Widgets.setEnabled(check, not parent or Settings.isOn(parent))
+        local enabled = not parent or Settings.isOn(parent)
+        Widgets.setEnabled(check, enabled)
+        check.desc:SetAlpha(enabled and 1 or 0.5)
     end
     local current = Widgets.roleStyleKey()
     for _, row in ipairs(styleRows) do
@@ -277,12 +289,23 @@ local function chooseLanguage(code)
     end
 end
 
--- The language: Automatic (WoW's) or one of the translations, as boxes on
--- one line.
+-- A wrapped line of grey text; returns the y under it.
+local function note(page, text, x, y, width, font)
+    local line = Widgets.text(page, font or "GameFontDisableSmall")
+    line:SetPoint("TOPLEFT", x, y)
+    line:SetWidth(width)
+    line:SetText(ns.L[text])
+    return line, y - math.ceil(line:GetStringHeight() or 12)
+end
+
+-- The language of Forever Groups itself: Automatic (WoW's) or one of the
+-- translations, as boxes on one line.
 local function buildLanguage(page, y)
-    local header = Widgets.header(page, "Language")
+    local header = Widgets.header(page, "Language of Forever Groups")
     header:SetPoint("TOPLEFT", 18, y)
-    y = y - 28
+    local _, below = note(page, "The language of this addon's windows and messages to you. Whispers to other "
+        .. "players stay English, so everyone can read them.", 22, y - 24, TEXT_WIDTH)
+    y = below - 10
     local x = 22
     local choices = { { name = ns.L["Automatic"] } }
     for _, choice in ipairs(ns.Locale.CHOICES) do
@@ -308,29 +331,67 @@ local function buildLanguage(page, y)
     return y - 34
 end
 
--- The chosen tab's page shows; the base line runs under the other tabs.
-local function showTab(key)
+local function buildMatchLanguages(page, y)
+    local header = Widgets.header(page, "Languages you are matched with")
+    header:SetPoint("TOPLEFT", 18, y)
+    languageArea = { page = page, x = 22, y = y - 26 }
+    return y - 26 - math.ceil(ns.MatchLanguages.mostOffered() / LANGUAGE_COLUMNS) * 26 - 12
+end
+
+local function paintMenuItem(item, chosen)
+    item.chosen = chosen
+    item.fill:SetColorTexture(1, 1, 1, chosen and 0.08 or 0.04)
+    item.fill:SetShown(chosen or item.hovered == true)
+    item.bar:SetShown(chosen)
+    item.label:SetTextColor(chosen and 1 or 0.85, chosen and 0.82 or 0.85, chosen and 0 or 0.85)
+end
+
+-- The chosen subject's page shows and its menu entry is lit.
+local function showPage(key)
     ns.db.settingsTab = key
-    for _, tab in ipairs(TABS) do
-        pages[tab.key]:SetShown(tab.key == key)
-        Widgets.paintTab(tabs[tab.key], tab.key == key)
+    for _, page in ipairs(PAGES) do
+        pages[page.key]:SetShown(page.key == key)
+        paintMenuItem(menu[page.key], page.key == key)
     end
-    local chosen = tabs[key]
-    baseLines[1]:ClearAllPoints()
-    baseLines[1]:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, TABS_Y - 27)
-    baseLines[1]:SetPoint("TOPRIGHT", chosen, "BOTTOMLEFT", 0, 1)
-    baseLines[2]:ClearAllPoints()
-    baseLines[2]:SetPoint("TOPLEFT", chosen, "BOTTOMRIGHT", 0, 1)
-    baseLines[2]:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -12, TABS_Y - 27)
     refresh()
     if key == "messages" then
         ns.MessagesWindow.refresh()
     end
 end
 
+local function buildMenuItem(page, i)
+    local item = CreateFrame("Button", nil, frame)
+    item:SetSize(MENU_WIDTH - 20, MENU_ROW - 2)
+    item:SetPoint("TOPLEFT", 14, MENU_Y - (i - 1) * MENU_ROW)
+    item.fill = item:CreateTexture(nil, "BACKGROUND")
+    item.fill:SetAllPoints()
+    item.bar = item:CreateTexture(nil, "ARTWORK")
+    item.bar:SetWidth(3)
+    item.bar:SetPoint("TOPLEFT", 0, 0)
+    item.bar:SetPoint("BOTTOMLEFT", 0, 0)
+    item.bar:SetColorTexture(1, 0.82, 0, 1)
+    local text = item:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    text:SetPoint("LEFT", 12, 0)
+    item:SetFontString(text)
+    item:SetText(ns.L[page.title])
+    item.label = text
+    item:SetScript("OnClick", function()
+        showPage(page.key)
+    end)
+    item:SetScript("OnEnter", function(self)
+        self.hovered = true
+        paintMenuItem(self, self.chosen)
+    end)
+    item:SetScript("OnLeave", function(self)
+        self.hovered = false
+        paintMenuItem(self, self.chosen)
+    end)
+    menu[page.key] = item
+end
+
 local function buildStyleRow(parent, style, y)
     local row = CreateFrame("Button", nil, parent)
-    row:SetSize(WIDTH - 44, 32)
+    row:SetSize(PAGE_WIDTH - 44, 32)
     row:SetPoint("TOPLEFT", 22, y)
     row.style = style
     row.selected = row:CreateTexture(nil, "BACKGROUND")
@@ -354,45 +415,41 @@ local function buildStyleRow(parent, style, y)
     styleRows[#styleRows + 1] = row
 end
 
-local function buildSections(page, sections)
-    local y = -8
-    for _, section in ipairs(sections) do
-        local header = Widgets.header(page, section.title)
-        header:SetPoint("TOPLEFT", 18, y)
-        y = y - 26
-        for _, option in ipairs(section.options) do
-            local check = Widgets.check(page, option.label, function(self)
-                local on = self:GetChecked() and true or false
-                if option.inverted then
-                    ns.db[option.key] = not on or nil
-                else
-                    ns.db[option.key] = on or nil
-                end
-                if option.key == "noGroupFinder" and on then
-                    -- A click may search: fill the lists right away.
-                    ns.LfgList.search()
-                end
-                refresh()
-                applied()
-            end)
-            check.option = option
-            check:SetPoint("TOPLEFT", option.parent and 44 or 22, y)
-            if option.tip then
-                Widgets.tooltip(check, option.label, option.tip)
+-- The page's title and what it is about, then each option: its check box
+-- and, under it, a line that says what it does.
+local function buildOptions(page, spec)
+    local title = Widgets.text(page, "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", 18, -6)
+    title:SetText(ns.L[spec.title])
+    local _, y = note(page, spec.intro, 18, -30, TEXT_WIDTH + 4, "GameFontHighlightSmall")
+    y = y - 14
+    for _, option in ipairs(spec.options) do
+        local check = Widgets.check(page, option.label, function(self)
+            local on = self:GetChecked() and true or false
+            if option.inverted then
+                ns.db[option.key] = not on or nil
+            else
+                ns.db[option.key] = on or nil
             end
-            checks[#checks + 1] = check
-            y = y - 26
+            if option.key == "noGroupFinder" and on then
+                -- A click may search: fill the lists right away.
+                ns.LfgList.search()
+            end
+            refresh()
+            applied()
+        end)
+        check.option = option
+        local x = option.parent and 40 or 18
+        check:SetPoint("TOPLEFT", x, y)
+        if option.tip then
+            Widgets.tooltip(check, option.label, option.tip)
         end
-        if section.languages then
-            local label = Widgets.text(page, "GameFontHighlightSmall")
-            label:SetPoint("TOPLEFT", 26, y - 4)
-            label:SetText(ns.L["Languages you are matched with"])
-            languageArea = { page = page, x = 44, y = y - 22 }
-            y = y - 22 - math.ceil(ns.MatchLanguages.mostOffered() / LANGUAGE_COLUMNS) * 26
-        end
-        y = y - 8
+        local desc, below = note(page, option.desc, x + 24, y - 21, TEXT_WIDTH - (x - 18))
+        check.desc = desc
+        checks[#checks + 1] = check
+        y = below - 10
     end
-    return y
+    return y - 4
 end
 
 local function buildExtras(page, y)
@@ -405,7 +462,7 @@ local function buildExtras(page, y)
             y = y - 34
         end
     end
-    y = buildLanguage(page, y - 8)
+    y = y - 8
     local reset = Widgets.button(page, "Reset status bar position", 200)
     reset:SetPoint("TOPLEFT", 22, y)
     reset:SetScript("OnClick", function()
@@ -423,48 +480,49 @@ end
 
 local function build()
     frame = Widgets.window("ForeverGroupsSettingsFrame", "Forever Groups Settings", WIDTH, HEIGHT)
-    for i, tab in ipairs(TABS) do
-        tabs[tab.key] = Widgets.tab(frame, tab.title, TAB_WIDTH, function()
-            showTab(tab.key)
-        end)
-        tabs[tab.key]:SetPoint("TOPLEFT", 20 + (i - 1) * TAB_WIDTH, TABS_Y)
+    local divider = frame:CreateTexture(nil, "ARTWORK")
+    divider:SetWidth(1)
+    divider:SetPoint("TOPLEFT", MENU_WIDTH, MENU_Y + 4)
+    divider:SetPoint("BOTTOMLEFT", MENU_WIDTH, 16)
+    divider:SetColorTexture(1, 0.82, 0, 0.25)
+    for i, spec in ipairs(PAGES) do
+        buildMenuItem(spec, i)
         local page = CreateFrame("Frame", nil, frame)
-        page:SetPoint("TOPLEFT", 0, CONTENT_Y)
-        page:SetPoint("BOTTOMRIGHT", 0, 12)
-        pages[tab.key] = page
-        local y = buildSections(page, tab.sections)
-        if tab.editor then
-            ns.MessagesWindow.build(page, WIDTH, y)
+        page:SetPoint("TOPLEFT", MENU_WIDTH + 8, MENU_Y + 2)
+        page:SetPoint("BOTTOMRIGHT", -8, 12)
+        pages[spec.key] = page
+        local y = buildOptions(page, spec)
+        if spec.languages then
+            y = buildMatchLanguages(page, y)
+            buildLanguage(page, y)
         end
-        if tab.extras then
+        if spec.editor then
+            ns.MessagesWindow.build(page, PAGE_WIDTH, y)
+        end
+        if spec.extras then
             buildExtras(page, y)
         end
     end
-    for i = 1, 2 do
-        local line = frame:CreateTexture(nil, "ARTWORK")
-        line:SetHeight(1)
-        line:SetColorTexture(1, 0.82, 0, 0.6)
-        baseLines[i] = line
-    end
     frame:SetScript("OnShow", function()
-        showTab(currentTab())
+        showPage(currentPage())
     end)
 end
 
--- tab: "groups", "messages" or "display"; without one the last tab used.
-function Settings.show(tab)
+-- page: one of PAGES' keys ("finding", "messages", "display", ...); without
+-- one the last page used.
+function Settings.show(page)
     if not frame then
         build()
     end
     frame:Show()
-    showTab(tab or currentTab())
+    showPage(page or currentPage())
 end
 
-function Settings.toggle(tab)
-    if frame and frame:IsShown() and (not tab or tab == currentTab()) then
+function Settings.toggle(page)
+    if frame and frame:IsShown() and (not page or page == currentPage()) then
         frame:Hide()
     else
-        Settings.show(tab)
+        Settings.show(page)
     end
 end
 
@@ -489,5 +547,8 @@ function Settings.register()
         api.RegisterAddOnCategory(category)
     end)
 end
+
+-- The subjects and their options, for the tests.
+Settings.PAGES = PAGES
 
 ns.Settings = Settings

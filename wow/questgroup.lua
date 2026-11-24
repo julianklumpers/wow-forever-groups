@@ -65,6 +65,8 @@ local function progressOf(questId)
     return { done = done, total = total, complete = complete or (total > 0 and done >= total) }
 end
 
+QuestGroup.progressOf = progressOf
+
 -- The group's quests and the player's other group quests, which a member
 -- may share.
 local function reportedQuests()

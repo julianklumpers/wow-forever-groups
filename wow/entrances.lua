@@ -194,17 +194,25 @@ function Entrances.request(id)
     ns.Comm.send(REQUEST .. id)
 end
 
-function Entrances.setWaypoint(id)
-    local entrance = Entrances.get(id)
-    if not entrance or not (C_Map and C_Map.SetUserWaypoint and UiMapPoint) then
+-- A waypoint with the arrow on screen; whether it could be set.
+function Entrances.setWaypointAt(map, x, y)
+    if not (C_Map and C_Map.SetUserWaypoint and UiMapPoint) then
         return false
     end
-    local ok = pcall(C_Map.SetUserWaypoint, UiMapPoint.CreateFromCoordinates(entrance.map, entrance.x, entrance.y))
+    local ok = pcall(C_Map.SetUserWaypoint, UiMapPoint.CreateFromCoordinates(map, x, y))
     if not ok then
         return false
     end
     if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then
         pcall(C_SuperTrack.SetSuperTrackedUserWaypoint, true)
+    end
+    return true
+end
+
+function Entrances.setWaypoint(id)
+    local entrance = Entrances.get(id)
+    if not entrance or not Entrances.setWaypointAt(entrance.map, entrance.x, entrance.y) then
+        return false
     end
     Log.info("Waypoint set to the entrance of %s.%s", Dungeons.name(id),
         entrance.detail and (" " .. entrance.detail .. ".") or "")

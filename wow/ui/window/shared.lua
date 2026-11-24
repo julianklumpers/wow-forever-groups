@@ -51,7 +51,7 @@ W.CELL_WIDTH, W.CELL_HEIGHT = W.CONTENT / 2, 22
 W.DETAIL_LIMIT, W.DETAIL_HEIGHT = 10, 24
 W.ROW_WIDTH = W.CONTENT + W.CHECK_INSET
 W.COUNT_SIZE = 13
-W.RANGE_X = 190
+W.RANGE_X = 200
 W.COUNTS_X = W.ROW_WIDTH - (3 * (W.COUNT_SIZE + 32) - 8)
 W.ROLE_COUNTS = ns.Locale.mark({ T = { "%d tank", "%d tanks" }, H = { "%d healer", "%d healers" },
     D = { "%d DPS", "%d DPS" } })

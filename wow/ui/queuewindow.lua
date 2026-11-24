@@ -2020,6 +2020,7 @@ end
 local HANDLE_WIDTH, HANDLE_HEIGHT, HANDLE_TOP = 24, 92, 60
 local handle
 local onLeft = false
+local collapsing = false
 
 local function paintHandle()
     if not handle then
@@ -2075,6 +2076,11 @@ local function dock()
     paintHandle()
 end
 
+-- Whether the drawer sits on the main window's left.
+function QueueWindow.onLeft()
+    return onLeft == true
+end
+
 -- fromInput: a click or typed command, which may search WoW's Group Finder
 -- (opening along with the main window may not: that can come from code).
 local function open(fromInput)
@@ -2086,7 +2092,7 @@ local function open(fromInput)
             -- IsVisible, not IsShown: hiding the whole UI (Alt+Z, a
             -- cinematic) hides both without the player closing anything.
             local main = ns.WindowParts.frame
-            if main and main:IsVisible() then
+            if main and main:IsVisible() and not collapsing then
                 ns.db.whoClosed = true
             end
             paintHandle()
@@ -2126,6 +2132,16 @@ function QueueWindow.setShown(shown)
         open()
     elseif not shown and QueueWindow.isShown() then
         frame:Hide()
+    end
+end
+
+-- Closes it when a search starts. Unlike the player closing it, this is not
+-- remembered: it opens with the main window next time.
+function QueueWindow.collapse()
+    if QueueWindow.isShown() then
+        collapsing = true
+        frame:Hide()
+        collapsing = false
     end
 end
 

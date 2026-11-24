@@ -14,7 +14,7 @@ local CALLS = {
     ["Widgets.button"] = { 2 }, ["Widgets.check"] = { 2 }, ["Widgets.header"] = { 2 },
     ["Widgets.link"] = { 2 }, ["Widgets.tab"] = { 2 }, ["Widgets.expander"] = { 2 }, ["Widgets.window"] = { 2 },
     ["iconButton"] = { 2 }, ["action"] = { 2 }, ["buildBlock"] = { 1 }, ["buildSection"] = { 1 },
-    ["caption"] = { 1 }, ["leaveQueue"] = { 1 },
+    ["caption"] = { 1 }, ["leaveQueue"] = { 1 }, ["note"] = { 2 },
 }
 
 -- Shown translated but defined where no translation is at hand: the talent
@@ -26,7 +26,7 @@ LocaleKeys.EXTRA = {
 }
 
 -- Table fields that hold texts the widgets show translated.
-local FIELDS = { label = true, tip = true, title = true }
+local FIELDS = { label = true, tip = true, title = true, desc = true, intro = true }
 
 local function readString(src, i)
     local quote = src:sub(i, i)

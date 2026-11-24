@@ -32,7 +32,8 @@ in the group, with roles set for you.
   Competitive or Carry Offered in the dropdown under the role tiles to be grouped with
   like-minded players only.
 - **Your language** — like WoW's Group Finder, you're grouped with players whose game is in your
-  language; tick more languages in Settings → Groups to be grouped with those players too. That
+  language; tick more languages in Settings → Languages (the gear in the window's title bar) to be grouped
+  with those players too. That
   holds while other Group Finder addons search too: their results in other languages stay out.
 - **Uses WoW's Group Finder too** — invites solo players listed for your dungeon, asks listed
   groups to invite you (and joins when they do, as the role they still need), lists your own
@@ -65,6 +66,10 @@ in the group, with roles set for you.
 - **Your role in demand** — each dungeon shows how many listed groups need you, and "Tank needed"
   when too few others looking can play your role; the role tile needed most says so.
 - **Disconnected?** Back within 15 minutes and you're in the queue again.
+- **Dungeon quests to pick up** — each dungeon shows WoW's quest icons: a yellow **!** with how many
+  of its quests you can still pick up, a **?** with how many are in your quest log. Fold the row open (the arrow
+  before its name, or the **!**) to see those quests: quest giver and zone (yours first), a Waypoint button for the
+  arrow to the quest giver, for a chain the first quest you still have to do, and the quests in your log ("Complete" once ready to turn in).
 - **Status bar** — boss progress (e.g. 4/7 bosses) and everyone's quest progress, folded out
   under the bar.
 - **Limit levels** — leading, set the lowest and highest level of the players who join you.
@@ -78,11 +83,11 @@ in the group, with roles set for you.
   for quests); right-click to whisper, invite or request to join. Filter boxes on top show only the
   players of the roles and classes you want, groups that need a role or have room for your
   class, and players or groups near your level. Open by default; the tab with the eye on the window's edge
-  opens and closes it.
+  opens and closes it. It closes when Find group starts a search.
 - **Your own words** — every whisper and party message can be rewritten (any language) or
   turned off. The whispers it sends for you stay out of your own chat; answers always show.
 - **In your language** — English, German, Spanish and Russian, following your WoW client (or
-  pick one in Settings → Display).
+  pick one in Settings → Languages).
   Whispers to other players stay English, so everyone can read them.
 
 <p align="center">
@@ -114,7 +119,7 @@ Groups says why and keeps working through WoW's Group Finder.
 |---|---|
 | `/fg` | Open the window |
 | `/fg queue` | Open Who is looking |
-| `/fg settings` | Settings: Groups, Messages, Display |
+| `/fg settings` | Settings, with every option explained (also the gear in the window's title bar) |
 | `/fg messages` | Edit the whispers and party messages |
 | `/fg progress` | Fold the quest progress in or out |
 | `/fg demo` | Walk through every screen with example data (also under Settings → Display) |
@@ -155,7 +160,9 @@ and paste the text from `/fg bugreport`.
 
 Dungeon entrance positions are based on the ForeverDungeonJournal addon by Exehn; the
 directions are our own. Boss counts per dungeon (rare spawns left out) are based on its boss
-lists.
+lists, and the dungeon quests to pick up (ids, levels, faction, quest givers and their places,
+chains) on its quest data. The names of the rare bosses, whose kills are not counted, come from
+the OneForAll addon's dungeon data.
 
 The minimap button uses LibDBIcon-1.0, LibDataBroker-1.1, CallbackHandler-1.0 and LibStub,
 bundled in `libs/` (authors and licenses in `libs/README.md`).
