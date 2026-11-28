@@ -58,6 +58,9 @@ local PERSISTED = { queueJoined = true, queueLeft = true, groupFormed = true }
 
 -- Saved per character so a /reload keeps the place in the questing queue.
 function QuestQueue.persist()
+    if not engine() then
+        return
+    end
     local entry = QuestQueue.entry()
     if entry then
         local members = {}
@@ -95,6 +98,8 @@ function QuestQueue.start(selfName)
         lead = ns.charDb.wantsLeadQuests,
         language = ns.MatchLanguages.wireText(),
         lastSent = ns.Comm.lastSent,
+        canSend = ns.Comm.canSend,
+        trusts = ns.Version.atLeastMine,
         space = ns.Protocol.QUESTS,
         matchmaker = ns.QuestMatch,
         config = { PARTIAL_GROUPS = false },
@@ -155,6 +160,57 @@ function QuestQueue.keysFor(keys, partySize)
     return fitting
 end
 
+-- The keys of quests the player does not have in the quest log (a set), or
+-- nil: a group for one of them needs someone who has it.
+function QuestQueue.lackingOf(keys)
+    local lacking
+    for _, key in ipairs(keys) do
+        local questId = ns.QuestMatch.parse(key)
+        if questId and not ns.Quests.has(tonumber(questId)) then
+            lacking = lacking or {}
+            lacking[key] = true
+        end
+    end
+    return lacking
+end
+
+local function sameSet(a, b)
+    for key in pairs(a or {}) do
+        if not (b and b[key]) then
+            return false
+        end
+    end
+    for key in pairs(b or {}) do
+        if not (a and a[key]) then
+            return false
+        end
+    end
+    return true
+end
+
+-- A quest picked up while queued: the entry says the player has it now.
+local function refreshLacking()
+    local quests = engine()
+    local current = quests and quests.myEntry
+    if not current then
+        return
+    end
+    local lacking = QuestQueue.lackingOf(current.dungeons)
+    if not sameSet(lacking, current.lacking) then
+        quests:setLacking(lacking)
+        Log.debug("questing entry: lacking %s", lacking and table.concat(QuestQueue.keysOf(lacking), ",") or "none")
+    end
+end
+
+function QuestQueue.keysOf(set)
+    local list = {}
+    for key in pairs(set) do
+        list[#list + 1] = key
+    end
+    table.sort(list)
+    return list
+end
+
 -- keys: quest keys ("176-3"); joinedAt (optional) keeps an earlier place.
 function QuestQueue.join(keys, members, joinedAt)
     local quests = engine()
@@ -170,6 +226,7 @@ function QuestQueue.join(keys, members, joinedAt)
     end
     quests:setLevels(ns.PartyLevels.wireText("quests"))
     quests:setLanguage(ns.MatchLanguages.wireText())
+    quests:setLacking(QuestQueue.lackingOf(keys))
     local ok, err = quests:join(members, keys, joinedAt)
     -- Queueing matters more than the level limit and the languages: without
     -- them the entry still fits, and is grouped with anyone.
@@ -319,6 +376,10 @@ local function onRosterUpdate()
         return
     end
     local state = ns.Party.state()
+    if state == "member" and ns.Queues.joining(engine()) then
+        C_Timer.After(1, onRosterUpdate)
+        return
+    end
     if state == "member" or state == "raid" then
         partyChanged()
         return
@@ -358,6 +419,10 @@ end
 
 function QuestQueue.init()
     ns.on("GROUP_ROSTER_UPDATE", onRosterUpdate)
+    -- A moment later: the quest log's own cache (wow/quests.lua) is fresh by then.
+    ns.on("QUEST_LOG_UPDATE", function()
+        C_Timer.After(0.2, refreshLacking)
+    end)
 end
 
 function QuestQueue.leave()

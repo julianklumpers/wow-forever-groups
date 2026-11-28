@@ -17,6 +17,7 @@ local NO_PHRASES = {
     "no thanks", "no thx", "no ty", "not needed", "dont need", "don't need", "do not need", "no need",
     "already have", "already got", "got one", "we're full", "were full", "we are full", "is full",
     "not looking", "no room", "no spot", "no space", "filled",
+    "ya tenemos", "ya tengo", "lo siento", "estamos completos",
 }
 -- English first, then the languages heard most on Forever: Russian, German,
 -- French, Spanish, Portuguese. string.lower only lowers A-Z, so Cyrillic and
@@ -26,11 +27,12 @@ local NO_WORDS = {
     "нет", "Нет", "неа", "фулл", "фул", "полная", "сорри", "сорян", "извини", "Извини",
     "nein", "voll", "leider", "sorri",
     "non", "complet", "désolé", "desole", "dsl",
-    "lleno", "completo", "perdon", "perdón",
+    "lleno", "completo", "completos", "perdon", "perdón",
     "não", "nao", "cheio",
 }
+-- No "ya": in Spanish it is "already" ("ya tenemos dps").
 local YES_WORDS = {
-    "sure", "yes", "yep", "yup", "yeah", "yea", "ya", "ok", "okay", "kk", "np", "inv", "invite", "invited",
+    "sure", "yes", "yep", "yup", "yeah", "yea", "ok", "okay", "kk", "np", "inv", "invite", "invited",
     "inviting", "invd", "sec", "secs", "moment", "omw", "coming", "come", "welcome", "y",
     "да", "Да", "ок", "Ок", "инв", "щас", "сек", "конечно", "давай", "Давай",
     "ja", "klar", "sicher", "gerne",

@@ -54,6 +54,9 @@ local PERSISTED = { queueJoined = true, queueLeft = true, groupFormed = true }
 
 -- Saved per character so a /reload keeps the place in the queue.
 function BgQueue.persist()
+    if not engine() then
+        return
+    end
     local entry = BgQueue.entry()
     if entry then
         local members = {}
@@ -91,6 +94,8 @@ function BgQueue.start(selfName)
         lead = ns.charDb.wantsLeadBattlegrounds,
         language = ns.MatchLanguages.wireText(),
         lastSent = ns.Comm.lastSent,
+        canSend = ns.Comm.canSend,
+        trusts = ns.Version.atLeastMine,
         space = ns.Protocol.BATTLEGROUNDS,
         matchmaker = ns.BgMatch,
         config = { PARTIAL_GROUPS = false },
@@ -247,6 +252,10 @@ end
 function BgQueue.sync()
     local entry = BgQueue.entry()
     if not entry then
+        return
+    end
+    if ns.Party.state() == "member" and ns.Queues.joining(engine()) then
+        C_Timer.After(1, BgQueue.sync)
         return
     end
     local members, why = BgQueue.members(entry.members[1].roles, ns.BgFinder.joinedRoles())

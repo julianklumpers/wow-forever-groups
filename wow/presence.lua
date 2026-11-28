@@ -60,7 +60,8 @@ function Presence.checkSplit()
     end
     local members = {}
     for _, member in ipairs(party) do
-        if UnitIsConnected(member.unit) then
+        -- The demo's party members have no unit.
+        if member.unit and UnitIsConnected(member.unit) then
             members[member.name] = true
         end
     end

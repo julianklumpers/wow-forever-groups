@@ -155,6 +155,36 @@ describe("the questing queue on the network", function()
         assert.is_nil(Protocol.decode(sim.sent[#sim.sent].text))
     end)
 
+    it("sends a quest the player lacks as \"176-3n\", which an older version never groups", function()
+        local sim = questSim()
+        for _, name in ipairs({ "Aa", "Bb", "Cc" }) do
+            sim:add(name)
+        end
+        sim:engine("Aa"):setLacking({ [HOGGER] = true })
+        sim:engine("Bb"):setLacking({ [HOGGER] = true })
+        sim:join("Aa", "D", { HOGGER })
+        sim:join("Bb", "D", { HOGGER })
+        sim:advance(1)
+        local seen = sim:engine("Cc").queue:get("Aa")
+        assert.are.same({ HOGGER }, seen.dungeons)
+        assert.are.same({ [HOGGER] = true }, seen.lacking)
+        local sent
+        for _, message in ipairs(sim.sent) do
+            sent = sent or (message.text:find("176%-3n") and message.text)
+        end
+        assert.is_truthy(sent)
+        sim:engine("Cc"):setLacking({ [HOGGER] = true })
+        sim:join("Cc", "D", { HOGGER })
+        sim:advance(10)
+        assert.is_nil(sim:openProposal("Aa"))
+        sim:add("Dd")
+        sim:join("Dd", "D", { HOGGER })
+        sim:advance(10)
+        local proposal = sim:openProposal("Aa")
+        assert.is_not_nil(proposal)
+        assert.are.equal(HOGGER, proposal.dungeon)
+    end)
+
     it("steps out while the other queue has a proposal, and comes back at the same place", function()
         local sim = questSim()
         sim:add("Aa")
@@ -172,6 +202,30 @@ describe("the questing queue on the network", function()
         sim:engine("Aa"):setHeld(false)
         sim:flush()
         assert.are.equal(joinedAt, sim:engine("Bb").queue:get("Aa").joinedAt)
+    end)
+
+    it("forms a group for a quest only with someone who has it in the quest log", function()
+        local function lacking(e)
+            e.lacking = { [HOGGER] = true }
+            return e
+        end
+        assert.are.same({}, QuestMatch.findGroups({ lacking(entry("A", 1, "D", { HOGGER })),
+            lacking(entry("B", 2, "D", { HOGGER })), lacking(entry("C", 3, "D", { HOGGER })) }))
+        local groups = QuestMatch.findGroups({ lacking(entry("A", 1, "D", { HOGGER })),
+            lacking(entry("B", 2, "D", { HOGGER })), lacking(entry("C", 3, "D", { HOGGER })),
+            entry("D", 4, "D", { HOGGER }) })
+        assert.are.equal(1, #groups)
+        assert.are.same({ "A:D", "B:D", "D:D" }, names(groups[1]))
+    end)
+
+    it("passes over a player without the quest for one who has it when nobody else does", function()
+        local groups = QuestMatch.findGroups({ entry("A", 1, "D", { GOLD }), entry("B", 2, "D", { GOLD }) })
+        assert.are.equal(1, #groups)
+        local without = entry("A", 1, "D", { GOLD })
+        without.lacking = { [GOLD] = true }
+        local other = entry("B", 2, "D", { GOLD })
+        other.lacking = { [GOLD] = true }
+        assert.are.same({}, QuestMatch.findGroups({ without, other }))
     end)
 
     it("lets a player with invited Group Finder players lead, like in a dungeon group", function()

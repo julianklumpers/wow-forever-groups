@@ -139,6 +139,8 @@ local RARES = {
     ["4"] = { "Deviate Faerie Dragon", "Deviatfeendrache", "Dragón feérico descarriado" },
     ["5"] = { "Miner Johnson", "Minenarbeiter Johnson", "Minero Johnson" },
     ["6"] = { "Deathsworn Captain", "Todeshöriger Captain", "Capitán Juramorte" },
+    -- Not an encounter in Forever's client: killing him sends no ENCOUNTER_END (2026-11-28).
+    ["7"] = { "Lorgus Jett" },
     ["8"] = { "Bruegal Ironknuckle", "Bruegal Eisenfaust", "Bruegal Nudoferro" },
     ["10"] = { "Lyn the Ignored" },
     ["11"] = { "Dark Iron Ambassador", "Botschafter der Dunkeleisenzwerge", "Embajador Hierro Negro" },

@@ -24,10 +24,10 @@ describe("with WoW's Group Finder turned off", function()
         end
         tank:click("CheckButton", "Tank")
         tank:click("CheckButton", "The Deadmines")
-        tank:click("Button", "Find group")
+        tank:click("Button", "FIND GROUP")
         dps:click("CheckButton", "DPS")
         dps:click("CheckButton", "The Deadmines")
-        dps:click("Button", "Find group")
+        dps:click("Button", "FIND GROUP")
         world:advance(4)
         for _ = 1, 2 do
             tank:press("W")
@@ -109,8 +109,8 @@ describe("the Who is looking window with WoW's Group Finder turned off", functio
         assert.is_nil(client:findText("Listed Heal"))
         assert.is_nil(client:findText("^WoW Group Finder"))
         assert.is_nil(client:find("Button", "Refresh"))
-        assert.is_not_nil(client:findText("^Forever Groups$"))
-        assert.is_not_nil(client:findText("^Players %(%d+%)$"))
+        assert.is_not_nil(client:findText("^Nobody is in the Forever Groups queue right now%.$"))
+        assert.are.equal("0", client:find("Button", "Players").count.label.text)
     end)
 end)
 

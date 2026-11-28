@@ -154,7 +154,43 @@ function Quests.titleOf(questId)
             return title
         end
     end
+    local known = ns.GroupQuests.get(questId)
+    if known then
+        return known.name
+    end
     return string.format(L["quest %s"], tostring(questId))
+end
+
+-- A map's name ("The Barrens") from its id, or nil.
+function Quests.mapName(map)
+    if not (map and C_Map and C_Map.GetMapInfo) then
+        return nil
+    end
+    local ok, info = pcall(C_Map.GetMapInfo, map)
+    return ok and type(info) == "table" and info.name or nil
+end
+
+-- A group quest the player does not have yet (core/groupquestdata.lua), in
+-- the shape of Quests.groupQuests' entries, with notInLog and its giver.
+function Quests.fromData(quest, size)
+    size = size or ns.GroupQuests.size(quest)
+    return {
+        questID = quest.id, title = quest.name, zone = Quests.mapName(quest.zone), size = size, level = quest.level,
+        label = "Elite", key = ns.QuestMatch.key(quest.id, size), notInLog = true,
+        giver = quest.giver, map = quest.map, x = quest.x, y = quest.y,
+    }
+end
+
+-- The quest of a key: from the quest log, else from the group quest data.
+function Quests.forKey(key)
+    for _, quest in ipairs(Quests.groupQuests()) do
+        if quest.key == key then
+            return quest
+        end
+    end
+    local questId, size = ns.QuestMatch.parse(key)
+    local known = questId and ns.GroupQuests.get(questId)
+    return known and Quests.fromData(known, size) or nil
 end
 
 -- The name of what a group is for: a dungeon, or a quest key ("176-3").

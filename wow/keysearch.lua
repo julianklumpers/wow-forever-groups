@@ -22,7 +22,10 @@ local function onInput()
     if not ns.db or InCombatLockdown() or ns.Input.run() or not ns.Features.refresh() then
         return
     end
-    if ns.Window.isShown() and ns.LfgList.searchRestIfDue(INTERVAL) then
+    -- The window's searches keep Who is looking fresh; with the complete
+    -- group's bosses in its place there is nothing to refresh.
+    local windowLooks = ns.Window.isShown() and not ns.BossPanel.dungeon()
+    if windowLooks and ns.LfgList.searchRestIfDue(INTERVAL) then
         return
     end
     if ns.LfgList.secondsSinceAnySearch() < INTERVAL then
@@ -40,13 +43,13 @@ local function onInput()
     if (ns.Filler.isActive() or (ns.engine and ns.engine.myEntry)) and ns.LfgList.searchIfStale(FRESH) then
         return
     end
-    if ns.Window.isShown() and ns.WindowParts.currentTab() == "battlegrounds"
+    if windowLooks and ns.WindowParts.currentTab() == "battlegrounds"
         and ns.QueueWindow.searchIfStale(INTERVAL, "battlegrounds") then
         return
     end
-    if ns.QueueWindow.isShown() then
+    if ns.QueueWindow.isShown() and windowLooks then
         ns.QueueWindow.searchIfStale(INTERVAL)
-    elseif ns.Window.isShown() then
+    elseif windowLooks then
         ns.QueueWindow.searchIfStale(FRESH, ns.WindowParts.currentTab())
     end
 end

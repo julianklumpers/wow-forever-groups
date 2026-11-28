@@ -1531,10 +1531,11 @@ function LfgList.syncRoles(roles)
         Log.debug("Group Finder roles not set: %s", tostring(err))
         return
     end
-    local _, after = pcall(api.GetRoles)
-    Log.debug("Group Finder roles set to %s; it now has tank %s, healer %s, DPS %s", roles,
-        tostring(type(after) == "table" and after.tank), tostring(type(after) == "table" and after.healer),
-        tostring(type(after) == "table" and after.dps))
+    -- What it had before: read back at once, WoW still reports the old roles
+    -- (it takes the new ones a moment later).
+    local had = type(current) == "table" and current or {}
+    Log.debug("Group Finder roles set to %s (it had tank %s, healer %s, DPS %s)", roles, tostring(had.tank),
+        tostring(had.healer), tostring(had.dps))
 end
 
 -- Takes each dungeon's level range from WoW's own Group Finder (the

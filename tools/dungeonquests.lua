@@ -1,7 +1,8 @@
 -- Writes core/dungeonquestdata.lua from the ForeverDungeonJournal addon's data:
 --   .lua51/bin/lua tools/dungeonquests.lua "<AddOns>/ForeverDungeonJournal" > core/dungeonquestdata.lua
 -- Only facts are taken (quest ids, names, levels, faction, class and race
--- limits, the quest giver's name and map position, chain steps); none of the
+-- limits, the quest giver's name and map position, chain steps, the name of
+-- the NPC the quest is turned in to and the map they are on); none of the
 -- journal's own texts.
 
 local dir = assert(arg[1], "usage: lua tools/dungeonquests.lua <ForeverDungeonJournal folder>")
@@ -69,6 +70,40 @@ local function isInside(entry)
         or entry.startItem ~= nil
 end
 
+-- Where an NPC stands: the map of a quest they give, or a turn-in spot.
+local npcMaps = {}
+for _, spot in ipairs(FDJ.TURNIN_SPOTS) do
+    if type(spot.targetName) == "string" and type(spot.mapID) == "number" then
+        npcMaps[spot.targetName] = npcMaps[spot.targetName] or spot.mapID
+    end
+end
+local startIds = {}
+for questId in pairs(FDJ.QUEST_START_MAPS) do
+    if type(questId) == "number" then
+        startIds[#startIds + 1] = questId
+    end
+end
+table.sort(startIds)
+for _, questId in ipairs(startIds) do
+    local map = FDJ.QUEST_START_MAPS[questId]
+    local name = type(map) == "table" and (map.targetName or (type(map.label) == "string" and map.label:match("^(.-) —")
+        or map.label))
+    if type(name) == "string" and type(map.mapID) == "number" then
+        npcMaps[name] = npcMaps[name] or map.mapID
+    end
+end
+
+-- The NPC a quest is turned in to: the turn-in text up to its first comma
+-- when that is a name, and their map when known. Inside the dungeon: no map.
+local function turninOf(text)
+    local name = type(text) == "string" and (text:match("^([^,]+),") or text)
+    if not name or #name > 32 or name:find("%l%l+ %l%l+ ") or name:lower():find("^inside") then
+        return nil
+    end
+    local inside = type(text) == "string" and text:lower():find("inside") ~= nil
+    return name, not inside and npcMaps[name] or nil
+end
+
 local quests, steps, wantedSteps = {}, {}, {}
 for dungeonName, dungeon in pairs(FDJ.DB) do
     local id = ourId[dungeonName]
@@ -95,7 +130,12 @@ for dungeonName, dungeon in pairs(FDJ.DB) do
                     wantedSteps[step.id] = wantedSteps[step.id] or step
                 end
             end
+            local turnin, turninMap = turninOf(q.turnin)
+            if turnin and turnin == giver and mapID then
+                turninMap = mapID
+            end
             quests[#quests + 1] = { id = q.id, dungeon = id, name = q.name, level = q.level, requires = q.requires,
+                turnin = turnin, turninMap = turninMap,
                 faction = q.faction ~= "Both" and q.faction or nil,
                 class = type(q.classOnly) == "string" and q.classOnly or nil,
                 races = races, giver = giver, starter = starter, map = mapID, x = x, y = y,
@@ -135,7 +175,7 @@ local function value(v)
 end
 
 local ORDER = { "id", "dungeon", "name", "level", "requires", "faction", "class", "races", "giver", "starter", "map",
-    "x", "y", "inside", "chain", "doneBy", "lostIf" }
+    "x", "y", "inside", "chain", "doneBy", "lostIf", "turnin", "turninMap" }
 local function line(entry)
     local parts = {}
     for _, key in ipairs(ORDER) do

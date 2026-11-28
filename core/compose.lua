@@ -164,7 +164,7 @@ local function match(places, members)
         for _, at in ipairs(order) do
             local place = places[at]
             if not taken[at] and string.find(roles, place.role, 1, true)
-                and Compose.allows(place.mask, member.class) then
+                and (member.anyClass or Compose.allows(place.mask, member.class)) then
                 taken[at], placed[index] = true, at
                 if walk(index + 1) then
                     return true

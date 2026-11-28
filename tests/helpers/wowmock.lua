@@ -290,6 +290,19 @@ function Client:find(kind, text, root)
     return nil
 end
 
+-- The shown group card in Who is looking whose leader is leader (and whose
+-- "+N" is extra, when given).
+function Client:groupCard(leader, extra)
+    for _, widget in ipairs(self.widgets) do
+        local card = widget.parent
+        if widget.kind == "FontString" and widget.text == leader and card and card.extra and card.leader == widget
+            and isVisible(widget) and (not extra or card.extra.text.text == extra) then
+            return card
+        end
+    end
+    return nil
+end
+
 -- The party row in the main window for a member (not the group slot).
 function Client:findRow(name)
     for _, widget in ipairs(self.widgets) do
@@ -319,9 +332,30 @@ function Client:openPlaces()
     return letters
 end
 
+-- A player's name as shown: whole on one line, or on a group card first
+-- name and the rest on two lines (card.lastName).
+function Client:findName(name)
+    local first, rest = string.match(name, "^(%S+)%s+(.+)$")
+    for _, widget in ipairs(self.widgets) do
+        if widget.kind == "FontString" and isVisible(widget) then
+            local card = widget.parent
+            if widget.text == name then
+                return widget
+            elseif first and widget.text == first and card and card.lastName and card.lines[1] == widget
+                and card.lastName.text == rest and isVisible(card.lastName) then
+                return widget
+            end
+        end
+    end
+    return nil
+end
+
 function Client:findText(pattern)
     for _, widget in ipairs(self.widgets) do
-        if widget.kind == "FontString" and isVisible(widget) and widget.text and widget.text:find(pattern) then
+        -- As on screen: colour codes are not part of what the player reads.
+        local text = widget.kind == "FontString" and widget.text
+            and string.gsub(string.gsub(widget.text, "|c%x%x%x%x%x%x%x%x", ""), "|r", "")
+        if text and isVisible(widget) and text:find(pattern) then
             return widget
         end
     end
@@ -424,6 +458,7 @@ function Client:dropdownItems(button)
         end
         return root
     end
+    assert(not button.mouseOff, self.name .. ": this dropdown takes no clicks (EnableMouse(false))")
     assert(button.menuGenerator, self.name .. ": no menu on this dropdown")(button, newRoot(nil))
     return items
 end
@@ -724,7 +759,14 @@ local function buildEnv(world, client)
     env.UnitExists = function(unit)
         return unitName(unit) ~= nil
     end
+    -- WoW draws the round portrait of a creature's model on the texture.
+    env.SetPortraitTextureFromCreatureDisplayID = function(texture, display)
+        texture.portrait = display
+    end
     env.UnitIsConnected = function(unit)
+        if type(unit) ~= "string" then
+            error("bad argument #1 to 'UnitIsConnected' (Usage: local isConnected = UnitIsConnected(unit))")
+        end
         local name = unitName(unit)
         return name ~= nil and not client.offline[name]
     end
@@ -739,6 +781,9 @@ local function buildEnv(world, client)
     end
     env.UnitIsVisible = function(unit)
         return client.visible[unit] == true
+    end
+    env.UnitIsDeadOrGhost = function(unit)
+        return (unit == "player" and client.dead) == true
     end
     env.IsInInstance = function()
         return client.inInstance == true, client.inInstance and (client.instanceType or "party") or "none"
@@ -1055,8 +1100,18 @@ local function buildEnv(world, client)
     function methods.IsVisible(widget)
         return isVisible(widget)
     end
+    -- As in WoW, a button's text is its font string's text.
     function methods.SetText(widget, text)
         widget.text = text
+        if widget.fontString and widget.fontString ~= widget then
+            widget.fontString.text = text
+        end
+    end
+    function methods.SetFontString(widget, fontString)
+        widget.fontString = fontString
+    end
+    function methods.GetFontString(widget)
+        return widget.fontString
     end
     -- A tooltip keeps its lines from SetOwner on.
     function methods.SetOwner(widget)
@@ -1080,8 +1135,26 @@ local function buildEnv(world, client)
     function methods.GetChecked(widget)
         return widget.checked
     end
+    function methods.SetScale(widget, scale)
+        widget.scale = scale
+    end
+    function methods.GetScale(widget)
+        return widget.scale or 1
+    end
+    function methods.SetEnabled(widget, enabled)
+        if enabled then
+            widget:Enable()
+        else
+            widget:Disable()
+        end
+    end
     function methods.Enable(widget)
         widget.enabled = true
+    end
+    -- As in WoW: a frame that takes no mouse can't be clicked, also when
+    -- enabled; Enable() doesn't give the mouse back.
+    function methods.EnableMouse(widget, value)
+        widget.mouseOff = value == false or nil
     end
     function methods.Disable(widget)
         widget.enabled = false
@@ -1101,6 +1174,9 @@ local function buildEnv(world, client)
     end
     function methods.SetFontObject(widget, font)
         widget.font = font
+    end
+    function methods.GetFontObject(widget)
+        return widget.font
     end
     -- As in WoW, a font set by hand stays through SetFontObject, and a
     -- height of 0 or less is an error.
@@ -1131,6 +1207,13 @@ local function buildEnv(world, client)
     end
     function methods.SetWidth(widget, width)
         widget.width = width
+    end
+    function methods.SetFrameLevel(widget, level)
+        widget.frameLevel = level
+    end
+    function methods.GetFrameLevel(widget)
+        return widget.frameLevel or (widget.parent and widget.parent.GetFrameLevel
+            and widget.parent:GetFrameLevel() + 1) or 1
     end
     -- A scroll bar (MinimalScrollBar): like WoW's, setting the place calls
     -- back with it too.
@@ -1174,6 +1257,9 @@ local function buildEnv(world, client)
     end
     function methods.SetTexCoord(widget, ...)
         widget.texCoord = { ... }
+    end
+    function methods.SetTextColor(widget, r, g, b, a)
+        widget.textColor = { r, g, b, a }
     end
     function methods.SetDesaturated(widget, value)
         widget.desaturated = value
@@ -1252,6 +1338,18 @@ local function buildEnv(world, client)
             end
         end,
     }
+    env.CreateFont = function(name)
+        local font = newWidget("Font", name)
+        font.SetFont = function(self, file, size, flags)
+            assert(type(size) == "number" and size > 0, "Font:SetFont(): Invalid font height")
+            self.fontFile, self.fontSize, self.fontFlags = file, size, flags
+            return true
+        end
+        return font
+    end
+    env.CreateColor = function(r, g, b, a)
+        return { r = r, g = g, b = b, a = a }
+    end
     env.UIParent = newWidget("Frame")
     env.WorldFrame = newWidget("Frame")
     env.Minimap = newWidget("Frame")
@@ -1429,7 +1527,9 @@ local function buildEnv(world, client)
             client.heldInvites[name] = sentAt
             client.invites[#client.invites + 1] = name
             -- WoW confirms an invite that went out, and reports one left
-            -- unanswered as declined when it expires (/fgp invitewatch).
+            -- unanswered as declined when it expires (/fgp invitewatch);
+            -- silentExpiry: not always (seen in game, the place held about
+            -- 120 s).
             world:schedule(client, 0.1, function()
                 client:fire("CHAT_MSG_SYSTEM", string.format(env.ERR_INVITE_PLAYER_S, name))
             end)
@@ -1438,7 +1538,8 @@ local function buildEnv(world, client)
                 for _, other in ipairs(client.party) do
                     member = member or other == name
                 end
-                if client.heldInvites[name] == sentAt and not client.answeredInvites[name] and not member then
+                if client.heldInvites[name] == sentAt and not client.answeredInvites[name] and not member
+                    and not client.silentExpiry then
                     client:system(string.format(env.ERR_DECLINE_GROUP_S, name))
                 end
             end)

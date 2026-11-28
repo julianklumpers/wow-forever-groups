@@ -149,6 +149,11 @@ local function transmit(text)
     return outcome
 end
 
+-- Whether a message could go on the channel now (joined, no lockdown).
+function Comm.canSend()
+    return channelId ~= nil and not (C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown())
+end
+
 -- When this client last put a message on the channel (server time), or nil.
 function Comm.lastSent()
     return lastSentAt
@@ -225,6 +230,11 @@ end
 
 local function handshake()
     if Comm.selfName then
+        return
+    end
+    -- A boss fight's lockdown holds every send: no answer is no failure then.
+    if C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then
+        C_Timer.After(HANDSHAKE_RETRY, handshake)
         return
     end
     handshakeAttempts = handshakeAttempts + 1
@@ -479,21 +489,23 @@ function Comm.connection()
         if ns.Features.groupFinder() then
             detail = detail .. "\n" .. ns.L["Until then Forever Groups works through WoW's Group Finder only."]
         end
-        return { state = "failed", text = "Not connected", detail = detail }
+        return { state = "failed", text = ns.Locale.mark("Not connected"), detail = detail }
     end
     if not channelId or not Comm.selfName then
-        return { state = "connecting", text = "Connecting...", detail = "Joining the Forever Groups channel." }
+        return { state = "connecting", text = ns.Locale.mark("Connecting..."),
+            detail = ns.Locale.mark("Joining the Forever Groups channel.") }
     end
     local detail = string.format(ns.L["Channel /%s (%s)"], tostring(channelId), Comm.CHANNEL)
     if C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then
-        return { state = "paused", text = "Paused", detail = "WoW blocks addon messages right now; they go out later." }
+        return { state = "paused", text = ns.Locale.mark("Paused"),
+            detail = ns.Locale.mark("WoW blocks addon messages right now; they go out later.") }
     end
     local waiting = Comm.outbox and Comm.outbox:size() or 0
     if waiting > 3 then
-        return { state = "sending", text = "Sending...",
+        return { state = "sending", text = ns.Locale.mark("Sending..."),
             detail = string.format(ns.L["%d messages wait for the server's limit."], waiting) }
     end
-    return { state = "connected", text = "Connected", detail = detail }
+    return { state = "connected", text = ns.Locale.mark("Connected"), detail = detail }
 end
 
 -- Small, rare party status messages; sent directly instead of queued.

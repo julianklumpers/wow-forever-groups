@@ -19,7 +19,9 @@ describe("a proposal that could not be sent in time", function()
         local matchmaker = clients[3]
         assert.is_true(matchmaker.ns.engine:isMatchmaker())
         assert.is_nil(next(matchmaker.ns.engine.proposals))
-        matchmaker.lockdown = true
+        for i = 1, 1000 do
+            matchmaker.sendResults[i] = 3
+        end
         local proposed
         for _ = 1, 30 do
             world:advance(1)
@@ -37,7 +39,7 @@ describe("a proposal that could not be sent in time", function()
             end
             assert.is_not_nil(matchmaker.ns.engine.queue:get(client.name), client.name)
         end
-        matchmaker.lockdown = false
+        matchmaker.sendResults = {}
         world:advance(12)
         for _, client in ipairs(clients) do
             assert.is_true(client:proposalShown(), client.name)

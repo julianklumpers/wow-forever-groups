@@ -57,8 +57,11 @@ local function seated(partyMembers)
         people[#people + 1] = { name = member.name, class = member.classToken,
             roles = ns.PartyRoles.rolesOf(member) }
     end
+    -- The player's own agreed role is the one taken for in the group
+    -- Forever Groups follows; building a new one, the ticked roles count.
+    local following = ns.GroupView.isTracking()
     for _, person in ipairs(people) do
-        local agreed = ns.RoleSync.expected(person.name)
+        local agreed = (following or not person.self) and ns.RoleSync.expected(person.name)
         if agreed and string.find(person.roles, agreed, 1, true) then
             person.roles = agreed
         end
@@ -72,6 +75,89 @@ end
 
 function PartyCompose.masks()
     return PartyCompose.settings().masks
+end
+
+-- Whether a place of this role takes this class under the wishes (an
+-- unknown class does).
+local function roleTakes(role, class)
+    local masks = PartyCompose.masks() or {}
+    for slot, slotRole in ipairs(Compose.SLOT_ROLES) do
+        if slotRole == role and (not class or Compose.allows(masks[slot] or 0, class)) then
+            return true
+        end
+    end
+    return false
+end
+
+local function wantsAny(ids, wanted)
+    for _, id in ipairs(ids or {}) do
+        if wanted[id] then
+            return true
+        end
+    end
+    return false
+end
+
+-- Players looking now, alone, who could take a place of this role in the
+-- group: in WoW's Group Finder or the queue, for the ticked dungeons, of a
+-- class wished for it, within the level limit.
+local function available(role)
+    local wanted = ns.QueueWindow.wantedDungeons()
+    local limit = ns.PartyLevels.rules("dungeons")
+    local count = 0
+    local function add(roles, class, level)
+        if ns.Roles.has(roles or "", role) and roleTakes(role, class)
+            and (not limit or ns.Levels.fits(limit, level)) then
+            count = count + 1
+        end
+    end
+    for _, listing in ipairs((ns.LfgList.listings())) do
+        if listing.solo and wantsAny(listing.dungeons, wanted) then
+            add(listing.roles, listing.classToken, listing.level)
+        end
+    end
+    for _, entry in ipairs(ns.engine and ns.engine.queue:list() or {}) do
+        if #entry.members == 1 and entry.id ~= ns.selfName and wantsAny(entry.dungeons, wanted) then
+            add(entry.members[1].roles, (ns.Specs.decode(entry.spec)), entry.members[1].level)
+        end
+    end
+    return count
+end
+
+-- The role kept while searching: the place does not change once invites go out.
+local keptRole
+
+-- The role the player who builds the group takes among the several ticked
+-- (nil with one, or when not building): one whose place the wishes allow
+-- their class in; a tank's or healer's when nobody looking could take that
+-- place, else DPS (also before anyone was searched for).
+function PartyCompose.ownRole(roles)
+    if not PartyCompose.isBuilder() or #(roles or "") < 2 then
+        keptRole = nil
+        return nil
+    end
+    local searching = ns.Filler.isActive() or (ns.engine ~= nil and ns.engine.myEntry ~= nil)
+    if searching and keptRole then
+        return keptRole
+    end
+    local class = ns.Party.playerClass()
+    local options = {}
+    for _, role in ipairs({ "T", "H", "D" }) do
+        if ns.Roles.has(roles, role) and ns.Classes.canPlay(class, role) and roleTakes(role, class) then
+            options[role] = true
+        end
+    end
+    local choice
+    if ns.Features.countsKnown() then
+        for _, role in ipairs({ "T", "H" }) do
+            if not choice and options[role] and available(role) == 0 then
+                choice = role
+            end
+        end
+    end
+    choice = choice or (options.D and "D") or (options.H and "H") or (options.T and "T") or nil
+    keptRole = searching and choice or nil
+    return choice
 end
 
 -- Where each player of the group sits, by name (charDb.composeSeats): a
@@ -99,6 +185,8 @@ local function comingPlayers()
     end
     return list
 end
+
+PartyCompose.comingPlayers = comingPlayers
 
 -- Seats the player, these party members and (for the real group) those on
 -- their way under the wishes in use (Compose.seat). remember: keep where
@@ -141,6 +229,27 @@ local function layout()
         return nil, true
     end
     return seatGroup(members, comingPlayers(), true)
+end
+
+-- Who sits where while the player recruits, the party and those on their
+-- way seated as the cards show them: { [place] = { name, class, self,
+-- coming } }.
+function PartyCompose.seating()
+    local coming = comingPlayers()
+    local seat = seatGroup(ns.Party.members() or {}, coming, false)
+    local places = {}
+    for i, person in ipairs(seat.people) do
+        if seat.seats[i] then
+            places[seat.seats[i]] = { name = person.name, class = person.class, self = person.self }
+        end
+    end
+    for i, player in ipairs(coming) do
+        local place = seat.coming and seat.coming[i]
+        if place and not places[place] then
+            places[place] = { name = player.name, class = player.class, coming = true }
+        end
+    end
+    return places
 end
 
 -- The players already in the group in their places: { [place] = { name,

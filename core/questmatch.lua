@@ -14,7 +14,9 @@ local Languages = ns.Languages or require("core.languages")
 -- quests they share, then healers first, then by waiting time, passing
 -- over players only when the group cannot be filled with them. Any mix of
 -- roles may group (the players decide); a group is complete at the quest's
--- group size. At most one party per group, as for dungeons.
+-- group size. At most one party per group, as for dungeons. Someone in the
+-- group must have the quest in the quest log, to share it with those who
+-- don't (entry.lacking, see core/protocol.lua).
 local QuestMatch = {}
 
 local MIN_SIZE, MAX_SIZE = 2, 5
@@ -74,6 +76,10 @@ local function bestAssignment(chosen, size)
     return best
 end
 
+local function holds(entry, key)
+    return not (entry.lacking and entry.lacking[key])
+end
+
 local function removeNames(entry, names)
     for _, member in ipairs(entry.members) do
         if member.name then
@@ -101,9 +107,11 @@ local function groupFor(anchor, list, from, key, size, taken, budget)
         local entry = Matchmaker.candidateFor(anchor, list[i])
         if entry and has(entry, key) and not shares(entry, taken) and not (anchorParty and #entry.members > 1)
             and Languages.compatible(anchor.language, entry.language) then
-            candidates[#candidates + 1] = { entry = entry, overlap = overlap(anchor, entry), heals = canHeal(entry) }
+            candidates[#candidates + 1] = { entry = entry, overlap = overlap(anchor, entry), heals = canHeal(entry),
+                holds = holds(entry, key) }
         end
     end
+    local anchorHolds = holds(anchor, key)
     table.sort(candidates, function(a, b)
         if a.overlap ~= b.overlap then
             return a.overlap > b.overlap
@@ -116,9 +124,9 @@ local function groupFor(anchor, list, from, key, size, taken, budget)
     local chosen = { anchor }
     local names = {}
     addNames(anchor, names)
-    local function search(start, players, party)
+    local function search(start, players, party, holders)
         if players == size then
-            return true
+            return holders > 0
         end
         for i = start, #candidates do
             budget.left = budget.left - 1
@@ -132,7 +140,8 @@ local function groupFor(anchor, list, from, key, size, taken, budget)
                 chosen[#chosen + 1] = entry
                 if bestAssignment(chosen, size) then
                     addNames(entry, names)
-                    if search(i + 1, players + #entry.members, party or big) then
+                    if search(i + 1, players + #entry.members, party or big,
+                        holders + (candidates[i].holds and 1 or 0)) then
                         return true
                     end
                     removeNames(entry, names)
@@ -142,7 +151,7 @@ local function groupFor(anchor, list, from, key, size, taken, budget)
         end
         return false
     end
-    if not search(1, #anchor.members, anchorParty) then
+    if not search(1, #anchor.members, anchorParty, anchorHolds and 1 or 0) then
         return nil
     end
     local total = 0
@@ -192,7 +201,7 @@ function QuestMatch.findGroups(entries, _, now)
         sorted[i] = {
             id = entry.id, dungeons = entry.dungeons, members = members, rank = i,
             players = #members, source = entry, levels = now and Levels.active(entry.levels, now) or nil,
-            language = Languages.decode(entry.language),
+            language = Languages.decode(entry.language), lacking = entry.lacking,
         }
     end
     local groups, taken = {}, {}

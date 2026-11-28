@@ -422,6 +422,16 @@ function Apply.tick()
     end
     local entry = ns.engine.myEntry
     settleAsks(entry.members[1].roles)
+    -- A leader who neither invited nor said yes in time: said once, then the
+    -- next group is asked.
+    local now = GetServerTime()
+    for leader, a in pairs(asks) do
+        if not a.request and not a.over and not a.yesAt and not a.invitedAt and not a.silenceLogged
+            and now - a.at >= ASK_TIMEOUT then
+            a.silenceLogged = true
+            Log.detail("No invite or answer from %s within %d s; asking another group.", leader, ASK_TIMEOUT)
+        end
+    end
     if waitingForInvite() or GetTime() - lastAskAt < ASK_SPACING or ns.Queues.anyProposalOpen()
         or not freshResults() then
         return
@@ -515,6 +525,26 @@ function Apply.summary()
         return { asked = count, left = math.max(0, WAIT_FOR_INVITE - (GetServerTime() - seekingSince)) }
     end
     return nil
+end
+
+-- The group being asked for an invite right now, for the window:
+-- { leader, role, dungeon, listingId }, or nil. An invite that came in
+-- counts, as does a yes still waiting for its invite and a "Request to join".
+function Apply.current()
+    local leader, invited = invitedBy()
+    if leader then
+        return { leader = leader, role = invited.role, dungeon = invited.dungeon, listingId = invited.listingId }
+    end
+    local now, best, bestAt = GetServerTime(), nil, nil
+    for name, a in pairs(asks) do
+        local live = not a.over and (now - a.at < ASK_TIMEOUT
+            or (a.yesAt and now - a.yesAt < PROMISE_WAIT))
+        if live and (not bestAt or a.at > bestAt) then
+            best, bestAt = name, a.at
+        end
+    end
+    local a = best and asks[best]
+    return a and { leader = best, role = a.role, dungeon = a.dungeon, listingId = a.listingId } or nil
 end
 
 -- A whisper from a leader we asked: a clear no moves on to the next group

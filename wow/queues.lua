@@ -38,6 +38,24 @@ function Queues.proposalOpen(engine)
     return proposal ~= nil and not proposal.outcome
 end
 
+-- Whether the player is joining the group of this queue's open proposal:
+-- they said Yes and are in its leader's party already, the last answers not
+-- here yet. Leaving the queue now would say No to that group.
+function Queues.joining(engine)
+    local key = engine and engine.myProposalKey
+    local proposal = key and engine.proposals[key]
+    if not proposal or proposal.outcome or proposal.leader == engine.name
+        or proposal.answers[engine.name] ~= "Y" then
+        return false
+    end
+    for _, member in ipairs(ns.Party.members() or {}) do
+        if member.name == proposal.leader then
+            return true
+        end
+    end
+    return false
+end
+
 function Queues.anyProposalOpen()
     for _, engine in ipairs(Queues.engines()) do
         if Queues.proposalOpen(engine) then

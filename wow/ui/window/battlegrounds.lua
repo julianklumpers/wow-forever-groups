@@ -9,11 +9,11 @@ local PAD = W.PAD
 local CHECK_INSET = W.CHECK_INSET
 local ROW_WIDTH = W.ROW_WIDTH
 local RANGE_X = W.RANGE_X
-local ROW_HEIGHT = W.QUEST_ROW_HEIGHT
+local ROW_HEIGHT = ns.DS.size.rowTall
 local ui = W.ui
 
-local GOLD = { 1, 0.82, 0 }
-local GREY = { 0.6, 0.6, 0.6 }
+local GOLD = W.GOLD
+local GREY = { ns.DS:Color("textDim") }
 
 -- The Battlegrounds tab: the battlegrounds for the player's level bracket,
 -- with who is looking for them in WoW's Group Finder.
@@ -55,7 +55,7 @@ function W.tickedBattlegroundIds()
     return ids
 end
 
-local GREEN = { 0.3, 1, 0.3 }
+local GREEN = W.GREEN
 local SIZES = { 5, 10 }
 local SIZE_LABELS = ns.Locale.mark({ [5] = "Party (5)", [10] = "Premade (10)" })
 
@@ -123,35 +123,28 @@ function W.hideBattlegroundSize()
     end
 end
 
--- The group size, as two small boxes on the line under the role tiles;
--- not while looking, as the Group Finder builds a group of the size chosen
--- at the start. right: where the line ends; the size boxes end there.
-function W.placeBattlegroundSize(right, y)
+-- The group size in the left column under join or lead: its label, then
+-- the two sizes side by side; not while looking, as the Group Finder builds
+-- a group of the size chosen at the start. x, y: where it starts.
+function W.placeBattlegroundSize(x, y)
     if W.currentTab() ~= "battlegrounds" or looking() then
         W.hideBattlegroundSize()
         return
     end
     ui.battlegroundSizeLabel:Show()
-    for _, size in ipairs(SIZES) do
-        ui.battlegroundSizes[size]:Show()
-    end
-    local total = (ui.battlegroundSizeLabel:GetStringWidth() or 40) + 8
-    for i, size in ipairs(SIZES) do
-        total = total + (ui.battlegroundSizes[size].label:GetStringWidth() or 60) + 16 + (i > 1 and 6 or 0)
-    end
-    local x = right - total
-    W.place(ui.battlegroundSizeLabel, x, y - 5)
-    x = x + (ui.battlegroundSizeLabel:GetStringWidth() or 40) + 8
+    W.placeLeft(ui.battlegroundSizeLabel, x, y)
+    local left = x
     for _, size in ipairs(SIZES) do
         local box = ui.battlegroundSizes[size]
+        box:Show()
         local chosen = W.battlegroundSize() == size
         Widgets.paintOutline(box, { 1, 1, 1, chosen and 0.08 or 0.03 },
             chosen and { 1, 0.82, 0, 1 } or { 1, 1, 1, 0.3 })
         box.label:SetTextColor(chosen and 1 or 0.8, chosen and 0.82 or 0.8, chosen and 0 or 0.8)
         local width = (box.label:GetStringWidth() or 60) + 16
         box:SetWidth(width)
-        W.place(box, x, y)
-        x = x + width + 6
+        W.placeLeft(box, left, y - 24)
+        left = left + width + 7
     end
 end
 
@@ -194,9 +187,6 @@ function W.onBattlegroundJoinClicked()
         ns.Log.info("Looking for a %s group.", names(ids))
     end
     W.setHint((queued or found) and "" or string.format(L["Could not start: %s"], L[tostring(err)]))
-    if queued or found then
-        ns.QueueWindow.collapse()
-    end
     ns.Window.refresh()
 end
 
@@ -265,7 +255,7 @@ local function layout(y, state)
         W.layoutLookingAfterStatus("battlegrounds")
         return y
     end
-    y = y - 12
+    y = y - 11
     local level = ns.Party.playerLevel()
     local list = Battlegrounds.forLevel(level)
     ui.battlegroundHeader:SetText(string.format(L["Battlegrounds for level %d  ·  %d selected"], level,
@@ -296,7 +286,8 @@ function W.refreshBattlegroundsTab(y, state)
     local active = looking()
     local setup = not active and leads(state)
     local ready = W.selectedRoles() ~= nil and #W.tickedBattlegroundIds() > 0
-    ui.join:SetText(L[active and "Stop" or (W.leadWord("battlegrounds") and "Find players" or "Find group")])
+    ui.join:SetText(L[active and "Stop searching" or (W.leads("battlegrounds") and "Create group" or "Find group")])
+    ui.join:SetQuiet(active)
     ui.join:SetShown(active or setup)
     local summary
     if active then
@@ -310,7 +301,7 @@ function W.refreshBattlegroundsTab(y, state)
             #ticked == 1 and names(ticked) or string.format(L["%d battlegrounds"], #ticked) }
         summary = table.concat(parts, "  ·  ")
     end
-    ui.joinSummary:SetText(summary or "")
+    ui.joinSummary:SetText(W.goldRoles(summary or ""))
     ui.joinSummary:SetShown(summary ~= nil)
     Widgets.setEnabled(ui.join, active or ready)
     ui.ready:SetText(L["Choose a role and a battleground."])
@@ -319,12 +310,11 @@ function W.refreshBattlegroundsTab(y, state)
 end
 
 function W.buildBattlegrounds()
-    ui.battlegroundSizeLabel = Widgets.text(W.frame, "GameFontNormalSmall")
-    ui.battlegroundSizeLabel:SetText(L["Group:"])
+    ui.battlegroundSizeLabel = ns.DS:CreateFieldLabel(W.left, "Group size")
     ui.battlegroundSizes = {}
     for _, size in ipairs(SIZES) do
-        local box = Widgets.backdropFrame("Button", W.frame)
-        box:SetHeight(22)
+        local box = Widgets.backdropFrame("Button", W.left)
+        box:SetHeight(23)
         Widgets.addOutline(box)
         box.label = Widgets.text(box, "GameFontHighlightSmall", "CENTER")
         box.label:SetPoint("CENTER")
@@ -340,11 +330,11 @@ function W.buildBattlegrounds()
         ui.battlegroundSizes[size] = box
     end
     ui.battlegroundSizeLabel:Hide()
-    ui.battlegroundHeader = Widgets.header(W.frame, "Battlegrounds", PAD, W.HEADER_GAP)
-    ui.battlegroundEmpty = Widgets.text(W.frame, "GameFontDisableSmall")
+    ui.battlegroundHeader = Widgets.header(W.content, "Battlegrounds", PAD, W.HEADER_GAP)
+    ui.battlegroundEmpty = Widgets.text(W.content, "GameFontDisableSmall")
     ui.battlegroundEmpty:SetWidth(W.CONTENT)
     for i = 1, #Battlegrounds.list do
-        local row = Widgets.check(W.frame, "", function(self)
+        local row = Widgets.check(W.content, "", function(self)
             W.battlegroundUnticked()[self.id] = not self:GetChecked() or nil
             W.setHint("")
             if self:GetChecked() and not ns.Input.run() then
@@ -352,13 +342,15 @@ function W.buildBattlegrounds()
             end
             ns.Window.refresh()
         end)
+        row:SetSize(23, 23)
+        row.label:SetFontObject(ns.DS:GetFont("rowName"))
         row.range = Widgets.text(row, "GameFontDisableSmall")
         row.range:SetPoint("LEFT", row, "LEFT", RANGE_X, 0)
-        row.counts = Widgets.roleCounts(row, W.COUNT_SIZE)
+        row.counts = Widgets.roleCounts(row, W.COUNT_SIZE, W.COUNT_SIZE + 31)
         row.counts:SetPoint("LEFT", row, "LEFT", W.COUNTS_X, 0)
         row.groups = Widgets.text(row, "GameFontNormalSmall", "RIGHT")
-        row.groups:SetPoint("RIGHT", row.counts, "LEFT", -14, 0)
-        row:SetHitRectInsets(0, -(ROW_WIDTH - 22), 0, 0)
+        row.groups:SetPoint("RIGHT", row.counts, "LEFT", -15, 0)
+        row:SetHitRectInsets(0, -(ROW_WIDTH - 23), 0, 0)
         row:HookScript("OnEnter", function(self)
             local battleground = self.id and Battlegrounds.get(self.id)
             if GameTooltip and battleground then

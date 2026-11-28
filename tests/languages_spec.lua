@@ -303,12 +303,13 @@ end)
 describe("languages in a long questing queue entry", function()
     it("are left out when the entry would not fit with them, so the player still queues", function()
         local world = World.new()
-        local client = world:addClient("Questy Mcquestface", { level = 20 })
-        world:advance(CONNECT)
-        local keys = {}
+        local log, keys = { { "Elwynn Forest", true } }, {}
         for i = 1, 25 do
             keys[i] = tostring(10000 + i) .. "-3"
+            log[#log + 1] = { "Quest " .. i, false, 10000 + i }
         end
+        local client = world:addClient("Questy Mcquestface", { level = 20, questLog = log })
+        world:advance(CONNECT)
         local ok = client.ns.QuestQueue.join(keys, { { name = client.ns.selfName, roles = "D", level = 20 } })
         assert.is_true(ok)
         assert.is_nil(client.ns.questEngine.myEntry.language)

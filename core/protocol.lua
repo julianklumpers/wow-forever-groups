@@ -17,6 +17,11 @@
 --       language is the owner's game language and the languages the owner
 --       is grouped with ("<code>:<mask>", core/languages.lua); without it
 --       the entry goes with every language
+--       A quest key the owner does not have in the quest log yet carries an
+--       "n" ("176-3n"): it can join a group for that quest only with someone
+--       who has it (core/questmatch.lua). Inside the addon the key stays plain
+--       and entry.lacking holds it ({ ["176-3"] = true }); older versions see
+--       a key they don't know and never group it.
 --   v2|K                  keep-alive from a likely matchmaker
 --   v2|L[|<matchmaker>|<seq>]  sender left the queue; with a proposal: it
 --                         left because that proposal formed (counts as Yes)
@@ -66,6 +71,21 @@ Protocol.ROLES = { T = true, H = true, D = true }
 Protocol.ANSWERS = { R = true, Y = true, N = true, C = true }
 
 local DUNGEON_PATTERN = "^[%w_%-]+$"
+local LACKING = "n"
+
+-- A received key list: "176-3n" back to "176-3", in the lacking set.
+local function plainKeys(keys)
+    local lacking
+    for i, key in ipairs(keys) do
+        local plain = string.match(key, "^(%d+%-%d)" .. LACKING .. "$")
+        if plain then
+            keys[i] = plain
+            lacking = lacking or {}
+            lacking[plain] = true
+        end
+    end
+    return keys, lacking
+end
 local NONCE_PATTERN = "^%w+$"
 
 local function slotsOf(space)
@@ -250,7 +270,11 @@ function encoders.queue(msg, space, withoutClasses)
         optional[#optional] = nil
     end
     local tail = #optional > 0 and ("|" .. table.concat(optional, "|")) or ""
-    return "Q|" .. msg.joinedAt .. "|" .. table.concat(msg.dungeons, ",") .. "|" .. table.concat(members, ",")
+    local keys = {}
+    for i, key in ipairs(msg.dungeons) do
+        keys[i] = msg.lacking and msg.lacking[key] and (key .. LACKING) or key
+    end
+    return "Q|" .. msg.joinedAt .. "|" .. table.concat(keys, ",") .. "|" .. table.concat(members, ",")
         .. tail
 end
 
@@ -427,8 +451,9 @@ decoders.Q = function(fields, space)
             name = parts[1], roles = parts[2], level = toInteger(parts[3]), class = Classes.fromCode(parts[4]),
         }
     end
+    local keys, lacking = plainKeys(split(fields[4], ","))
     local msg = {
-        kind = "queue", joinedAt = joinedAt, dungeons = split(fields[4], ","), members = members,
+        kind = "queue", joinedAt = joinedAt, dungeons = keys, lacking = lacking, members = members,
         reserved = fields[6] or "", since = toInteger(fields[7]),
         playstyle = (fields[8] == nil or fields[8] == "") and Playstyles.ANY or tonumber(fields[8]) or -1,
         spec = Specs.decode(fields[9]) and fields[9] or nil,

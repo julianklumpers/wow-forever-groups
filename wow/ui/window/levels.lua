@@ -12,11 +12,22 @@ local ui = W.ui
 -- with the lowest and highest level (a default in grey, a typed level in
 -- white), and a warning per ticked dungeon the limit leaves no level of
 -- (wow/partylevels.lua).
-local BOX_WIDTH, BOX_HEIGHT = 34, 20
+local BOX_WIDTH, BOX_HEIGHT = 44, ns.DS.size.levelBox
 
 local function levelBox(side)
-    local box = CreateFrame("EditBox", nil, W.frame, "InputBoxTemplate")
+    local DS = ns.DS
+    local box = CreateFrame("EditBox", nil, W.content, "InputBoxTemplate")
     box:SetSize(BOX_WIDTH, BOX_HEIGHT)
+    -- A dark rounded field of the design instead of WoW's input box.
+    for _, key in ipairs({ "Left", "Middle", "Right" }) do
+        if type(box[key]) == "table" and box[key].Hide then
+            box[key]:Hide()
+        end
+    end
+    DS:Box(box, "field", "line")
+    if box.SetFontObject then
+        box:SetFontObject(DS:GetFont("body"))
+    end
     box:SetAutoFocus(false)
     box:SetNumeric(true)
     box:SetMaxLetters(2)
@@ -39,24 +50,32 @@ local function levelBox(side)
 end
 
 function W.buildLevels()
-    ui.levelsToggle = Widgets.check(W.frame, "Limit levels", function(self)
+    ui.levelsToggle = Widgets.check(W.content, "Limit levels", function(self)
         PartyLevels.setOn(self:GetChecked())
         ns.Window.refresh()
     end)
+    ui.levelsToggle:SetSize(23, 23)
     Widgets.tooltip(ui.levelsToggle, "Limit levels", "Only players from the lowest to the highest level join your "
         .. "group, for every dungeon or quest you ticked: from Forever Groups' queue and from WoW's Group Finder. "
         .. "At first the levels of the dungeons you ticked (on the Quests tab your level, 3 either way, in grey); "
         .. "a level you type stays. Empty a box to go back.")
-    ui.levelsFrom = Widgets.text(W.frame, "GameFontHighlightSmall")
+    ui.levelsFrom = Widgets.text(W.content, "GameFontHighlightSmall")
     ui.levelsFrom:SetText(L["from"])
     ui.levelsMin = levelBox("min")
-    ui.levelsTo = Widgets.text(W.frame, "GameFontHighlightSmall")
+    ui.levelsTo = Widgets.text(W.content, "GameFontHighlightSmall")
     ui.levelsTo:SetText(L["to"])
     ui.levelsMax = levelBox("max")
-    ui.levelsWarning = Widgets.text(W.frame, "GameFontNormalSmall")
-    ui.levelsWarning:SetTextColor(1, 0.6, 0.2)
-    ui.levelsWarning:SetWidth(W.CONTENT - 22)
+    ui.levelsWarning = Widgets.text(W.content, "GameFontNormalSmall")
+    ui.levelsWarning:SetTextColor(ns.DS:Color("levelHard"))
+    ui.levelsWarning:SetWidth(W.CONTENT - 23)
     ui.levelsWarning:SetJustifyH("LEFT")
+    -- The party title line's right edge, and the thin line before the limit.
+    ui.levelsAnchor = CreateFrame("Frame", nil, W.content)
+    ui.levelsAnchor:SetSize(1, 1)
+    ui.levelsDivider = W.content:CreateTexture(nil, "ARTWORK")
+    ui.levelsDivider:SetSize(1, 19)
+    ui.levelsDivider:SetColorTexture(ns.DS:Color("lineStrong"))
+    ui.levelsDivider:Hide()
     W.hideLevels()
 end
 
@@ -65,13 +84,91 @@ function W.hideLevels()
         return
     end
     for _, widget in ipairs({ ui.levelsToggle, ui.levelsFrom, ui.levelsMin, ui.levelsTo, ui.levelsMax,
-        ui.levelsWarning }) do
+        ui.levelsWarning, ui.levelsDivider }) do
         widget:Hide()
     end
 end
 
 local function boxText(level)
     return level and level > 0 and tostring(level) or ""
+end
+
+local function paintBoxes(tab)
+    local limit, typed = PartyLevels.limit(tab)
+    for side, box in pairs({ min = ui.levelsMin, max = ui.levelsMax }) do
+        if not box:HasFocus() then
+            box.shownText = boxText(limit[side])
+            box:SetText(box.shownText)
+        end
+        if typed[side] then
+            box:SetTextColor(ns.DS:Color("text"))
+        else
+            box:SetTextColor(ns.DS:Color("textDim"))
+        end
+    end
+end
+
+-- On the party's title line, at its right: [x] Limit levels [13] to [18].
+-- Returns the leftmost part, for what goes before it.
+function W.layoutLevelsInline(y)
+    local tab = "dungeons"
+    if not PartyLevels.isBuilder(tab) then
+        W.hideLevels()
+        return ui.levelsAnchor
+    end
+    local on = PartyLevels.isOn()
+    local locked = W.locked(tab)
+    ui.levelsToggle:Show()
+    ui.levelsToggle:SetChecked(on)
+    for _, widget in ipairs({ ui.levelsToggle, ui.levelsMin, ui.levelsMax }) do
+        Widgets.setEnabled(widget, not locked)
+    end
+    ui.levelsFrom:Hide()
+    ui.levelsWarning:Hide()
+    for _, widget in ipairs({ ui.levelsMin, ui.levelsTo, ui.levelsMax }) do
+        widget:SetShown(on)
+    end
+    local middle = y - 13
+    ui.levelsAnchor:ClearAllPoints()
+    ui.levelsAnchor:SetPoint("RIGHT", W.content, "TOPRIGHT", W.RIGHT_OFFSET, middle)
+    local after = ui.levelsAnchor
+    if on then
+        paintBoxes(tab)
+        ui.levelsMax:ClearAllPoints()
+        ui.levelsMax:SetPoint("RIGHT", ui.levelsAnchor, "RIGHT", 0, 0)
+        ui.levelsTo:ClearAllPoints()
+        ui.levelsTo:SetPoint("RIGHT", ui.levelsMax, "LEFT", -8, 0)
+        ui.levelsMin:ClearAllPoints()
+        ui.levelsMin:SetPoint("RIGHT", ui.levelsTo, "LEFT", -8, 0)
+        after = ui.levelsMin
+    end
+    local label = math.ceil(ui.levelsToggle.label:GetStringWidth() or 60)
+    ui.levelsToggle:ClearAllPoints()
+    ui.levelsToggle:SetPoint("RIGHT", after, after == ui.levelsAnchor and "RIGHT" or "LEFT",
+        -(label + 1 + 10), 0)
+    ui.levelsDivider:ClearAllPoints()
+    ui.levelsDivider:SetPoint("RIGHT", ui.levelsToggle, "LEFT", -10, 0)
+    ui.levelsDivider:Show()
+    return ui.levelsDivider
+end
+
+-- Under the party: why a ticked dungeon has nobody in the level limit.
+function W.layoutLevelsWarning(y, tab, dungeonIds)
+    if not (PartyLevels.isBuilder(tab) and PartyLevels.isOn()) then
+        return y
+    end
+    local outside = PartyLevels.outside(dungeonIds)
+    if #outside == 0 then
+        return y
+    end
+    local names = {}
+    for i, dungeon in ipairs(outside) do
+        names[i] = string.format("%s (%d-%d)", dungeon.name, dungeon.min, dungeon.max)
+    end
+    ui.levelsWarning:SetText(string.format(L["Nobody fits your level limit for: %s"], table.concat(names, ", ")))
+    W.place(ui.levelsWarning, PAD, y)
+    ui.levelsWarning:Show()
+    return y - math.ceil(ui.levelsWarning:GetStringHeight() or 14) - 8
 end
 
 -- tab: "dungeons" or "quests"; dungeonIds: the ticked dungeons, for the
@@ -103,13 +200,13 @@ function W.layoutLevels(y, tab, dungeonIds)
             box:SetText(box.shownText)
         end
         if typed[side] then
-            box:SetTextColor(1, 1, 1)
+            box:SetTextColor(ns.DS:Color("text"))
         else
-            box:SetTextColor(0.6, 0.6, 0.6)
+            box:SetTextColor(ns.DS:Color("textDim"))
         end
     end
     ui.levelsFrom:ClearAllPoints()
-    ui.levelsFrom:SetPoint("LEFT", ui.levelsToggle.label, "RIGHT", 12, 0)
+    ui.levelsFrom:SetPoint("LEFT", ui.levelsToggle.label, "RIGHT", 11, 0)
     ui.levelsMin:ClearAllPoints()
     ui.levelsMin:SetPoint("LEFT", ui.levelsFrom, "RIGHT", 10, 0)
     ui.levelsTo:ClearAllPoints()

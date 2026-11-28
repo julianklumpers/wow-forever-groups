@@ -1,5 +1,9 @@
 local World = require("tests.helpers.wowmock")
 
+local function plain(text)
+    return (string.gsub(string.gsub(text, "|c%x%x%x%x%x%x%x%x", ""), "|r", ""))
+end
+
 local GROUP, PVP, DUNGEON = 1, 41, 81
 
 local function questLog()
@@ -21,7 +25,7 @@ local function questers(world, names, roles)
         client:slash("/dq")
         client:click("Button", "Quests")
         client:click("CheckButton", roles and roles[i] or "DPS")
-        client:click("Button", "Find questing group")
+        client:click("Button", "FIND GROUP")
     end
     return clients
 end
@@ -38,6 +42,45 @@ describe("group and elite quests", function()
         assert.are.same({ "Hogger 176-3 Elwynn Forest", "The Big Four 300-4 Westfall" }, found)
     end)
 
+    it("colours a quest's level as WoW does", function()
+        local world = World.new()
+        local client = world:addClient("Solo Player", { level = 24 })
+        local DS = client.ns.DS
+        local seen = {}
+        for _, level in ipairs({ 16, 17, 21, 22, 26, 27, 28, 29 }) do
+            seen[#seen + 1] = DS:QuestLevelColorName(24, level)
+        end
+        assert.are.same({ "levelLow", "levelOk", "levelOk", "levelAlmost", "levelAlmost", "levelHard", "levelHard",
+            "levelHigh" }, seen)
+        assert.are.equal("levelOk", DS:QuestLevelColorName(5, 1))
+        assert.are.equal("levelLow", DS:QuestLevelColorName(60, 50))
+    end)
+
+    it("lists elite quests near your level you don't have, and queues for one as lacking it", function()
+        local world = World.new()
+        local log = { { "Elwynn Forest", true }, { "Princess Must Die!", false, 88 } }
+        local client = world:addClient("Solo Player", { level = 11, questLog = log })
+        local other = world:addClient("Other Quester", { level = 11, questLog = questLog() })
+        world:advance(12)
+        client:slash("/dq")
+        client:click("Button", "Quests")
+        assert.is_not_nil(client:findText("^Not in your quest log$"))
+        assert.is_false(client:find("CheckButton", 'WANTED: "Hogger"').checked)
+        assert.is_nil(client:find("CheckButton", "Threat from Below"))
+        client:click("CheckButton", 'WANTED: "Hogger"')
+        assert.is_not_nil(client:findText("^1 selected$"))
+        local others = client.ns.WindowParts.ui.questOthers
+        others.scripts.OnClick(others)
+        assert.is_not_nil(client:find("CheckButton", 'WANTED: "Hogger"'))
+        assert.is_nil(client:find("CheckButton", "Book Return"))
+        client:click("CheckButton", "DPS")
+        client:click("Button", "FIND GROUP")
+        world:advance(2)
+        local seen = other.ns.questEngine.queue:get("Solo Player")
+        assert.are.same({ "176-3" }, seen.dungeons)
+        assert.are.same({ ["176-3"] = true }, seen.lacking)
+    end)
+
     it("are listed in the Quests tab, ticked until unticked", function()
         local world = World.new()
         local client = world:addClient("Solo Player", { level = 20, questLog = questLog() })
@@ -48,18 +91,16 @@ describe("group and elite quests", function()
         assert.is_true(client:find("Button", "Quests", client:frame("ForeverGroupsFrame")).chosen)
         local dungeons = client:find("Button", "Dungeons", client:frame("ForeverGroupsFrame"))
         assert.is_false(dungeons.chosen)
-        assert.is_false(dungeons.outline[1].shown)
-        dungeons.scripts.OnEnter(dungeons)
-        assert.is_true(dungeons.outline[1].shown)
-        dungeons.scripts.OnLeave(dungeons)
-        assert.is_false(dungeons.outline[1].shown)
-        assert.is_not_nil(client:findText("^Group and elite quests  ·  2 selected$"))
-        assert.is_not_nil(client:findText("^Elite · group of 3$"))
+        assert.is_false(dungeons.underline.shown)
+        assert.is_true(client:find("Button", "Quests", client:frame("ForeverGroupsFrame")).underline.shown)
+        assert.is_not_nil(client:findText("^2 selected$"))
+        assert.is_not_nil(client:findText("^ELITE$"))
+        assert.is_not_nil(client:findText("^3 players$"))
         client:click("CheckButton", "The Big Four")
-        assert.is_not_nil(client:findText("^Group and elite quests  ·  1 selected$"))
+        assert.is_not_nil(client:findText("^1 selected$"))
         assert.is_nil(client:find("CheckButton", "Red Silk Bandanas"))
         client:click("Button", "Dungeons")
-        assert.is_nil(client:findText("^Group and elite quests"))
+        assert.is_nil(client:findText("^Group quests$"))
         assert.is_not_nil(client:find("CheckButton", "The Deadmines"))
     end)
 
@@ -88,7 +129,7 @@ describe("group and elite quests", function()
         row.scripts.OnClick(row, "RightButton")
         assert.are.equal(176, opened)
         assert.is_true(row.checked)
-        assert.is_not_nil(client:findText("^Group and elite quests  ·  2 selected$"))
+        assert.is_not_nil(client:findText("^2 selected$"))
 
         client.env.QuestMapFrame_OpenToQuestDetails = nil
         local toggled = false
@@ -166,13 +207,13 @@ describe("the questing queue", function()
         both:click("Button", "Quests")
         both:click("CheckButton", "Tank")
         assert.is_true(both.ns.QueueWindow.isShown())
-        both:click("Button", "Find questing group")
-        assert.is_false(both.ns.QueueWindow.isShown())
+        both:click("Button", "FIND GROUP")
+        assert.is_true(both.ns.QueueWindow.isShown())
         quester:slash("/dq")
         quester:click("Button", "Quests")
         quester:click("CheckButton", "DPS")
         quester:click("CheckButton", "Hogger")
-        quester:click("Button", "Find questing group")
+        quester:click("Button", "FIND GROUP")
         world:advance(2)
         assert.is_not_nil(quester.ns.questEngine.queue:get("Both Queues"))
         both:slash("/dq join tank dm")
@@ -208,7 +249,7 @@ describe("questing with a party", function()
             client:click("Button", "Quests")
             client:click("CheckButton", client == leader and "Tank" or "DPS")
             assert.is_nil(client:findText("^Playstyle$"))
-            client:click("Button", "Find questing group")
+            client:click("Button", client == leader and "CREATE GROUP" or "FIND GROUP")
         end
         assert.are.equal(2, #leader.ns.questEngine.myEntry.members)
         assert.are.same({ "176-3" }, leader.ns.QuestQueue.keysFor({ "304-2", "176-3" }, 2))
@@ -231,7 +272,7 @@ describe("questing with a party", function()
             client:slash("/dq")
             client:click("Button", "Quests")
             client:click("CheckButton", client == leader and "Tank" or "DPS")
-            client:click("Button", "Find questing group")
+            client:click("Button", client == leader and "CREATE GROUP" or "FIND GROUP")
         end
         world:advance(15)
         assert.is_true(leader:proposalShown())
@@ -251,7 +292,7 @@ describe("questing with a party", function()
         leader:slash("/dq")
         leader:click("Button", "Quests")
         leader:click("CheckButton", "Tank")
-        leader:click("Button", "Find questing group")
+        leader:click("Button", "CREATE GROUP")
         assert.is_not_nil(leader.ns.questEngine.myEntry)
         leader.party = { "Pal Player", "Stranger Player" }
         leader:fire("GROUP_ROSTER_UPDATE")
@@ -272,12 +313,60 @@ describe("the questing queue after a /reload", function()
         assert.are.equal(joinedAt, again.ns.questEngine.myEntry.joinedAt)
         assert.is_true(again:said("Back in the questing queue; your place was kept"))
     end)
+
+    it("keeps the place over a second /reload before the channel is back", function()
+        local world = World.new()
+        local client = questers(world, { "Solo Player" })[1]
+        local joinedAt = client.ns.questEngine.myEntry.joinedAt
+        world:advance(30)
+        local first = world:addClient("Solo Player", { level = 20, questLog = questLog(), saved = client:logout() })
+        world:advance(2)
+        assert.is_nil(first.ns.questEngine)
+        local second = world:addClient("Solo Player", { level = 20, questLog = questLog(), saved = first:logout() })
+        world:advance(12)
+        assert.are.equal(joinedAt, second.ns.questEngine.myEntry.joinedAt)
+    end)
+end)
+
+describe("a questing group's proposal", function()
+    it("keeps the group for members who join the leader's party before the leader's Yes arrives", function()
+        local world = World.new()
+        local clients = questers(world, { "Aaa Player", "Bbb Player", "Ccc Player" }, { "Tank", "Healer", "DPS" })
+        world:advance(15)
+        local engine = clients[1].ns.questEngine
+        local leaderName = engine.proposals[engine.myProposalKey].leader
+        local leader
+        for _, client in ipairs(clients) do
+            if client.name == leaderName then
+                leader = client
+            else
+                client:acceptPopup()
+            end
+        end
+        world:advance(1)
+        leader.lockdown = true
+        leader:acceptPopup()
+        world:advance(2)
+        for _, client in ipairs(clients) do
+            for _, text in ipairs(client.sent) do
+                assert.is_nil(text:find("^q1|A|.*|N$"), client.name)
+            end
+        end
+        leader.lockdown = false
+        world:advance(10)
+        for _, client in ipairs(clients) do
+            assert.is_nil(client.ns.questEngine.myEntry, client.name)
+        end
+    end)
 end)
 
 describe("a formed questing group", function()
-    local function formed()
+    local function formed(before)
         local world = World.new()
         local clients = questers(world, { "Aaa Player", "Bbb Player", "Ccc Player" }, { "Tank", "Healer", "DPS" })
+        if before then
+            before(clients)
+        end
         world:advance(15)
         for _, client in ipairs(clients) do
             client:acceptPopup()
@@ -294,6 +383,107 @@ describe("a formed questing group", function()
         clients[1].isLeader = true
         return world, clients
     end
+
+    it("shares its quest once with a member who lacks it, from the first by name who has it", function()
+        local world, clients = formed(function(list)
+            local a, b, c = list[1], list[2], list[3]
+            for _, client in ipairs(list) do
+                for _, other in ipairs({ a, c }) do
+                    if other ~= client then
+                        client.unitQuests[other.name] = { [176] = true }
+                    end
+                end
+            end
+            b.questLog = {}
+            b:fire("QUEST_LOG_UPDATE")
+        end)
+        local a, b, c = clients[1], clients[2], clients[3]
+        for _ = 1, 2 do
+            for _, client in ipairs(clients) do
+                client:fire("GROUP_ROSTER_UPDATE")
+            end
+            world:advance(4)
+        end
+        assert.are.same({ 176 }, a.pushed)
+        assert.are.same({}, b.pushed)
+        assert.are.same({}, c.pushed)
+    end)
+
+    it("leaves the share to the first holder by name also when WoW can't see that holder on the quest", function()
+        local world, clients = formed(function(list)
+            local a, b, c = list[1], list[2], list[3]
+            a.unitQuests[c.name] = { [176] = true }
+            b.unitQuests[a.name] = { [176] = true }
+            b.unitQuests[c.name] = { [176] = true }
+            b.questLog = {}
+            b:fire("QUEST_LOG_UPDATE")
+        end)
+        local a, c = clients[1], clients[3]
+        for _ = 1, 2 do
+            for _, client in ipairs(clients) do
+                client:fire("GROUP_ROSTER_UPDATE")
+            end
+            world:advance(4)
+        end
+        assert.are.same({ 176 }, a.pushed)
+        assert.are.same({}, c.pushed)
+    end)
+
+    it("shares nothing when everyone has the quest, also one WoW can't see on it", function()
+        local world, clients = formed(function(list)
+            for _, client in ipairs(list) do
+                for _, other in ipairs(list) do
+                    if other ~= list[3] then
+                        client.unitQuests[other.name] = { [176] = true }
+                    end
+                end
+            end
+        end)
+        for _, client in ipairs(clients) do
+            client:fire("GROUP_ROSTER_UPDATE")
+        end
+        world:advance(10)
+        for _, client in ipairs(clients) do
+            assert.are.same({}, client.pushed, client.name)
+        end
+    end)
+
+    it("shares when a holder without Forever Groups sorts first by name", function()
+        local world = World.new()
+        local c = world:addClient("Ccc Player", { level = 20, questLog = questLog() })
+        world:advance(12)
+        c.party = { "Bbb Player", "Aaa Outsider" }
+        c.isLeader = true
+        c.unitQuests["Aaa Outsider"] = { [176] = true }
+        c:fire("GROUP_ROSTER_UPDATE")
+        world:advance(1)
+        assert.is_true(c.ns.QuestShare.shareForGroup(176))
+        assert.are.same({ 176 }, c.pushed)
+    end)
+
+    it("shares nothing before the own name is known", function()
+        local _, clients = formed()
+        local a = clients[1]
+        a.ns.selfName = nil
+        assert.is_false(a.ns.QuestShare.shareForGroup(176))
+    end)
+
+    it("shares nothing when everyone has the quest", function()
+        local world, clients = formed(function(list)
+            for _, client in ipairs(list) do
+                for _, other in ipairs(list) do
+                    client.unitQuests[other.name] = { [176] = true }
+                end
+            end
+        end)
+        for _, client in ipairs(clients) do
+            client:fire("GROUP_ROSTER_UPDATE")
+        end
+        world:advance(4)
+        for _, client in ipairs(clients) do
+            assert.are.same({}, client.pushed, client.name)
+        end
+    end)
 
     it("shows everyone's progress in its own window", function()
         local world, clients = formed()
@@ -314,17 +504,17 @@ describe("a formed questing group", function()
             lines[line.name] = line.text
         end
         assert.are.same({ You = "ready to turn in", ["Bbb Player"] = "0/1", ["Ccc Player"] = "started" }, lines)
-        assert.is_not_nil(a:findText("^ready to turn in$"))
+        assert.is_not_nil(a:findText("^READY TO TURN IN$"))
         assert.is_not_nil(a:findText("^Questing group: Hogger"))
         assert.is_nil(a:find("Button", "Dungeons", a:frame("ForeverGroupsFrame")))
 
-        assert.is_not_nil(a:findText("^Questing: Hogger"))
-        a:click("Button", "Quest progress")
+        assert.is_truthy(a.ns.Status.current().text:find("^Questing: Hogger"))
+        a:slash("/fg progress")
         assert.is_false(a.ns.ProgressWindow.isShown())
-        assert.is_nil(a:findText("^ready to turn in$"))
+        assert.is_nil(a:findText("^READY TO TURN IN$"))
         assert.is_false(a.ns.db.progressExpanded)
-        a:click("Button", "Quest progress")
-        assert.is_not_nil(a:findText("^ready to turn in$"))
+        a:slash("/fg progress")
+        assert.is_not_nil(a:findText("^READY TO TURN IN$"))
         a:click("Button", "Quest progress »")
         assert.is_false(a.ns.ProgressWindow.isShown())
         a:click("Button", "Quest progress »")
@@ -417,7 +607,7 @@ describe("quest progress in a dungeon group", function()
             ["Red Silk Bandanas"] = { You = "4/10", ["Heally Mcheal"] = "ready to turn in" },
             ["Oh Brother..."] = { You = "started", ["Heally Mcheal"] = "-" },
         }, rows)
-        assert.is_not_nil(leader:findText("^Without Forever Groups: No Addon$"))
+        assert.is_not_nil(leader:findText("^No Addon doesn't use Forever Groups, so their progress isn't shown%.$"))
         leader:slash("/dq")
         assert.is_nil(leader:findText("^Questing group:"))
         leader:fire("QUEST_LOG_UPDATE")
@@ -441,7 +631,7 @@ describe("the questing queue and WoW's Group Finder", function()
         client:slash("/dq")
         client:click("Button", "Quests")
         client:click("CheckButton", "DPS")
-        client:click("Button", "Find questing group")
+        client:click("Button", "FIND GROUP")
         world:advance(1)
         return client
     end
@@ -508,7 +698,7 @@ describe("the questing queue and WoW's Group Finder", function()
         client:slash("/dq")
         client:click("Button", "Quests")
         client:click("CheckButton", "DPS")
-        client:click("Button", "Find questing group")
+        client:click("Button", "FIND GROUP")
         world:advance(1)
         return client
     end
@@ -527,6 +717,25 @@ describe("the questing queue and WoW's Group Finder", function()
             "quest finder: left out for Hogger, level outside 21%-27: Low Hunter 12, Peer Dps 30"))
     end)
 
+    it("invites no Group Finder players for a quest nobody in the party has", function()
+        local world = World.new()
+        world:list("Zone Tank", "T", ELWYNN, 11, 300)
+        world:list("Zone Dps", "D", ELWYNN, 11, 200)
+        local client = world:addClient("Solo Quester", { level = 11, questLog = {
+            { "Elwynn Forest", true }, { "Princess Must Die!", false, 88 },
+        } })
+        client.mapInfo[1429] = { name = "Elwynn Forest" }
+        world:advance(30)
+        client:slash("/dq")
+        client:click("Button", "Quests")
+        client:click("CheckButton", 'WANTED: "Hogger"')
+        client:click("CheckButton", "DPS")
+        client:click("Button", "FIND GROUP")
+        world:advance(1)
+        assert.are.same({}, client.invites)
+        assert.is_true(client:logged("no Group Finder invites for 176%-3"))
+    end)
+
     it("follows the player's own level limit over the quest's level", function()
         local world = World.new()
         world:list("Low Hunter", "D", ELWYNN, 12, 500)
@@ -541,7 +750,7 @@ describe("the questing queue and WoW's Group Finder", function()
         client:slash("/dq")
         client:click("Button", "Quests")
         client:click("CheckButton", "DPS")
-        client:click("Button", "Find questing players")
+        client:click("Button", "CREATE GROUP")
         world:advance(1)
         assert.are.same({ "Low Hunter" }, client.invites)
     end)
@@ -570,7 +779,7 @@ describe("the questing queue and WoW's Group Finder", function()
         client:slash("/dq")
         client:click("CheckButton", "DPS")
         client:click("Button", "Quests")
-        client:click("Button", "Find questing group")
+        client:click("Button", "FIND GROUP")
         world:advance(3)
         local asked = {}
         for _, w in ipairs(client.whispers) do
@@ -587,8 +796,6 @@ describe("the questing queue and WoW's Group Finder", function()
         world:list("Spare Dps", "D", ELWYNN, 20, 100)
         local client = queued(world)
         world:advance(4)
-        assert.is_not_nil(client:findText(
-            "as DPS  %-  Hogger  ·  waiting for Zone Dps, Zone Tank to accept %(0:04 of 1:00%)$"))
         assert.is_not_nil(client:findText("^Hogger  ·  waiting for Zone Dps, Zone Tank to accept %(0:04 of 1:00%)$"))
         client:system("Zone Dps declines your group invitation.")
         assert.is_true(client:logged("Zone Dps can't join; inviting someone else%."))
@@ -631,7 +838,7 @@ describe("the questing queue and WoW's Group Finder", function()
         client:slash("/dq")
         client:click("Button", "Quests")
         client:click("CheckButton", "DPS")
-        client:click("Button", "Find questing group")
+        client:click("Button", "FIND GROUP")
         world:advance(1)
         client.party, client.isLeader = { "Zone Tank" }, true
         client:fire("GROUP_ROSTER_UPDATE")
@@ -685,7 +892,7 @@ describe("the questing queue and WoW's Group Finder", function()
         client:slash("/dq")
         client:click("Button", "Quests")
         client:click("CheckButton", "DPS")
-        client:click("Button", "Find questing group")
+        client:click("Button", "FIND GROUP")
         world:advance(1)
         assert.are.equal(4, #client.invites)
         assert.is_nil(client.ns.questEngine.myEntry)
@@ -716,7 +923,7 @@ describe("the questing queue and WoW's Group Finder", function()
         leader:slash("/dq")
         leader:click("Button", "Quests")
         leader:click("CheckButton", "DPS")
-        leader:click("Button", "Find questing group")
+        leader:click("Button", "FIND GROUP")
         full:advance(1)
         leader.isLeader = true
         for i = 1, 4 do
@@ -800,6 +1007,23 @@ describe("the questing queue and WoW's Group Finder", function()
         assert.are.same({ "Whisper Tank", "Some One" }, client.invites)
     end)
 
+    it("invites a player who whispers the listed quest's link or title, without asking their role", function()
+        local world = World.new()
+        local client = queued(world)
+        world:advance(2)
+        client:press("W")
+        assert.is_true(client.listed)
+        client:whisperFrom("Link Rogue", "are you doing |cffffff00|Hquest:176:11|h[Hogger]|h|r ?", "ROGUE")
+        assert.are.same({ "Link Rogue" }, client.invites)
+        assert.are.same({}, whispered(client, "Which role do you play"))
+        client:whisperFrom("Other Quest", "doing |cffffff00|Hquest:999:11|h[Something Else]|h|r ?")
+        assert.are.same({ "Link Rogue" }, client.invites)
+        local other = queued(World.new())
+        other:press("W")
+        other:whisperFrom("Title Mage", "anyone doing the big four?", "MAGE")
+        assert.are.same({ "Title Mage" }, other.invites)
+    end)
+
     it("lists the group in its zone on the next key press, unlisted when it leaves", function()
         local world = World.new()
         local client = queued(world)
@@ -808,7 +1032,7 @@ describe("the questing queue and WoW's Group Finder", function()
         assert.is_true(client.listed)
         assert.are.same({ ELWYNN }, client.listingArgs[1].activityIDs)
         assert.is_true(client:said("listed in WoW's Group Finder for Hogger %(Elwynn Forest%)"))
-        client:click("Button", "Stop")
+        client:click("Button", "STOP SEARCHING")
         world:advance(2)
         client:press("W")
         assert.is_false(client.listed)
@@ -827,7 +1051,7 @@ describe("the questing queue and WoW's Group Finder", function()
         assert.are.equal(1, #client.ns.LfgList.listings())
         client:click("Button", "Quests")
         client:click("CheckButton", "DPS")
-        client:click("Button", "Find questing group")
+        client:click("Button", "FIND GROUP")
         world:advance(1)
         assert.are.equal(1, #client.ns.LfgList.zoneListings())
         assert.are.equal("Dungeon Dps", client.ns.LfgList.listings()[1].name)
@@ -835,21 +1059,20 @@ describe("the questing queue and WoW's Group Finder", function()
 end)
 
 describe("the window's status", function()
-    it("shows the status of the chosen tab under its roles, with Looking now on the list's header", function()
+    it("shows the status of the chosen tab above its list", function()
         local world = World.new()
         local client = world:addClient("Solo Player", { level = 20, questLog = questLog() })
         world:advance(12)
         client:slash("/dq")
         local W = client.ns.WindowParts
         assert.is_nil(client:findText("^Not in the queue$"))
-        assert.is_true(W.ui.headerLooking.shown)
         assert.is_false(W.ui.statusTitle.shown)
         client:click("Button", "Quests")
         assert.is_nil(client:findText("^Not looking for a questing group$"))
-        assert.is_true(W.ui.headerLooking.shown)
+        assert.is_false(W.ui.headerLooking.shown)
         client:click("CheckButton", "DPS")
         assert.is_nil(client:find("Button", "Quests", client:frame("ForeverGroupsFrame")).statusKind)
-        client:click("Button", "Find questing group")
+        client:click("Button", "FIND GROUP")
         assert.is_not_nil(client:findText("^Looking for a questing group 0:00 as DPS$"))
         assert.is_true(W.ui.statusTitle.point[5] > W.ui.questHeader.point[5])
         assert.is_not_nil(client:find("Button", "Dungeons", client:frame("ForeverGroupsFrame")))
@@ -858,11 +1081,10 @@ describe("the window's status", function()
         assert.are.equal("queued", client:find("Button", "Quests", client:frame("ForeverGroupsFrame")).statusKind)
         assert.is_not_nil(client:findText("^1:05$"))
         assert.is_nil(client:find("Button", "Dungeons", client:frame("ForeverGroupsFrame")).statusKind)
-        assert.is_true(W.ui.headerLooking.shown)
         assert.is_false(W.ui.statusTitle.shown)
         assert.is_nil(client:findText("^Looking for a questing group 0:00 as DPS$"))
         assert.are.equal("connected", client.ns.WindowParts.ui.connectionBar.info.state)
-        assert.are.equal("Online", client.ns.WindowParts.ui.connectionBar.label.text)
+        assert.is_truthy(client.ns.WindowParts.ui.connectionBar.label.text:find("^%d+ looking$"))
     end)
 end)
 
@@ -892,7 +1114,7 @@ describe("Who is looking for group quests", function()
         other:slash("/dq")
         other:click("Button", "Quests")
         other:click("CheckButton", "Tank")
-        other:click("Button", "Find questing group")
+        other:click("Button", "FIND GROUP")
         world:advance(2)
         client.ns.db.queueFold = { players = false }
         client:slash("/dq queue")
@@ -902,9 +1124,10 @@ describe("Who is looking for group quests", function()
         assert.are.equal("quests", client.ns.QueueWindow.subject())
         assert.is_not_nil(client:findText("^Other Quester$"))
         assert.is_not_nil(client:findText("^Zone Dps$"))
-        assert.is_not_nil(client:findText("^Zone Group %+2$"))
         assert.is_nil(client:findText("^Dungeon Dps$"))
-        assert.is_not_nil(client:find("Button", "Zone"))
+        client.ns.QueueWindow.showTab("groups")
+        assert.is_not_nil(client:groupCard("Zone Group", "+2"))
+        client.ns.QueueWindow.showTab("players")
         assert.is_not_nil(client:findText("^Elwynn Forest$"))
         for _, listing in ipairs(world.listings) do
             listing.comment = listing.leaderName == "Zone Group" and "|Kt157|k" or nil
@@ -913,7 +1136,8 @@ describe("Who is looking for group quests", function()
         client:click("Button", "Refresh")
         client:click("Button", "Refresh")
         world:advance(1)
-        local groupRow = client:findText("^Zone Group %+2$").parent
+        client.ns.QueueWindow.showTab("groups")
+        local groupRow = client:groupCard("Zone Group", "+2")
         groupRow.scripts.OnEnter(groupRow)
         local tip = table.concat(client.env.GameTooltip.lines, "\n")
         assert.is_truthy(tip:find('"|Kt157|k"', 1, true))
@@ -922,6 +1146,7 @@ describe("Who is looking for group quests", function()
         world:advance(1)
         assert.is_true(client.ns.QueueWindow.isShown())
         assert.are.equal("dungeons", client.ns.QueueWindow.subject())
+        client.ns.QueueWindow.showTab("players")
         assert.is_nil(client:findText("^Zone Dps$"))
         assert.is_not_nil(client:findText("^Dungeon Dps$"))
     end)
@@ -947,8 +1172,8 @@ describe("Who is looking for group quests", function()
         client:slash("/dq")
         client:click("Button", "Quests")
         client:click("CheckButton", "DPS")
-        client:click("Button", "|TInterface\\GroupFrame\\UI-Group-LeaderIcon:16:16|t Lead a group")
-        client:click("Button", "Find questing players")
+        client:click("Button", "Lead")
+        client:click("Button", "CREATE GROUP")
         client:slash("/dq queue")
         client:press("W")
         world:advance(25)
@@ -966,7 +1191,7 @@ describe("Who is looking for group quests", function()
         assert.is_true(client:logged("1 zones listings added whose leader's name came after the results"))
     end)
 
-    it("shows the zones of your level without group quests of your own", function()
+    it("is quiet without a ticked quest, while it still searches the zones of your level", function()
         local world = World.new()
         world:list("Westfall Dps", "D", 9002, 20, 300)
         world:list("Stranglethorn Dps", "D", 9003, 40, 300)
@@ -976,9 +1201,14 @@ describe("Who is looking for group quests", function()
         client:slash("/dq")
         client:click("Button", "Quests")
         world:advance(1)
-        assert.is_not_nil(client:findText("^Westfall Dps$"))
-        assert.is_nil(client:findText("^Stranglethorn Dps$"))
+        assert.is_not_nil(client:findText("^It's quiet here$"))
+        assert.is_nil(client:findText("^Westfall Dps$"))
         assert.are.same({ "Westfall" }, client.ns.LfgList.zonesForLevel(20))
+        local found = {}
+        for _, listing in ipairs((client.ns.LfgList.zoneListings())) do
+            found[#found + 1] = listing.name or listing.leader
+        end
+        assert.are.same({ "Westfall Dps" }, found)
     end)
 
     it("shows only the zone of a ticked quest, not every zone of your level", function()
@@ -1021,7 +1251,7 @@ describe("Who is looking for group quests", function()
         local counts = client.ns.QueueWindow.lookingCounts({ ["176-3"] = true }, "quests")
         assert.are.equal(1, counts.D)
         assert.is_not_nil(client:findText("^1 group$"))
-        assert.is_not_nil(client:findText("^·  1 group needs you$"))
+        assert.is_not_nil(client:findText("^1 group in your selection needs you$"))
     end)
 
     it("ignores the dungeon playstyle and asks a questing group's leader for a quest in its zone", function()
@@ -1037,7 +1267,8 @@ describe("Who is looking for group quests", function()
         client:click("Button", "Quests")
         world:advance(1)
         assert.is_not_nil(client:findText("^Zone Dps$"))
-        local groupRow = client:findText("^Zone Group %+3$").parent
+        client.ns.QueueWindow.showTab("groups")
+        local groupRow = client:groupCard("Zone Group", "+3")
         groupRow.scripts.OnMouseUp(groupRow, "RightButton")
         client:click("Button", "Request to join")
         local asked
@@ -1063,7 +1294,7 @@ describe("Who is looking for group quests", function()
         client:click("CheckButton", "DPS")
         client:click("Button", "Quests")
         client:click("CheckButton", "The Big Four")
-        client:click("Button", "Find questing group")
+        client:click("Button", "FIND GROUP")
         world:advance(3)
         local asked = false
         for _, w in ipairs(client.whispers) do
@@ -1098,21 +1329,21 @@ describe("the wish to lead", function()
         local world = World.new()
         local client = world:addClient("Solo Player", { level = 20, questLog = questLog() })
         world:advance(12)
-        local lead = "|TInterface\\GroupFrame\\UI-Group-LeaderIcon:16:16|t Lead a group"
+        local lead = "Lead"
         client:slash("/dq")
         client:click("CheckButton", "DPS")
         client:click("Button", lead)
-        assert.is_not_nil(client:find("Button", "Find players"))
+        assert.is_not_nil(client:find("Button", "CREATE GROUP"))
         assert.is_true(client.ns.engine.lead)
         client:click("Button", "Quests")
-        assert.is_not_nil(client:find("Button", "Find questing group"))
+        assert.is_not_nil(client:find("Button", "FIND GROUP"))
         assert.is_nil(client.ns.questEngine.lead)
         client:click("Button", lead)
-        assert.is_not_nil(client:find("Button", "Find questing players"))
+        assert.is_not_nil(client:find("Button", "CREATE GROUP"))
         assert.is_true(client.ns.questEngine.lead)
         client:click("Button", "Dungeons")
-        client:click("Button", "Join a group")
-        assert.is_not_nil(client:find("Button", "Find group"))
+        client:click("Button", "Join")
+        assert.is_not_nil(client:find("Button", "FIND GROUP"))
         assert.is_nil(client.ns.engine.lead)
         assert.is_true(client.ns.questEngine.lead)
     end)
@@ -1123,66 +1354,67 @@ describe("the window while searching", function()
         return client:find("Button", label, client:frame("ForeverGroupsFrame"))
     end
 
-    it("locks the Dungeons tab's roles and puts the group's places where the list was, until Stop", function()
+    it("locks the Dungeons tab's roles, choices and list while searching, until Stop", function()
         local world = World.new()
         local client = world:addClient("Solo Player", { level = 20, questLog = questLog() })
         world:advance(12)
         client:slash("/dq")
         client:click("CheckButton", "DPS")
-        client:click("Button", "Find group")
+        client:click("Button", "FIND GROUP")
         world:advance(1)
         local W = client.ns.WindowParts
         assert.is_not_nil(client.ns.engine.myEntry)
         for _, tab in ipairs({ "Dungeons", "Quests", "Battlegrounds" }) do
             assert.is_not_nil(frameButton(client, tab), tab)
         end
-        assert.is_not_nil(client:findText("^In queue 0:0%d as DPS$"))
-        assert.is_false(W.roleToggles.T.shown)
-        assert.is_nil(client:find("Button", "Join a group"))
-        assert.is_false(W.ui.playstyleButton.shown)
-        assert.is_nil(client:findText("^Dungeons for level 20$"))
-        assert.is_nil(client:find("CheckButton", "The Deadmines"))
-        assert.is_true(W.ui.headerLooking.shown)
-        assert.are.equal(W.ui.statusTitle, W.ui.headerLookingDot.point[2])
-        assert.is_true(W.slots[1].shown)
-        assert.is_true(W.slots[1].point[5] < W.ui.statusTitle.point[5])
-        assert.are.equal("Stop", W.ui.join.text)
-        assert.is_truthy(W.ui.joinSummary.text:find("^DPS  ·  %d+ dungeons?  ·  0:0%d$"))
-        client:click("Button", "Stop")
+        assert.is_false(W.ui.statusTitle.shown == true)
+        assert.is_true(W.roleToggles.T.shown)
+        assert.is_false(W.roleToggles.T.enabled)
+        assert.is_false(client:find("Button", "Join").enabled)
+        assert.is_true(W.ui.playstyleButton.shown)
+        assert.is_false(W.ui.playstyleButton.enabled)
+        assert.is_true(W.ui.lockNote.shown)
+        assert.is_nil(client:findText("^%d+ selected$"))
+        assert.is_true(W.ui.groupPanel.header.shown)
+        assert.is_not_nil(client:findText("^Your new group$"))
+        assert.is_false(W.slots[1].shown == true)
+        assert.are.equal("STOP SEARCHING", W.ui.join.text)
+        assert.is_truthy(plain(W.ui.joinSummary.text):find("^DPS  ·  %d+ dungeons?  ·  Joining$"))
+        assert.is_truthy(W.ui.searchLine.text:find("^Searching  ·  0:0%d  ·  "))
+        client:click("Button", "STOP SEARCHING")
         world:advance(1)
         assert.is_nil(client.ns.engine.myEntry)
-        assert.is_false(W.slots[1].shown)
+        assert.is_false(W.ui.lockNote.shown)
+        assert.is_true(client:find("CheckButton", "The Deadmines").enabled)
         assert.is_true(W.roleToggles.D.enabled)
-        assert.is_true(client:find("Button", "Join a group").enabled)
-        assert.is_not_nil(client:findText("^Dungeons for level 20$"))
-        assert.are.equal(W.ui.dungeonHeader, W.ui.headerLookingDot.point[2])
+        assert.is_true(client:find("Button", "Join").enabled)
+        assert.is_not_nil(client:findText("^%d+ selected$"))
         client:click("CheckButton", "Tank")
         assert.are.equal("TD", client.ns.charDb.lastRoles)
     end)
 
-    it("locks the Quests tab's roles and hides its list, until Stop", function()
+    it("locks the Quests tab's roles and list, until Stop", function()
         local world = World.new()
         local client = world:addClient("Solo Player", { level = 20, questLog = questLog() })
         world:advance(12)
         client:slash("/dq")
         client:click("Button", "Quests")
         client:click("CheckButton", "DPS")
-        client:click("Button", "Find questing group")
+        client:click("Button", "FIND GROUP")
         world:advance(1)
         local W = client.ns.WindowParts
         assert.is_not_nil(client.ns.questEngine.myEntry)
         assert.is_not_nil(frameButton(client, "Dungeons"))
-        assert.is_false(W.roleToggles.D.shown)
-        assert.is_nil(client:findText("^Group and elite quests"))
-        assert.is_nil(client:find("CheckButton", "Hogger"))
-        assert.is_true(W.ui.headerLooking.shown)
-        assert.are.equal(W.ui.statusTitle, W.ui.headerLookingDot.point[2])
-        assert.are.equal("Stop", W.ui.join.text)
-        assert.is_truthy(W.ui.joinSummary.text:find("^DPS  ·  2 quests  ·  0:0%d$"))
-        client:click("Button", "Stop")
+        assert.is_false(W.roleToggles.D.enabled)
+        assert.is_not_nil(client:findText("^Group quests$"))
+        assert.is_false(client:find("CheckButton", "Hogger").enabled)
+        assert.is_false(W.ui.headerLooking.shown)
+        assert.are.equal("STOP SEARCHING", W.ui.join.text)
+        assert.is_truthy(plain(W.ui.joinSummary.text):find("^DPS  ·  2 quests  ·  Joining  ·  0:0%d$"))
+        client:click("Button", "STOP SEARCHING")
         assert.is_true(W.roleToggles.D.enabled)
         assert.is_true(client:find("CheckButton", "Hogger").enabled)
-        assert.is_not_nil(client:findText("^Group and elite quests  ·  2 selected$"))
+        assert.is_not_nil(client:findText("^2 selected$"))
     end)
 
     it("keeps the other tabs' choices open while one tab searches", function()
@@ -1191,7 +1423,7 @@ describe("the window while searching", function()
         world:advance(12)
         client:slash("/dq join dps dm")
         client:slash("/dq")
-        assert.is_false(client.ns.WindowParts.roleToggles.T.shown)
+        assert.is_false(client.ns.WindowParts.roleToggles.T.enabled)
         client:click("Button", "Quests")
         assert.is_true(client.ns.WindowParts.roleToggles.T.enabled)
         assert.is_not_nil(client:find("CheckButton", "Hogger"))
@@ -1222,48 +1454,3 @@ describe("two proposals that cross", function()
     end)
 end)
 
-describe("the tabs' art", function()
-    it("shows the chosen tab's Group Finder art and runs it on into the content", function()
-        local world = World.new()
-        local atlases = { ["groupfinder-button-dungeons"] = true, ["groupfinder-button-questing"] = true }
-        local client = world:addClient("Solo Player", { level = 20, questLog = questLog(), atlases = atlases })
-        world:advance(12)
-        client:slash("/dq")
-        local ui = client.ns.WindowParts.ui
-        local main = client:frame("ForeverGroupsFrame")
-        local dungeons, quests = client:find("Button", "Dungeons", main), client:find("Button", "Quests", main)
-        assert.are.equal("groupfinder-button-dungeons", ui.tabArt.atlas)
-        assert.is_true(ui.tabArt.shown)
-        assert.is_true(dungeons.art.shown)
-        assert.is_false(quests.art.shown)
-        client:click("Button", "Quests")
-        assert.are.equal("groupfinder-button-questing", ui.tabArt.atlas)
-        assert.is_true(quests.art.shown)
-        assert.is_false(dungeons.art.shown)
-    end)
-
-    it("starts the inner panel under the tabs' gold line, which replaces its top border", function()
-        local world = World.new()
-        local client = world:addClient("Solo Player", { level = 20, questLog = questLog(), withInset = true })
-        world:advance(12)
-        client:slash("/dq")
-        local frame = client:frame("ForeverGroupsFrame")
-        local inset = frame.Inset
-        assert.are.equal(-58, inset.point[5])
-        assert.is_false(inset.NineSlice.TopEdge.shown)
-        assert.is_false(inset.NineSlice.TopLeftCorner.shown)
-        assert.is_true(inset.NineSlice.LeftEdge.shown ~= false)
-        local left, right = client.ns.WindowParts.panelEdges()
-        assert.are.equal(4, left)
-        assert.are.equal(610 - 6 - 1, right)
-    end)
-
-    it("leaves the art out in a client without it", function()
-        local world = World.new()
-        local client = world:addClient("Solo Player", { level = 20, questLog = questLog() })
-        world:advance(12)
-        client:slash("/dq")
-        assert.is_false(client.ns.WindowParts.ui.tabArt.shown)
-        assert.is_false(client:find("Button", "Dungeons", client:frame("ForeverGroupsFrame")).art.shown)
-    end)
-end)

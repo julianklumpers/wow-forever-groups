@@ -226,32 +226,45 @@ end
 -- exclude, levels, places, avoid, held. Returns { listed, excluded, level,
 -- limit, class, variety, held }
 -- (a player counts for the first reason only).
+-- Why one solo player listed in a role for one of the dungeons is not
+-- picked (opts as for Fill.skipped): "excluded", "level", "limit", "class",
+-- "variety", "held" or "fits", and the dungeon they are listed for; nil when
+-- not listed in that role for any of them.
+function Fill.reason(listing, opts, role)
+    local dungeon, inRange
+    for _, id in ipairs(opts.dungeons) do
+        if lists(listing, id) then
+            dungeon = dungeon or id
+            inRange = inRange or levelFits(listing, (opts.ranges or {})[id])
+        end
+    end
+    if not (listing.solo and dungeon and Roles.has(listing.roles, role)) then
+        return nil
+    end
+    if (opts.exclude or {})[listing.name] then
+        return "excluded", dungeon
+    elseif not inRange then
+        return "level", dungeon
+    elseif not limitFits(listing, opts.levels) then
+        return "limit", dungeon
+    elseif not fitsWith(opts.places, {}, role, listing.classToken) then
+        return "class", dungeon
+    elseif Fill.avoided(opts.avoid, {}, listing.classToken, role) then
+        return "variety", dungeon
+    elseif opts.held and opts.held(listing, dungeon) then
+        return "held", dungeon
+    end
+    return "fits", dungeon
+end
+
 function Fill.skipped(listings, opts, role)
     local why = { listed = 0, excluded = 0, level = 0, limit = 0, class = 0, variety = 0, held = 0 }
-    local exclude = opts.exclude or {}
-    local ranges = opts.ranges or {}
     for _, listing in ipairs(listings) do
-        local dungeon, inRange
-        for _, id in ipairs(opts.dungeons) do
-            if lists(listing, id) then
-                dungeon = dungeon or id
-                inRange = inRange or levelFits(listing, ranges[id])
-            end
-        end
-        if listing.solo and dungeon and Roles.has(listing.roles, role) then
+        local reason = Fill.reason(listing, opts, role)
+        if reason then
             why.listed = why.listed + 1
-            if exclude[listing.name] then
-                why.excluded = why.excluded + 1
-            elseif not inRange then
-                why.level = why.level + 1
-            elseif not limitFits(listing, opts.levels) then
-                why.limit = why.limit + 1
-            elseif not fitsWith(opts.places, {}, role, listing.classToken) then
-                why.class = why.class + 1
-            elseif Fill.avoided(opts.avoid, {}, listing.classToken, role) then
-                why.variety = why.variety + 1
-            elseif opts.held and opts.held(listing, dungeon) then
-                why.held = why.held + 1
+            if reason ~= "fits" then
+                why[reason] = why[reason] + 1
             end
         end
     end

@@ -166,7 +166,7 @@ describe("dungeon quests to pick up", function()
 end)
 
 describe("a dungeon row's quests", function()
-    local TO_GET = "|TInterface\\GossipFrame\\AvailableQuestIcon:14|t "
+    local TO_GET = "|TInterface\\GossipFrame\\AvailableQuestIcon:12:12|t "
 
     local function setUp(opts)
         local world = World.new()
@@ -186,22 +186,39 @@ describe("a dungeon row's quests", function()
         return text and text.parent
     end
 
+    local function mark(row)
+        return ({ ["Interface\\GossipFrame\\AvailableQuestIcon"] = "!",
+            ["Interface\\GossipFrame\\ActiveQuestIcon"] = "?" })[row.icon.texture]
+    end
+
+    local function marks(cell)
+        local counts = {}
+        for _, row in ipairs(cell.questBlock.rows) do
+            if row.shown and row.icon.shown then
+                local seen = mark(row)
+                counts[seen] = (counts[seen] or 0) + 1
+            end
+        end
+        return counts
+    end
+
     it("folds open from its arrow or its !, with each quest's giver, zone and a Waypoint", function()
         local world, client, cell = setUp()
         assert.is_true(cell.fold.shown)
         assert.is_false(client:find("CheckButton", "Shadowfang Keep").fold.shown)
-        assert.is_nil(client:findText("^Dungeon quests"))
+        assert.is_nil(cell.questBlock)
         local below = client:find("CheckButton", "Shadowfang Keep").point[5]
         cell.fold.scripts.OnClick(cell.fold)
         assert.is_true(client.ns.charDb.openQuests["5"])
-        assert.is_not_nil(client:findText("^Dungeon quests  ·  4 to get$"))
-        assert.is_not_nil(client:findText("^Scout Riell .*Westfall"))
-        assert.is_not_nil(client:findText("^first: Step One$"))
-        assert.is_not_nil(client:findText("^Gryan Stoutmantle .*Westfall"))
-        assert.are.equal("In dungeon", rowOf(client, "^Ghostly Errand$").note.text)
+        assert.is_true(cell.questBlock.shown)
+        assert.are.same({ ["!"] = 4 }, marks(cell))
+        assert.is_not_nil(client:findText("^Get from Scout Riell .*Westfall"))
+        assert.is_not_nil(client:findText("^Chained  %- Do first: Step One %(quest%)$"))
+        assert.is_not_nil(client:findText("^Get from Gryan Stoutmantle .*Westfall"))
+        assert.are.equal("In dungeon", rowOf(client, "^Get from Ghost").note.text)
         assert.is_false(rowOf(client, "^Ghostly Errand$").waypoint.shown)
-        assert.is_false(rowOf(client, "^Chained$").waypoint.shown)
-        assert.is_true(rowOf(client, "^first: Step One$").waypoint.shown)
+        assert.is_false(rowOf(client, "^Chained ").waypoint.shown)
+        assert.is_true(rowOf(client, "^Get from Gryan Stoutmantle .*Westfall").waypoint.shown)
         assert.is_true(client:find("CheckButton", "Shadowfang Keep").point[5] < below - 100)
         client:fire("QUEST_DATA_LOAD_RESULT", 1, true)
         world:advance(1)
@@ -210,7 +227,7 @@ describe("a dungeon row's quests", function()
         assert.are.same({ map = 1436, x = 0.567, y = 0.474 }, client.waypoint)
         assert.is_true(client:logged("Waypoint set to Scout Riell, Westfall."))
         client:click("Button", TO_GET .. "4")
-        assert.is_nil(client:findText("^Dungeon quests"))
+        assert.is_false(cell.questBlock.shown)
         assert.is_nil(client.ns.charDb.openQuests["5"])
         assert.are.equal(below, client:find("CheckButton", "Shadowfang Keep").point[5])
     end)
@@ -228,25 +245,37 @@ describe("a dungeon row's quests", function()
         world:advance(1)
         assert.is_not_nil(client:find("Button", TO_GET .. "1"))
         cell.fold.scripts.OnClick(cell.fold)
-        assert.is_not_nil(client:findText("^Dungeon quests  ·  1 to get  ·  2 in your quest log$"))
+        assert.are.same({ ["!"] = 1, ["?"] = 2 }, marks(cell))
         assert.is_nil(client:findText("^No Undead$"))
-        assert.is_nil(client:findText("^first: "))
-        local errand, chained = rowOf(client, "^Ghostly Errand$"), rowOf(client, "^Chained$")
+        assert.is_nil(client:findText("Do first: "))
+        local errand, chained = rowOf(client, "^Get from Ghost"), rowOf(client, "^Get from End Giver")
         assert.are.equal("In quest log", errand.note.text)
         assert.are.equal("In quest log", chained.note.text)
         assert.is_false(errand.waypoint.shown)
         client.questLog[#client.questLog - 1][7] = true
         client:fire("QUEST_LOG_UPDATE")
         world:advance(1)
-        assert.are.equal("|cff4dff4dComplete|r", rowOf(client, "^Ghostly Errand$").note.text)
-        assert.are.equal("Interface\\GossipFrame\\ActiveQuestIcon", chained.icon.texture)
-        assert.is_not_nil(client:findText("^End Giver .*Stormwind City"))
+        assert.are.equal("|cff4fd06aComplete|r", rowOf(client, "^Get from Ghost").note.text)
+        assert.are.equal("?", mark(rowOf(client, "^Chained")))
+        assert.is_true(rowOf(client, "^Chained").icon.desaturated)
+        assert.is_false(rowOf(client, "^Ghostly Errand$").icon.desaturated)
+        assert.is_not_nil(client:findText("^Get from End Giver .*Stormwind City"))
         local bandanas = rowOf(client, "[Bb]andanas$")
-        assert.are.equal("Interface\\GossipFrame\\AvailableQuestIcon", bandanas.icon.texture)
+        assert.are.equal("!", mark(bandanas))
+        assert.is_false(bandanas.icon.desaturated)
         assert.is_true(bandanas.point[5] > errand.point[5])
     end)
 
-    it("shows at most six lines and scrolls the rest with the mouse wheel", function()
+    it("says a quest an item starts starts from that item", function()
+        local _, client, cell = setUp({ data = { steps = {}, quests = {
+            { id = 20, dungeon = "5", name = "The Shard", level = 20, requires = 14, starter = "Glowing Shard",
+                map = 1436, x = 0.5, y = 0.5 },
+        } } })
+        cell.fold.scripts.OnClick(cell.fold)
+        assert.is_not_nil(client:findText("^Starts from Glowing Shard · Westfall$"))
+    end)
+
+    it("shows every quest, the block as tall as its quests, and leaves the wheel to the window", function()
         local quests = { quests = {}, steps = {} }
         for id = 1, 30 do
             quests.quests[id] = { id = id, dungeon = "5", name = string.format("Quest %02d", id), level = 20,
@@ -254,13 +283,12 @@ describe("a dungeon row's quests", function()
         end
         local _, client, cell = setUp({ data = quests })
         cell.fold.scripts.OnClick(cell.fold)
-        assert.is_not_nil(client:findText("^1%-6 of 30, scroll for more$"))
-        assert.is_nil(client:findText("^Quest 07$"))
+        assert.is_not_nil(client:findText("^Quest 01$"))
+        assert.is_not_nil(client:findText("^Quest 30$"))
+        assert.is_nil(client:findText("scroll for more"))
         local block = cell.questBlock
-        block.scripts.OnMouseWheel(block, -1)
-        assert.is_not_nil(client:findText("^3%-8 of 30, scroll for more$"))
-        assert.is_nil(client:findText("^Quest 01$"))
-        assert.is_not_nil(client:findText("^Quest 08$"))
+        assert.is_nil(block.scripts.OnMouseWheel)
+        assert.are.equal(2 + 60 * 35 + 12, block.height)
     end)
 
     it("puts the quest givers in the player's zone first", function()

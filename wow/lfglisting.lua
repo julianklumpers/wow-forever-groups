@@ -24,6 +24,17 @@ local listedKey
 local listedAt
 local failures = 0
 local handled = {}
+-- WoW keeps a listing over a /reload; charDb.listing says it is ours. It is
+-- looked for during ADOPT_WAIT s, as WoW may tell a moment after login.
+local ADOPT_WAIT = 10
+local adopted = false
+local adoptFrom
+
+local function remember(key)
+    if ns.charDb then
+        ns.charDb.listing = key and { key = key } or nil
+    end
+end
 
 local function call(name, ...)
     local fn = C_LFGList and C_LFGList[name]
@@ -100,6 +111,7 @@ local function createListing()
         Log.debug("CreateListing (%s): %s", shape[1], ok and "ok" or tostring(err))
         if ok then
             ours, listedAt, listedKey = true, GetTime(), target.key
+            remember(listedKey)
             Log.info("Your group is listed in WoW's Group Finder for %s.", target.name)
             return
         end
@@ -111,12 +123,32 @@ end
 local function removeListing()
     call("RemoveListing")
     ours, listedKey = false, nil
+    remember(nil)
 end
 
 function Listing.tick()
+    if not adopted and ns.charDb then
+        adoptFrom = adoptFrom or GetTime()
+        local saved = ns.charDb.listing
+        local state = ns.Party.state()
+        if not saved or type(saved.key) ~= "string" or (state ~= "solo" and state ~= "leader") then
+            adopted = true
+            remember(nil)
+        elseif isListed() then
+            adopted = true
+            ours, listedKey, listedAt = true, saved.key, GetTime()
+            Log.debug("the Group Finder listing from before the reload is ours (%s)", saved.key)
+        elseif GetTime() - adoptFrom >= ADOPT_WAIT then
+            adopted = true
+            remember(nil)
+        else
+            return
+        end
+    end
     if ours and not isListed() and listedAt and GetTime() - listedAt > CONFIRM_TIME then
         -- The call went through but nothing was listed: WoW blocked it quietly.
         ours = false
+        remember(nil)
         failures = failures + 1
         Log.debug("the Group Finder listing did not appear (%d/%d)", failures, MAX_FAILURES)
     end
@@ -238,12 +270,14 @@ function Listing.init()
     ns.on("LFG_LIST_APPLICANT_LIST_UPDATED", Listing.checkApplicants)
     ns.on("LFG_LIST_APPLICANT_UPDATED", Listing.checkApplicants)
     ns.on("LFG_LIST_ACTIVE_ENTRY_UPDATE", function()
-        if not isListed() then
+        if not isListed() and adopted then
             ours = false
+            remember(nil)
         end
     end)
     ns.on("LFG_LIST_ENTRY_CREATION_FAILED", function()
         ours = false
+        remember(nil)
         failures = failures + 1
         Log.debug("WoW refused the Group Finder listing (%d/%d)", failures, MAX_FAILURES)
     end)

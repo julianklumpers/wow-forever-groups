@@ -3,26 +3,26 @@ local _, ns = ...
 local L = ns.L
 
 local W = ns.WindowParts
-local Widgets = ns.Widgets
 local DungeonQuests = ns.DungeonQuests
-local DETAIL_HEIGHT = W.DETAIL_HEIGHT
 
 -- A dungeon row folds open to the dungeon's quests: those to get, each with
 -- its quest giver, zone and a Waypoint button (a chain's open step on a line
--- under it), then those in the quest log. At most MAX_LINES lines; the mouse
--- wheel scrolls the rest. What is open stays open (charDb.openQuests).
-W.FOLD_X = 23
-W.FOLD_WIDTH = 14
-local BLOCK_X = W.FOLD_X + W.FOLD_WIDTH
-local BLOCK_WIDTH = W.ROW_WIDTH - BLOCK_X
-local HEADER = 22
-local LINE = 22
-local MAX_LINES = 6
-local FOOTER = 16
-local GAP = 6
-local NAME_X, GIVER_X = 18, 214
-local BUTTON_WIDTH = 80
-local ICONS = { get = "Interface\\GossipFrame\\AvailableQuestIcon", log = "Interface\\GossipFrame\\ActiveQuestIcon" }
+-- under it), then those in the quest log. The block grows with its quests;
+-- the window's scroll bar scrolls the list. What is open stays open
+-- (charDb.openQuests).
+W.FOLD_WIDTH = 15
+-- The quests start this far into the row (under the name), and end a
+-- little before its right edge.
+-- The design's padding of a folded-open dungeon or quest: 2 16 12 46.
+local BLOCK_LEFT = 46
+local BLOCK_X = BLOCK_LEFT - W.CELL_X
+local BLOCK_WIDTH = W.ROW_W - BLOCK_LEFT - 16
+local HEADER = 2
+local LINE = 35
+local BOTTOM = 12
+local NAME_X = 20
+local GIVER_X = BLOCK_WIDTH - 280
+local BUTTON_WIDTH = 84
 local DONE_ICON = "|TInterface\\RaidFrame\\ReadyCheck-Ready:12|t"
 local OPEN_ICON = "|TInterface\\RaidFrame\\ReadyCheck-Waiting:12|t"
 
@@ -40,7 +40,7 @@ end
 -- The arrow before a dungeon's name: right while folded, down while open.
 function W.paintFold(fold, open)
     fold.open = open
-    fold.arrow:SetRotation(open and -math.pi / 2 or 0)
+    fold.arrow:SetTexture(open and ns.DS.assets.chevronDown or ns.DS.assets.chevronRight)
 end
 
 function W.toggleQuests(dungeon)
@@ -84,16 +84,7 @@ local function showTooltip(row)
 end
 
 local function waypointButton(parent)
-    local button = Widgets.backdropFrame("Button", parent)
-    button:SetSize(BUTTON_WIDTH, LINE - 4)
-    Widgets.addOutline(button)
-    Widgets.paintOutline(button, { 1, 1, 1, 0.04 }, { 1, 0.82, 0, 0.5 })
-    local text = button:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    text:SetPoint("CENTER")
-    button:SetFontString(text)
-    button.label = text
-    button:SetText(L["Waypoint"])
-    button:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+    local button = ns.DS:CreateButton(parent, "Waypoint", "secondary", nil, ns.DS.size.smallButton)
     button:SetScript("OnClick", function(self)
         ns.QuestPrep.setWaypoint(self:GetParent().item)
     end)
@@ -104,27 +95,25 @@ local function buildRow(block, i)
     local row = CreateFrame("Button", nil, block)
     row:SetSize(BLOCK_WIDTH, LINE)
     row:SetPoint("TOPLEFT", block, "TOPLEFT", 0, -HEADER - (i - 1) * LINE)
-    row.icon = row:CreateTexture(nil, "ARTWORK")
-    row.icon:SetSize(14, 14)
+    local DS = ns.DS
+    row.icon = DS:QuestMark(row)
     row.icon:SetPoint("LEFT", row, "LEFT", 0, 0)
-    row.name = Widgets.text(row, "GameFontHighlightSmall")
-    row.name:SetWordWrap(false)
-    row.giver = Widgets.text(row, "GameFontDisableSmall")
+    row.name = DS:Text(row, "rowText", "")
+    row.giver = DS:Text(row, "small", "")
     row.giver:SetPoint("LEFT", row, "LEFT", GIVER_X, 0)
-    row.giver:SetWidth(BLOCK_WIDTH - GIVER_X - BUTTON_WIDTH - 8)
-    row.giver:SetWordWrap(false)
+    row.giver:SetWidth(280 - BUTTON_WIDTH - 11)
     row.waypoint = waypointButton(row)
     row.waypoint:SetPoint("RIGHT", row, "RIGHT", 0, 0)
-    row.note = Widgets.text(row, "GameFontDisableSmall")
-    row.note:SetPoint("CENTER", row.waypoint, "CENTER", 0, 0)
-    local line = row:CreateTexture(nil, "BACKGROUND")
+    row.note = DS:Text(row, "small", "")
+    row.note:SetJustifyH("RIGHT")
+    row.note:SetPoint("RIGHT", row, "RIGHT", -8, 0)
+    DS:SetTextColor(row.note, "textDim")
+    local line = row:CreateTexture(nil, "BORDER")
     line:SetHeight(1)
-    line:SetColorTexture(1, 1, 1, 0.06)
-    line:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, 0)
-    line:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", 0, 0)
-    local hover = row:CreateTexture(nil, "HIGHLIGHT")
-    hover:SetAllPoints()
-    hover:SetColorTexture(1, 1, 1, 0.05)
+    line:SetColorTexture(DS:Color("lineInner"))
+    line:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
+    line:SetPoint("TOPRIGHT", row, "TOPRIGHT", 0, 0)
+    DS:Hover(row, "row")
     row:SetScript("OnEnter", showTooltip)
     row:SetScript("OnLeave", function()
         if GameTooltip then
@@ -135,47 +124,55 @@ local function buildRow(block, i)
     return row
 end
 
+-- "Get from Nalpak · The Barrens", or "Starts from Glowing Shard · …" for a
+-- quest an item or object starts.
 local function place(item, zone)
     if not item.giver then
         return zone or ""
     end
-    return zone and string.format("%s |cff808080·|r |cffd9b866%s|r", item.giver, zone) or item.giver
+    local who = string.format(L[item.fromItem and "Starts from %s" or "Get from %s"], item.giver)
+    return zone and string.format("%s · %s", who, zone) or who
 end
 
--- One line: a quest (to get or in the log), or a chain's open step under it.
+-- Each quest takes two lines: its name ("Leaders of the Fang - Do first:
+-- Hamuul Runetotem (quest)" when a step comes first), then where to get it
+-- or that step ("Get from Tonga Runetotem · The Barrens") with Waypoint, or
+-- "In quest log", "Complete", "In dungeon".
 local function paintRow(row, shown)
     local item = shown.item
     row.item = item
     row.name:ClearAllPoints()
     row.note:SetText("")
     row.waypoint:Hide()
-    if shown.kind == "step" then
+    row.giver:SetText("")
+    local DS = ns.DS
+    if shown.kind == "place" then
         row.icon:Hide()
-        row.name:SetFontObject(GameFontDisableSmall)
-        row.name:SetPoint("LEFT", row, "LEFT", NAME_X + 12, 0)
-        row.name:SetWidth(GIVER_X - NAME_X - 18)
-        row.name:SetText(string.format(L["first: %s"], item.stepName))
-        row.giver:SetText(place(item, item.zone))
-    else
-        row.icon:SetTexture(ICONS[item.status])
-        row.icon:Show()
-        row.name:SetFontObject(GameFontHighlightSmall)
-        row.name:SetPoint("LEFT", row, "LEFT", NAME_X, 0)
-        row.name:SetWidth(GIVER_X - NAME_X - 6)
-        row.name:SetText(item.name)
-        row.giver:SetText(item.stepName and "" or place(item, item.zone))
-    end
-    local hasStep = shown.kind == "quest" and item.stepName ~= nil
-    if item.complete then
-        row.note:SetText(string.format("|cff4dff4d%s|r", L["Complete"]))
-    elseif item.status == "log" then
-        row.note:SetText(L["In quest log"])
-    elseif not hasStep then
-        if item.map then
+        row.name:SetFontObject(DS:GetFont("small"))
+        row.name:SetPoint("LEFT", row, "LEFT", NAME_X + 11, 0)
+        row.name:SetWidth(BLOCK_WIDTH - NAME_X - 11 - BUTTON_WIDTH - 11)
+        row.name:SetText(place(item, item.zone))
+        if item.complete then
+            row.note:SetText(ns.DS:Colored("success", L["Complete"]))
+        elseif item.status == "log" then
+            row.note:SetText(L["In quest log"])
+        elseif item.map then
             row.waypoint:Show()
         elseif item.inside then
             row.note:SetText(L["In dungeon"])
         end
+        return
+    end
+    DS:SetQuestMark(row.icon, item.status == "get" and "get" or item.complete and "complete" or "log")
+    row.icon:Show()
+    row.name:SetFontObject(DS:GetFont("rowText"))
+    row.name:SetPoint("LEFT", row, "LEFT", NAME_X, 0)
+    row.name:SetWidth(BLOCK_WIDTH - NAME_X - 8)
+    if item.stepName then
+        row.name:SetText(item.name .. "  " .. DS:Colored("textMuted", "- "
+            .. string.format(L["Do first: %s (quest)"], item.stepName)))
+    else
+        row.name:SetText(item.name)
     end
 end
 
@@ -183,9 +180,7 @@ local function flatten(lines)
     local list = {}
     for _, item in ipairs(lines) do
         list[#list + 1] = { kind = "quest", item = item }
-        if item.stepName then
-            list[#list + 1] = { kind = "step", item = item }
-        end
+        list[#list + 1] = { kind = "place", item = item }
     end
     return list
 end
@@ -194,20 +189,8 @@ local function buildBlock(cell)
     local block = CreateFrame("Frame", nil, cell)
     block:SetSize(BLOCK_WIDTH, HEADER)
     block.rows = {}
-    block.offset = 0
-    block.title = Widgets.text(block, "GameFontNormalSmall")
-    block.title:SetPoint("TOPLEFT", block, "TOPLEFT", 0, -4)
-    local line = block:CreateTexture(nil, "ARTWORK")
-    line:SetHeight(1)
-    line:SetColorTexture(1, 1, 1, 0.15)
-    line:SetPoint("TOPLEFT", block, "TOPLEFT", 0, -HEADER + 1)
-    line:SetPoint("TOPRIGHT", block, "TOPRIGHT", 0, -HEADER + 1)
-    block.more = Widgets.text(block, "GameFontDisableSmall")
-    block:EnableMouseWheel(true)
-    block:SetScript("OnMouseWheel", function(self, delta)
-        self.offset = math.max(0, math.min(self.offset - delta * 2, self.count - MAX_LINES))
-        ns.Window.refresh()
-    end)
+    block.title = ns.DS:Text(block, "label", "")
+    block.title:SetPoint("TOPLEFT", block, "TOPLEFT", 0, -10)
     cell.questBlock = block
     return block
 end
@@ -236,19 +219,13 @@ function W.layoutQuestBlock(cell, y)
             inLog = inLog + 1
         end
     end
-    local title = string.format("%s  ·  %s", L["Dungeon quests"], string.format(L["%d to get"], toGet))
-    if inLog > 0 then
-        title = string.format("%s  ·  %s", title, string.format(L["%d in your quest log"], inLog))
-    end
-    block.title:SetText(title)
+    block.title:SetText("")
     local list = flatten(lines)
-    block.count = #list
-    block.offset = math.max(0, math.min(block.offset, #list - MAX_LINES))
-    local visible = math.min(MAX_LINES, #list)
+    local visible = #list
     for i = 1, math.max(visible, #block.rows) do
         local row = block.rows[i] or (i <= visible and buildRow(block, i))
         if row then
-            local shown = i <= visible and list[block.offset + i]
+            local shown = list[i]
             if shown then
                 paintRow(row, shown)
                 row:Show()
@@ -257,19 +234,10 @@ function W.layoutQuestBlock(cell, y)
             end
         end
     end
-    local height = HEADER + visible * LINE
-    local scrolls = #list > MAX_LINES
-    block.more:SetShown(scrolls)
-    if scrolls then
-        block.more:ClearAllPoints()
-        block.more:SetPoint("TOPLEFT", block, "TOPLEFT", NAME_X, -height - 3)
-        block.more:SetText(string.format(L["%d-%d of %d, scroll for more"], block.offset + 1,
-            block.offset + visible, #list))
-        height = height + FOOTER
-    end
+    local height = HEADER + visible * LINE + BOTTOM
     block:SetHeight(height)
     block:ClearAllPoints()
-    block:SetPoint("TOPLEFT", cell, "TOPLEFT", BLOCK_X, -DETAIL_HEIGHT + 2)
+    block:SetPoint("TOPLEFT", cell, "TOPLEFT", BLOCK_X, -(W.ROW_H + W.CELL_SIZE) / 2)
     block:Show()
-    return y - height - GAP
+    return y - height
 end

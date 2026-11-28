@@ -219,6 +219,28 @@ function Entrances.setWaypoint(id)
     return true
 end
 
+-- Says the entrance in party chat for the players who come: WoW's map pin
+-- link of the waypoint set to it, else the entrance in words (English, as
+-- all party messages).
+function Entrances.shareWithParty(id)
+    local entrance = id and Entrances.get(id)
+    if not entrance then
+        Log.info("The entrance of %s is not known yet.", Dungeons.name(id))
+        return false
+    end
+    local link
+    if Entrances.setWaypointAt(entrance.map, entrance.x, entrance.y) and C_Map.GetUserWaypointHyperlink then
+        local ok, value = pcall(C_Map.GetUserWaypointHyperlink)
+        link = ok and type(value) == "string" and value ~= "" and value or nil
+    end
+    if not link and not entrance.detail then
+        Log.info("The entrance of %s is not known yet.", Dungeons.name(id))
+        return false
+    end
+    Log.debug("entrance shared %s", link and "as a map pin link" or "in words")
+    return ns.Whispers.sayParty("Entrance of " .. Dungeons.englishName(id) .. ": " .. (link or entrance.detail))
+end
+
 -- Yards from a party unit to the entrance, or nil when that cannot be told
 -- (another map, inside an instance, or the client hides the position).
 function Entrances.distance(id, unit)

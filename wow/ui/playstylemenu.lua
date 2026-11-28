@@ -7,7 +7,9 @@ local Widgets = ns.Widgets
 local PlaystyleMenu = {}
 
 local WIDTH = 260
-local ITEM_HEIGHT = 34
+local ITEM_HEIGHT = 35
+-- Padded as the design's popovers: 6, options 0 10.
+local PAD, ITEM_PAD = ns.DS.space.s, ns.DS.space.ml
 
 local menu
 
@@ -16,35 +18,29 @@ local function build()
     menu:SetFrameStrata("FULLSCREEN_DIALOG")
     menu:SetClampedToScreen(true)
     menu:EnableMouse(true)
-    local background = menu:CreateTexture(nil, "BACKGROUND")
-    background:SetAllPoints()
-    background:SetColorTexture(0.05, 0.05, 0.06, 0.96)
-    local border = menu:CreateTexture(nil, "BORDER")
-    border:SetPoint("TOPLEFT", -1, 1)
-    border:SetPoint("BOTTOMRIGHT", 1, -1)
-    border:SetColorTexture(1, 0.82, 0, 0.35)
+    ns.DS:Box(menu, "popover", "border", "card")
     menu.items = {}
     for i, id in ipairs(ns.Playstyle.ORDER) do
         local item = CreateFrame("Button", nil, menu)
-        item:SetSize(WIDTH - 8, ITEM_HEIGHT)
-        item:SetPoint("TOPLEFT", 4, -4 - (i - 1) * ITEM_HEIGHT)
+        item:SetSize(WIDTH - 2 * PAD, ITEM_HEIGHT)
+        item:SetPoint("TOPLEFT", PAD, -PAD - (i - 1) * ITEM_HEIGHT)
         item:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
         item.check = item:CreateTexture(nil, "ARTWORK")
-        item.check:SetSize(14, 14)
-        item.check:SetPoint("TOPLEFT", 4, -4)
+        item.check:SetSize(15, 15)
+        item.check:SetPoint("TOPLEFT", ITEM_PAD, -4)
         item.check:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
         item.label = Widgets.text(item, "GameFontHighlightSmall")
-        item.label:SetPoint("TOPLEFT", 22, -4)
+        item.label:SetPoint("TOPLEFT", ITEM_PAD + 15 + ns.DS.space.s, -4)
         item.label:SetText(ns.Playstyle.word(id))
         item.note = Widgets.text(item, "GameFontDisableSmall")
-        item.note:SetPoint("TOPLEFT", 22, -18)
-        item.note:SetWidth(WIDTH - 34)
+        item.note:SetPoint("TOPLEFT", ITEM_PAD + 15 + ns.DS.space.s, -19)
+        item.note:SetWidth(WIDTH - 2 * PAD - 2 * ITEM_PAD - 15 - ns.DS.space.s)
         item.note:SetWordWrap(false)
         item.note:SetText(ns.Playstyle.partnersText(id))
         item.playstyle = id
         menu.items[i] = item
     end
-    menu:SetSize(WIDTH, 8 + #ns.Playstyle.ORDER * ITEM_HEIGHT)
+    menu:SetSize(WIDTH, 2 * PAD + #ns.Playstyle.ORDER * ITEM_HEIGHT)
     table.insert(UISpecialFrames, "ForeverGroupsPlaystyleMenu")
     pcall(menu.RegisterEvent, menu, "GLOBAL_MOUSE_DOWN")
     menu:SetScript("OnEvent", function(self)

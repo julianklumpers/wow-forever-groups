@@ -49,11 +49,7 @@ local function entry()
 end
 
 local function questFor(key)
-    for _, quest in ipairs(ns.Quests.groupQuests()) do
-        if quest.key == key then
-            return quest
-        end
-    end
+    return ns.Quests.forKey(key)
 end
 
 local function zonesOf(keys)
@@ -288,6 +284,12 @@ function QuestFinder.onResults()
         local quest = questFor(key)
         local _, size = ns.QuestMatch.parse(key)
         local open = quest and size - #current.members - #(current.reserved or "") or 0
+        -- Without the quest nobody in the party could share it: only a group
+        -- that is listed for its zone is asked (above).
+        if open > 0 and current.lacking and current.lacking[key] then
+            Log.debug("no Group Finder invites for %s: not in the quest log, nobody could share it", key)
+            open = 0
+        end
         if not IsInRaid() then
             -- Invites we stopped waiting for still hold a place in WoW.
             local free = PARTY_SIZE - (IsInGroup() and math.max(1, GetNumGroupMembers() or 1) or 1)

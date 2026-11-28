@@ -1,7 +1,6 @@
 local _, ns = ...
 
 local Widgets = ns.Widgets
-local Log = ns.Log
 
 -- The settings window: a menu of subjects on the left, the chosen subject's
 -- options on the right, each with a line that says what it does (the longer
@@ -133,8 +132,6 @@ local PAGES = {
         key = "display", title = "Display", extras = true,
         intro = "What Forever Groups shows besides its window.",
         options = {
-            { key = "statusHidden", inverted = true, label = "Show the status bar",
-                desc = "The small bar that shows the queue, proposals and your group while something happens." },
             { key = "minimapHidden", inverted = true, label = "Show the minimap button",
                 desc = "Left-click opens the window, right-click the settings." },
         },
@@ -463,15 +460,8 @@ local function buildExtras(page, y)
         end
     end
     y = y - 8
-    local reset = Widgets.button(page, "Reset status bar position", 200)
-    reset:SetPoint("TOPLEFT", 22, y)
-    reset:SetScript("OnClick", function()
-        ns.db.statusPosition = nil
-        ns.Status.resetPosition()
-        Log.info("Status bar moved back under the minimap.")
-    end)
     local demo = Widgets.button(page, "Show the demo", 200)
-    demo:SetPoint("LEFT", reset, "RIGHT", 10, 0)
+    demo:SetPoint("TOPLEFT", 22, y)
     demo:SetScript("OnClick", function()
         frame:Hide()
         ns.Demo.start()

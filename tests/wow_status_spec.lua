@@ -3,16 +3,18 @@ local World = require("tests.helpers.wowmock")
 local CONNECT = 8
 local MATCH = 20
 
+-- The status as one line: its text, and its detail after a dash.
 local function statusText(client)
-    local bar = client:frame("ForeverGroupsStatusFrame")
-    if not bar or not bar.shown then
+    local status = client.ns.Status.current()
+    if not status then
         return nil
     end
-    for _, widget in ipairs(client.widgets) do
-        if widget.kind == "FontString" and widget.parent == bar then
-            return widget.text
-        end
-    end
+    return status.detail and (status.text .. "  -  " .. status.detail) or status.text
+end
+
+local function progress(client)
+    local status = client.ns.Status.current()
+    return status and status.progress
 end
 
 local PLAYERS = {
@@ -26,8 +28,33 @@ local function unfold(client)
     client.ns.db.queueFold = { players = false, groups = false }
 end
 
-describe("Status bar", function()
-    it("is hidden while nothing happens and shows the queue time when queued", function()
+local function visible(widget)
+    while widget do
+        if not widget.shown then
+            return false
+        end
+        widget = widget.parent
+    end
+    return true
+end
+
+local function tabCount(client, name)
+    local count = client:find("Button", name).count
+    return count and count.shown and count.label.text or nil
+end
+
+local function rows(client)
+    local found = {}
+    for _, widget in ipairs(client.widgets) do
+        if widget.kind == "Frame" and widget.item and widget.pills and visible(widget) then
+            found[#found + 1] = widget
+        end
+    end
+    return found
+end
+
+describe("Status", function()
+    it("is nothing while nothing happens and the queue time when queued", function()
         local world = World.new()
         local client = world:addClient("Solo Player", { level = 20 })
         world:advance(CONNECT)
@@ -37,23 +64,11 @@ describe("Status bar", function()
         world:advance(65)
         assert.truthy(statusText(client):find("^In queue 1:0%d as Tank/DPS$"))
         client.ns.db.debug = true
-        client.ns.Status.refresh()
         assert.truthy(statusText(client):find(
             "^In queue 1:0%d as Tank/DPS  %-  Building your own group: looking for"))
         client.ns.db.debug = false
-        assert.is_nil(statusText(client):find("click to search", 1, true))
-        local bar = client:frame("ForeverGroupsStatusFrame")
-        local searches = client.searches
-        client.inClick, client.clickSearched = true, false
-        bar.scripts.OnClick(bar)
-        assert.are.equal(searches + 1, client.searches)
-        assert.is_false(client:frame("ForeverGroupsFrame") ~= nil and client:frame("ForeverGroupsFrame").shown)
-        client.clickSearched = false
-        bar.scripts.OnClick(bar)
-        client.inClick = false
-        assert.is_true(client:frame("ForeverGroupsFrame").shown)
-        assert.is_not_nil(client:findText("In queue 1:0%d as Tank/DPS"))
-        assert.is_not_nil(client:findText("^You lead this group and are in the queue"))
+        client:slash("/dq")
+        assert.is_not_nil(client:findText("^Your new group$"))
         client:slash("/dq leave")
         world:advance(1)
         assert.is_nil(statusText(client))
@@ -88,13 +103,13 @@ describe("Status bar", function()
         heal:fire("GROUP_ROSTER_UPDATE")
         world:advance(1)
         assert.are.equal("The Deadmines  ·  2/5  ·  open: DPS, DPS, DPS", statusText(heal))
-        assert.are.equal(0.4, heal.ns.Status.progress())
+        assert.are.equal(0.4, progress(heal))
         for i = 2, 4 do
             tank:joins(clients[i].name)
         end
         world:advance(1)
         assert.are.equal("Inviting your group: 3 of 4 joined", statusText(tank))
-        assert.are.equal(0.75, tank.ns.Status.progress())
+        assert.are.equal(0.75, progress(tank))
         assert.are.same({}, tank.notices)
         tank:joins(clients[5].name)
         world:advance(1)
@@ -118,7 +133,7 @@ describe("Status bar", function()
         tank:fire("GROUP_ROSTER_UPDATE")
         world:advance(1)
         assert.are.equal("The Deadmines  ·  1/8 bosses", statusText(tank))
-        assert.are.equal(1 / 8, tank.ns.Status.progress())
+        assert.are.equal(1 / 8, progress(tank))
     end)
 end)
 
@@ -133,7 +148,7 @@ describe("Party status for members", function()
         leader:slash("/dq")
         leader:click("CheckButton", "Tank")
         leader.roles["Friend Person"] = "DAMAGER"
-        leader:click("Button", "Find group")
+        leader:click("Button", "CREATE GROUP")
         world:advance(2)
         return world, leader, member
     end
@@ -144,9 +159,11 @@ describe("Party status for members", function()
         assert.truthy(statusText(leader):find("^In queue 0:0%d as Tank %(party of 2%)$"))
         leader.ns.Window.show()
         leader.ns.Window.refresh()
-        assert.is_not_nil(leader:findText("^You lead this group and are in the queue"))
+        assert.is_not_nil(leader:findText("^You lead this group: Forever Groups invites players who fit your party%.$"))
         member:slash("/dq")
         assert.is_not_nil(member:findText("^Tanky Mctank leads your party and searches"))
+        assert.is_not_nil(member:findText("^Searching  ·  0:0%d$"))
+        assert.is_truthy(member.ns.WindowParts.ui.searchLine.text:find("^Your party is queued by Tanky Mctank"))
         leader:slash("/dq leave")
         world:advance(1)
         assert.is_nil(statusText(member))
@@ -223,14 +240,14 @@ describe("Complete parties", function()
         leader:slash("/dq")
         assert.is_not_nil(leader:findText("^Your party is complete %(5/5%)$"))
         assert.is_not_nil(leader:findText("^No need to queue%.$"))
-        assert.is_nil(leader:find("Button", "Find group"))
+        assert.is_nil(leader:find("Button", "CREATE GROUP"))
         assert.is_nil(leader:find("Button", "Fill from Group Finder"))
         assert.is_nil(statusText(leader))
         leader.party = { "A One", "B Two" }
         leader:fire("GROUP_ROSTER_UPDATE")
         world:advance(1)
-        assert.is_not_nil(leader:findText("^Your party: 3/5"))
-        assert.is_not_nil(leader:find("Button", "Find group"))
+        assert.is_true(leader.ns.WindowParts.ui.composeTitle.shown)
+        assert.is_not_nil(leader:find("Button", "CREATE GROUP"))
     end)
 end)
 
@@ -250,7 +267,7 @@ describe("Channel connection", function()
         assert.are.equal("Connected", connection(client).text)
         assert.are.equal("Channel /6 (" .. client.ns.Comm.CHANNEL .. ")", connection(client).detail)
         assert.are.equal("connected", client.ns.WindowParts.ui.connectionBar.info.state)
-        assert.are.equal("Online", client.ns.WindowParts.ui.connectionBar.label.text)
+        assert.is_truthy(client.ns.WindowParts.ui.connectionBar.label.text:find("^%d+ looking$"))
     end)
 
     it("shows no connecting screen, also in a party while connecting", function()
@@ -262,17 +279,17 @@ describe("Channel connection", function()
         assert.is_nil(client:findText("^Joining the Forever Groups channel%.$"))
         assert.is_not_nil(client:find("Button", "Dungeons"))
         assert.is_not_nil(client:find("Button", "Quests"))
-        assert.is_not_nil(client:findText("^Your party: 2/5$"))
+        assert.is_true(client.ns.WindowParts.ui.composeTitle.shown)
         local solo = world:addClient("Solo Player", { level = 20 })
         solo:slash("/dq")
         assert.is_nil(solo:findText("^Joining the Forever Groups channel%.$"))
         assert.is_not_nil(solo:find("Button", "Dungeons"))
         local bar = solo.ns.WindowParts.ui.connectionBar
-        assert.is_not_nil(solo:find("Button", "Connecting..."))
+        assert.is_not_nil(solo:find("Button", "CONNECTING..."))
         assert.is_true(bar.pulsing)
         world:advance(CONNECT)
-        assert.is_nil(solo:find("Button", "Connecting..."))
-        assert.is_not_nil(solo:find("Button", "Find group"))
+        assert.is_nil(solo:find("Button", "CONNECTING..."))
+        assert.is_not_nil(solo:find("Button", "FIND GROUP"))
         assert.is_false(bar.pulsing)
     end)
 
@@ -297,18 +314,116 @@ describe("Channel connection", function()
     end)
 end)
 
+describe("Window size", function()
+    local function screen(client, width, height, physicalWidth, physicalHeight)
+        client.env.UIParent.GetWidth = function()
+            return width
+        end
+        client.env.UIParent.GetHeight = function()
+            return height
+        end
+        client.env.GetPhysicalScreenSize = function()
+            return physicalWidth, physicalHeight
+        end
+    end
+
+    local function near(a, b)
+        return math.abs(a - b) < 0.001
+    end
+
+    it("is as big as WoW's own panels on every screen, and as the player sized it for that screen", function()
+        local world = World.new()
+        local client = world:addClient("Solo Player", { level = 20 })
+        world:advance(CONNECT)
+        screen(client, 1920, 1080, 1920, 1080)
+        client:slash("/dq")
+        local main = client:frame("ForeverGroupsFrame")
+        local W = client.ns.WindowParts
+        W.fitScale()
+        assert.is_true(near(main.scale, 1))
+        screen(client, 2133, 1200, 3840, 2160)
+        client:fire("DISPLAY_SIZE_CHANGED")
+        assert.is_true(near(main.scale, 1))
+        W.setWindowSize(0.8)
+        assert.is_true(near(main.scale, 0.8))
+        assert.are.equal(0.8, client.ns.db.windowSizes["3840x2160"])
+        screen(client, 1920, 1080, 1920, 1080)
+        client:fire("DISPLAY_SIZE_CHANGED")
+        assert.is_true(near(main.scale, 1))
+        screen(client, 2133, 1200, 3840, 2160)
+        client:fire("DISPLAY_SIZE_CHANGED")
+        assert.is_true(near(main.scale, 0.8))
+        W.setWindowSize(3)
+        assert.is_true(near(main.scale, 1.4))
+        W.setWindowSize(0.1)
+        assert.is_true(near(main.scale, 0.6))
+        W.setWindowSize(0.834)
+        assert.is_true(near(main.scale, 0.83))
+        assert.is_not_nil(W.ui.sizeGrip)
+    end)
+
+    it("follows the cursor with its bottom right corner while the grip is dragged, and keeps the size", function()
+        local world = World.new()
+        local client = world:addClient("Solo Player", { level = 20 })
+        world:advance(CONNECT)
+        screen(client, 1920, 1080, 1920, 1080)
+        client:slash("/dq")
+        local main = client:frame("ForeverGroupsFrame")
+        local W = client.ns.WindowParts
+        W.fitScale()
+        client.env.UIParent.GetEffectiveScale = function()
+            return 1
+        end
+        main.GetLeft = function(self)
+            return 100 / self.scale
+        end
+        main.GetTop = function(self)
+            return 900 / self.scale
+        end
+        local cursor = { 100 + 1400, 900 - 780 }
+        client.env.GetCursorPosition = function()
+            return cursor[1], cursor[2]
+        end
+        local grip = W.ui.sizeGrip
+        grip.scripts.OnMouseDown(grip)
+        cursor = { 100 + 1400 * 0.9, 900 - 780 * 0.9 }
+        grip.scripts.OnUpdate(grip)
+        assert.is_true(near(main.scale, 0.9))
+        local point = main.point
+        assert.are.same({ "TOPLEFT", client.env.UIParent, "BOTTOMLEFT" }, { point[1], point[2], point[3] })
+        assert.is_true(near(main.point[4] * main.scale, 100))
+        grip.scripts.OnMouseUp(grip)
+        assert.are.equal(0.9, client.ns.db.windowSizes["1920x1080"])
+    end)
+
+    it("shrinks to fit when the screen gets smaller", function()
+        local world = World.new()
+        local client = world:addClient("Solo Player", { level = 20 })
+        world:advance(CONNECT)
+        screen(client, 1920, 1080, 1920, 1080)
+        client:slash("/dq")
+        local main = client:frame("ForeverGroupsFrame")
+        screen(client, 1600, 600, 1600, 600)
+        client:fire("UI_SCALE_CHANGED")
+        assert.is_true(near(main.scale, 560 / 780))
+        screen(client, 800, 1080, 800, 1080)
+        client:fire("DISPLAY_SIZE_CHANGED")
+        assert.is_true(near(main.scale, 760 / 1400))
+    end)
+end)
+
 describe("Settings gear", function()
-    it("sits in the main window's title bar, left of the close button, and opens and closes the settings", function()
+    it("sits in the main window's header, left of the close button, and opens and closes the settings", function()
         local world = World.new()
         local client = world:addClient("Solo Player", { level = 20 })
         world:advance(CONNECT)
         client:slash("/dq")
         local main = client:frame("ForeverGroupsFrame")
         local gear = client:find("Button", "Settings", main)
-        assert.are.same({ "RIGHT", main.CloseButton, "LEFT", -2, 0 }, gear.point)
+        assert.are.same({ "RIGHT", main.header.close, "LEFT", -8, 0 }, gear.point)
         local bar = client.ns.WindowParts.ui.connectionBar
-        assert.are.same({ "LEFT", main.icon, "RIGHT", 6, 0 }, bar.point)
-        assert.are.equal("OptionsIcon-Brown", gear.icon.atlas)
+        assert.are.same({ "RIGHT", gear, "LEFT", -12, 0 }, bar.point)
+        assert.are.equal(client.ns.DS.assets.gear, gear.icon.texture)
         client:click("Button", "Settings")
         assert.is_true(client:frame("ForeverGroupsSettingsFrame").shown)
         client:click("Button", "Settings")
@@ -415,16 +530,12 @@ describe("Settings window", function()
     end)
 
     it("changes the addon right away", function()
-        local world, client = setup()
+        local _, client = setup()
         client:click("CheckButton", "Refresh WoW's Group Finder while I play")
         assert.is_true(client.env.ForeverGroupsDB.autoSearchOff)
         client:click("Button", "Display")
         client:click("CheckButton", "Show the minimap button")
         assert.is_false(client:frame("LibDBIcon10_ForeverGroups").shown)
-        client:click("CheckButton", "Show the status bar")
-        client:slash("/dq join tank dm")
-        world:advance(1)
-        assert.is_false(client:frame("ForeverGroupsStatusFrame").shown)
         client:click("Button", "Messages")
         client:click("CheckButton", "Whisper players before inviting them")
         assert.is_true(client.env.ForeverGroupsDB.noWhisper)
@@ -482,106 +593,49 @@ describe("Queue window", function()
         assert.is_not_nil(client:findText("^Solo Player$"))
         assert.is_not_nil(client:findText("^Other Healer$"))
         assert.is_not_nil(client:findText("^Fake Mage$"))
-        assert.is_not_nil(client:findText("^%[you%]  DM$"))
-        assert.is_not_nil(client:findText("^%[fake%]  %a"))
-        assert.is_not_nil(client:findText("^0:0%d$"))
-        assert.is_not_nil(client:findText("^20$"))
-        for _, header in ipairs({ "Roles", "Name", "Lvl", "Dungeons", "Time" }) do
-            assert.is_not_nil(client:find("Button", header), header)
+        local mine
+        for _, widget in ipairs(client.widgets) do
+            if widget.kind == "FontString" and widget.text == "Solo Player" and widget.parent.pills then
+                mine = widget.parent
+            end
         end
-        assert.is_nil(client:find("Button", "Needs"))
+        assert.are.equal("DM", mine.pills[1].label.text)
+        assert.is_not_nil(client:findText("^0:0%d$"))
+        assert.is_not_nil(client:findText("^Lvl 20$"))
         assert.is_not_nil(client:findText("^Listed Tank$"))
-        assert.is_not_nil(client:findText("^21$"))
+        assert.is_not_nil(client:findText("^Lvl 21$"))
         assert.is_not_nil(client:findText("^5:0%d$"))
         assert.is_nil(client:findText("^Wrong Dungeon$"))
-        assert.is_not_nil(client:findText("^Players %(5  ·  4 in Forever Groups%)$"))
+        assert.are.equal("5", tabCount(client, "Players"))
+        local fromAddon = 0
+        for _, row in ipairs(rows(client)) do
+            if row.source.shown and row.source.texture == client.ns.Widgets.ICON then
+                fromAddon = fromAddon + 1
+            end
+        end
+        assert.are.equal(4, fromAddon)
         assert.are.equal("Interface\\LFGFrame\\LFG-Eye", client:findText("^Listed Tank$").parent.source.texture)
         assert.are.equal(client.ns.Widgets.ICON, client:findText("^Other Healer$").parent.source.texture)
-        assert.is_not_nil(client:findText("^searched 0:0%d ago$"))
+        assert.is_not_nil(client:findText("^0:0%d ago$"))
         assert.are.same({ [799] = true }, client.searchFilter)
     end)
 
-    it("opens docked to the main window and closes with it", function()
+    it("is the main window's right column, opened with it", function()
         local world = World.new()
         local client = world:addClient("Solo Player", { level = 20 })
         world:advance(CONNECT)
         client:slash("/dq queue")
         local queue, main = client:frame("ForeverGroupsQueueFrame"), client:frame("ForeverGroupsFrame")
-        assert.is_true(queue.shown)
+        assert.are.equal(client.ns.WindowParts.right, queue.parent)
         assert.is_true(main.shown)
-        assert.are.same({ "TOPLEFT", main, "TOPRIGHT", 20, 0 }, queue.point)
-        main:Hide()
-        assert.is_false(queue.shown)
-    end)
-
-    it("shares WoW's panel layer, and comes to the front together with the main window", function()
-        local world = World.new()
-        local client = world:addClient("Solo Player", { level = 20 })
-        world:advance(CONNECT)
-        client:slash("/dq")
-        local queue, main = client:frame("ForeverGroupsQueueFrame"), client:frame("ForeverGroupsFrame")
+        assert.is_true(client.ns.QueueWindow.isShown())
         assert.are.equal("MEDIUM", main.strata)
-        assert.are.equal("MEDIUM", queue.strata)
-        client:fire("GLOBAL_MOUSE_DOWN")
-        assert.is_nil(main.raisedAt)
-        queue.mouseOver = true
-        client:fire("GLOBAL_MOUSE_DOWN")
-        assert.is_true(queue.raisedAt > main.raisedAt)
-        queue.mouseOver, main.mouseOver = false, true
-        client:fire("GLOBAL_MOUSE_DOWN")
-        assert.is_true(main.raisedAt > 2 and queue.raisedAt > 2)
-    end)
-
-    it("is a drawer of the main window: open by default, its tab opens and closes it, and it remembers", function()
-        local world = World.new()
-        local client = world:addClient("Solo Player", { level = 20 })
-        world:advance(CONNECT)
-        client:slash("/dq")
-        local queue, main = client:frame("ForeverGroupsQueueFrame"), client:frame("ForeverGroupsFrame")
-        local tab = client.ns.QueueWindow.tab()
-        assert.is_true(queue.shown)
-        assert.are.equal(main, tab.parent)
-        tab.scripts.OnClick(tab)
-        assert.is_false(queue.shown)
-        main:Hide()
-        client:slash("/dq")
-        assert.is_false(queue.shown)
-        tab.scripts.OnClick(tab)
-        assert.is_true(queue.shown)
-        main:Hide()
-        client:slash("/dq")
-        assert.is_true(queue.shown)
-        client.env.UIParent.shown = false
-        queue:Hide()
-        client.env.UIParent.shown = true
-        assert.is_nil(client.ns.db.whoClosed)
-        tab.scripts.OnClick(tab)
-        assert.is_true(queue.shown)
-        queue:Hide()
-        main:Hide()
-        client:slash("/dq")
-        assert.is_false(queue.shown)
-    end)
-
-    it("closes when Find group starts a search, without remembering it as closed", function()
-        local world = World.new()
-        local client = world:addClient("Solo Player", { level = 20 })
-        world:advance(CONNECT)
-        client:slash("/dq")
-        local queue, main = client:frame("ForeverGroupsQueueFrame"), client:frame("ForeverGroupsFrame")
-        assert.is_true(queue.shown)
-        client.ns.Window.onJoinClicked()
-        assert.is_true(queue.shown)
         client:click("CheckButton", "DPS")
-        client:click("Button", "Find group")
+        client:click("Button", "FIND GROUP")
         assert.is_not_nil(client.ns.engine.myEntry)
-        assert.is_false(queue.shown)
-        assert.is_nil(client.ns.db.whoClosed)
-        client:click("Button", "Stop")
-        assert.is_false(queue.shown)
+        assert.is_true(client.ns.QueueWindow.isShown())
         main:Hide()
-        client:slash("/dq")
-        assert.is_true(queue.shown)
+        assert.is_false(client.ns.QueueWindow.isShown())
     end)
 
     it("searches at once for a dungeon you tick that the last search did not cover", function()
@@ -589,20 +643,20 @@ describe("Queue window", function()
         local client = world:addClient("Solo Player", { level = 13 })
         world:listGroup("Deadmines Group", 799, { T = 0, H = 0, D = 2 }, 60)
         world:advance(CONNECT)
-        client.ns.db.queueFold = { groups = false }
         client:slash("/dq")
+        client.ns.QueueWindow.showTab("groups")
         world:advance(1)
         client:click("Button", "Other dungeons")
         local before = client.searches
-        assert.is_nil(client:findText("^Deadmines Group %+2$"))
+        assert.is_nil(client:groupCard("Deadmines Group", "+2"))
         client:click("CheckButton", "The Deadmines")
         assert.are.equal(before + 1, client.searches)
         assert.is_true(client.searchFilter[799])
         world:advance(1)
-        assert.is_not_nil(client:findText("^Deadmines Group %+2$"))
+        assert.is_not_nil(client:groupCard("Deadmines Group", "+2"))
         client:click("CheckButton", "The Deadmines")
         assert.are.equal(before + 1, client.searches)
-        assert.is_nil(client:findText("^Deadmines Group %+2$"))
+        assert.is_nil(client:groupCard("Deadmines Group", "+2"))
     end)
 
     it("whispers or invites a player from the right-click menu", function()
@@ -657,28 +711,17 @@ describe("Queue window", function()
         client:click("Button", "None")
         client:click("CheckButton", "The Deadmines")
         world:advance(1)
-        assert.is_nil(client:find("Button", "Groups"))
-        assert.is_not_nil(client:findText("^Groups %(2%)$"))
-        assert.is_not_nil(client:findText("^Needs Heal %+3$"))
-        assert.is_not_nil(client:findText("^Needs Dps %+2$"))
-        assert.is_nil(client:findText("^Other Dungeon"))
-        local soloRow = client:findText("^Listed Dps$").parent
-        local groupRow = client:findText("^Needs Dps %+2$").parent
-        assert.are_not.equal(soloRow.parent, groupRow.parent)
-        assert.is_true(groupRow.needs[1].shown)
-        assert.are.equal("2", groupRow.needs[1].count.text)
-        assert.are.equal("", groupRow.icons[3].count.text)
-        local healRow = client:findText("^Needs Heal %+3$").parent
-        assert.are.equal("", healRow.icons[2].count.text)
-        assert.are.equal("", healRow.needs[1].count.text)
-        local needsHeaders = 0
-        for _, widget in ipairs(client.widgets) do
-            if widget.kind == "Button" and widget.label and widget.label.text == "Needs" and widget.shown then
-                needsHeaders = needsHeaders + 1
-            end
-        end
-        assert.are.equal(1, needsHeaders)
-        assert.is_false(soloRow.needs[1].shown == true)
+        assert.are.equal("2", tabCount(client, "Groups"))
+        assert.is_not_nil(client:findText("^Listed Dps$"))
+        client.ns.QueueWindow.showTab("groups")
+        assert.is_nil(client:findText("^Listed Dps$"))
+        assert.is_not_nil(client:groupCard("Needs Heal", "+3"))
+        assert.is_not_nil(client:groupCard("Needs Dps", "+2"))
+        assert.is_nil(client:groupCard("Other Dungeon"))
+        local groupRow = client:groupCard("Needs Dps", "+2")
+        assert.are.equal("DPS ×2", groupRow.needItems[1].text.text)
+        assert.is_true(groupRow.needsYou.shown)
+        assert.is_false(client:groupCard("Needs Heal", "+3").needsYou.shown)
 
         groupRow.scripts.OnMouseUp(groupRow, "RightButton")
         assert.is_nil(client:find("Button", "Invite to group"))
@@ -691,24 +734,20 @@ describe("Queue window", function()
         end
         assert.is_truthy(asked and asked:find("could you invite me for The Deadmines", 1, true))
         assert.is_truthy(asked:find("Level 20 DPS here", 1, true))
-        client:click("Button", "Find group")
+        client:click("Button", "FIND GROUP")
         world:advance(2)
-        client:click("Button", "Stop")
+        client:click("Button", "STOP SEARCHING")
         world:advance(20)
         client.ns.db.noAutoAcceptAsked = true
         client:fire("PARTY_INVITE_REQUEST", "Needs Dps")
         world:advance(1)
         assert.is_true(client:said("Needs Dps invited you for The Deadmines%. Accept the invite!"))
 
-        local needs
-        for _, widget in ipairs(client.widgets) do
-            needs = needs or (widget.filterBox == "needs" and widget)
-        end
-        client:pickMenu(needs, "DPS")
-        assert.is_nil(client:findText("^Needs Heal %+3$"))
+        client:pickMenu(client.ns.QueueWindow.filterButton(), "Groups", "DPS")
+        assert.is_nil(client:groupCard("Needs Heal", "+3"))
     end)
 
-    it("opens both tables by default and keeps a fold, also when switching between joining and leading", function()
+    it("shows players and groups on tabs of their own, players first", function()
         local world = World.new()
         local client = world:addClient("Solo Player", { level = 20 })
         world:list("Listed Dps", "D", 799, 20, 60)
@@ -720,19 +759,33 @@ describe("Queue window", function()
         client:click("CheckButton", "The Deadmines")
         world:advance(1)
         assert.is_not_nil(client:findText("^Listed Dps$"))
-        assert.is_not_nil(client:findText("^Needs Dps %+2$"))
-        local caption = client:findText("^Players %(1%)$").parent
-        caption.scripts.OnClick(caption)
+        assert.is_nil(client:groupCard("Needs Dps", "+2"))
+        assert.are.equal("1", tabCount(client, "Groups"))
+        client:click("Button", "Groups")
         assert.is_nil(client:findText("^Listed Dps$"))
-        assert.is_not_nil(client:findText("^·  1 DPS$"))
-        local lead = "|TInterface\\GroupFrame\\UI-Group-LeaderIcon:16:16|t Lead a group"
-        client:click("Button", lead)
-        assert.is_nil(client:findText("^Listed Dps$"))
-        assert.is_not_nil(client:findText("^Needs Dps %+2$"))
-        client:click("Button", "Join a group")
-        assert.is_nil(client:findText("^Listed Dps$"))
-        caption.scripts.OnClick(caption)
+        assert.is_not_nil(client:groupCard("Needs Dps", "+2"))
+        assert.are.equal("1", tabCount(client, "Players"))
+        client:click("Button", "Players")
         assert.is_not_nil(client:findText("^Listed Dps$"))
+    end)
+
+    it("lists every dungeon of a player in full in the row's tooltip", function()
+        local world = World.new()
+        local client = world:addClient("Solo Player", { level = 20 })
+        world:advance(CONNECT)
+        local engine = client.ns.engine
+        client:slash("/dq queue")
+        engine.queue:upsert({ id = "Many Dungeons", joinedAt = 1, dungeons = { "5", "4", "3", "6" }, reserved = "",
+            members = { { name = "Many Dungeons", roles = "D", level = 20 } } }, engine:now())
+        client.ns.QueueWindow.showTab("players")
+        client.ns.QueueWindow.refresh()
+        local row = client:findText("^Many Dungeons$").parent
+        row.scripts.OnEnter(row)
+        local names = {}
+        for i, id in ipairs({ "5", "4", "3", "6" }) do
+            names[i] = client.ns.Dungeons.name(id)
+        end
+        assert.are.equal(table.concat(names, ", "), client.env.GameTooltip.lines[1])
     end)
 
     it("shows what a Forever Groups party still needs", function()
@@ -741,15 +794,44 @@ describe("Queue window", function()
         world:advance(CONNECT)
         local engine = client.ns.engine
         client:slash("/dq queue")
+        client.ns.QueueWindow.showTab("groups")
         assert.is_not_nil(client:findText("^No groups listed for your dungeons%.$"))
         engine.queue:upsert({ id = "Party Lead", joinedAt = 1, dungeons = { "5" }, reserved = "", members = {
             { name = "Party Lead", roles = "H", level = 20 }, { name = "Friend One", roles = "T", level = 20 },
         } }, engine:now())
         client.ns.QueueWindow.refresh()
-        assert.is_not_nil(client:findText("^Groups %(1  ·  1 in Forever Groups%)$"))
-        local row = client:findText("^Party Lead %+1$").parent
-        assert.is_true(row.needs[1].shown)
-        assert.is_nil(row.needs[2].shown == true and row.needs[2] or nil)
+        assert.are.equal("1", tabCount(client, "Groups"))
+        local card = client:groupCard("Party Lead", "+1")
+        assert.are.equal("DPS ×3", card.needItems[1].text.text)
+        assert.is_false(card.needItems[2] ~= nil and card.needItems[2].shown == true)
+    end)
+
+    it("switches Groups off for a party, which leads its own group, and no group needs it", function()
+        local world = World.new()
+        local client = world:addClient("Solo Player", { level = 20 })
+        world:listGroup("Needs Dps", 799, { T = 0, H = 0, D = 1 }, 30)
+        world:advance(CONNECT)
+        client:slash("/dq")
+        client:click("CheckButton", "DPS")
+        client:click("Button", "None")
+        client:click("CheckButton", "The Deadmines")
+        client:press("W")
+        world:advance(1)
+        client.ns.QueueWindow.showTab("groups")
+        assert.is_not_nil(client:findText("^1 group"))
+        local groups = client:find("Button", "Groups")
+        assert.is_true(groups.enabled ~= false)
+        client.party, client.isLeader = { "Friend Person" }, true
+        client:fire("GROUP_ROSTER_UPDATE")
+        client.ns.QueueWindow.refresh()
+        assert.is_false(groups.enabled)
+        assert.is_true(client:find("Button", "Players").underline.shown)
+        assert.is_nil(client:findText("^1 group"))
+        assert.are.same({}, client.ns.QueueWindow.groupsNeedingMe({ ["5"] = true }))
+        client.party, client.isLeader = {}, false
+        client:fire("GROUP_ROSTER_UPDATE")
+        client.ns.QueueWindow.refresh()
+        assert.is_true(groups.enabled)
     end)
 
     it("shows how many listed groups need one of your roles, per dungeon and in Looking now", function()
@@ -766,13 +848,13 @@ describe("Queue window", function()
         client:press("W")
         world:advance(1)
         assert.is_not_nil(client:findText("^2 groups"))
-        assert.is_not_nil(client:findText("^·  2 groups need you$"))
+        assert.is_not_nil(client:findText("^2 groups in your selection need you$"))
         client:click("CheckButton", "Healer")
         assert.is_not_nil(client:findText("^3 groups"))
-        client:click("Button", "|TInterface\\GroupFrame\\UI-Group-LeaderIcon:16:16|t Lead a group")
+        client:click("Button", "Lead")
         assert.is_nil(client:findText("^3 groups"))
         assert.is_nil(client:findText("groups need you$"))
-        client:click("Button", "Join a group")
+        client:click("Button", "Join")
         assert.is_not_nil(client:findText("^3 groups"))
         client.ns.db.noApply = true
         client.ns.Window.refresh()
@@ -780,42 +862,33 @@ describe("Queue window", function()
         assert.is_nil(client:findText("groups need you$"))
     end)
 
-    it("says per searched dungeon when your role is needed, or that nobody looks", function()
+    it("counts per searched dungeon the listed groups that need you", function()
         local world = World.new()
         local client = world:addClient("Solo Player", { level = 20 })
         world:list("Listed Heal", "H", 799)
-        world:list("Listed Dps", "D", 799)
         world:list("Caverns Tank", "T", 796)
         world:advance(CONNECT)
         client:slash("/dq")
-        client:click("CheckButton", "Tank")
+        client:click("CheckButton", "DPS")
         client:click("Button", "None")
         client:click("CheckButton", "The Deadmines")
         client:press("W")
         world:advance(1)
-        assert.is_not_nil(client:findText("^Tank needed$"))
-        local caverns = client:findText("^Wailing Caverns$").parent
+        local caverns = client:find("CheckButton", "Wailing Caverns")
         assert.is_false(caverns.checked)
-        assert.are.equal("", caverns.groups.text)
-        client:click("CheckButton", "Healer")
-        assert.are.equal("Healer needed", caverns.groups.text)
-        client:click("CheckButton", "Healer")
-        client:click("CheckButton", "Tank")
-        client:click("CheckButton", "DPS")
-        assert.is_nil(client:findText("^Tank needed$"))
-        assert.is_not_nil(client:findText("^DPS needed$"))
+        assert.are.equal("—", caverns.groups.text)
 
         world:listGroup("Needs Dps", 799, { T = 0, H = 0, D = 1 }, 30)
         client:press("W")
         world:advance(11)
         client:press("W")
         world:advance(1)
-        assert.is_not_nil(client:findText("^1 group  ·  |cff66ff66DPS needed|r$"))
+        local deadmines = client:find("CheckButton", "The Deadmines")
+        assert.are.equal("1 group", deadmines.groups.text)
 
         client.ns.db.noGroupFinder = true
         client.ns.Window.refresh()
-        assert.is_nil(client:findText("DPS needed"))
-        assert.is_not_nil(client:findText("^quiet$"))
+        assert.are.equal("—", deadmines.groups.text)
     end)
 
     it("marks no role needed most for a class with one role", function()
@@ -855,7 +928,29 @@ describe("Queue window", function()
         world:advance(1)
         assert.is_true(client:find("CheckButton", "DPS").needed.shown)
         assert.is_false(healer.needed.shown == true)
-        assert.is_false(client:find("CheckButton", "Tank").needed.shown == true)
+        assert.is_nil(client:find("CheckButton", "Tank"))
+    end)
+
+    it("shows no role needed most once the player is in a group, where the roles are locked", function()
+        local world = World.new()
+        local client = world:addClient("Solo Player", { level = 20, class = "PRIEST" })
+        world:list("Listed Tank", "T", 799)
+        world:list("Listed Dps", "D", 799)
+        world:advance(CONNECT)
+        client:slash("/dq")
+        client:click("Button", "None")
+        client:click("CheckButton", "The Deadmines")
+        client:press("W")
+        world:advance(1)
+        local healer = client:find("CheckButton", "Healer")
+        assert.is_true(healer.needed.shown)
+
+        client.party, client.isLeader = { "Some Leader" }, false
+        client:fire("GROUP_ROSTER_UPDATE")
+        world:advance(1)
+        client.ns.Window.refresh()
+        assert.is_false(healer.needed.shown == true)
+        assert.is_false(client:find("CheckButton", "DPS").needed.shown == true)
     end)
 
     it("adds the Group Finder numbers to the counts in the main window", function()
@@ -868,9 +963,6 @@ describe("Queue window", function()
         world:advance(2)
         client.ns.Window.show()
         client.ns.Window.refresh()
-        local W = client.ns.WindowParts
-        assert.is_true(W.ui.headerLooking.shown)
-        assert.are.equal("1", W.ui.headerLooking.texts.T.text)
         assert.are.same({ T = 1, H = 1, D = 1 },
             client.ns.QueueWindow.lookingCounts(client.ns.QueueWindow.wantedDungeons()))
         assert.is_true(client:frame("ForeverGroupsQueueFrame").shown)
@@ -885,7 +977,7 @@ describe("Group Finder numbers before queueing", function()
         world:advance(CONNECT)
         client.ns.Window.show()
         client.ns.Window.refresh()
-        assert.is_true(client.ns.WindowParts.ui.headerLooking.shown)
+        assert.is_true(client.ns.QueueWindow.isShown())
         client.ns.Window.show()
         client:frame("ForeverGroupsFrame"):Hide()
         client:slash("/dq")
@@ -936,8 +1028,8 @@ describe("Queue window scrolling", function()
         world:advance(6)
         world:advance(1)
         assert.is_not_nil(client:findText("^Listed 01$"))
-        assert.is_nil(client:findText("^Listed 11$"))
-        assert.is_not_nil(client:findText("^1%-10 of 30, scroll for more$"))
+        assert.is_nil(client:findText("^Listed 10$"))
+        assert.is_not_nil(client:findText("^1%-9 of 30, scroll for more$"))
 
         local area
         for _, widget in ipairs(client.widgets) do
@@ -948,12 +1040,12 @@ describe("Queue window scrolling", function()
         area.scripts.OnMouseWheel(area, -1)
         assert.is_nil(client:findText("^Listed 01$"))
         assert.is_not_nil(client:findText("^Listed 04$"))
-        assert.is_not_nil(client:findText("^4%-13 of 30, scroll for more$"))
+        assert.is_not_nil(client:findText("^4%-12 of 30, scroll for more$"))
         for _ = 1, 10 do
             area.scripts.OnMouseWheel(area, -1)
         end
         assert.is_not_nil(client:findText("^Listed 30$"))
-        assert.is_not_nil(client:findText("^21%-30 of 30, scroll for more$"))
+        assert.is_not_nil(client:findText("^22%-30 of 30, scroll for more$"))
 
         local bar
         for _, widget in ipairs(client.widgets) do
@@ -963,9 +1055,9 @@ describe("Queue window scrolling", function()
         end
         assert.is_true(bar.shown)
         assert.are.equal(1, bar.scrollPercentage)
-        assert.are.equal(10 / 30, bar.visibleExtent)
+        assert.are.equal(9 / 30, bar.visibleExtent)
         bar.callbacks.OnScroll.fn(bar.callbacks.OnScroll.owner, 0.5)
-        assert.is_not_nil(client:findText("^11%-20 of 30, scroll for more$"))
+        assert.is_not_nil(client:findText("^12%-20 of 30, scroll for more$"))
         bar.callbacks.OnScroll.fn(bar.callbacks.OnScroll.owner, 0)
         assert.is_not_nil(client:findText("^Listed 01$"))
     end)
@@ -988,7 +1080,7 @@ describe("Queue window order", function()
         world:advance(1)
         local order = {}
         for _, widget in ipairs(client.widgets) do
-            if widget.kind == "FontString" and widget.shown and widget.parent and widget.parent.icons
+            if widget.kind == "FontString" and widget.shown and widget.parent and widget.parent.roleIcons
                 and widget.parent.shown and widget.text and widget.text ~= "" and widget == widget.parent.name then
                 order[#order + 1] = widget.text
             end
@@ -996,97 +1088,6 @@ describe("Queue window order", function()
         assert.are.same({ "Flex Tank", "Old Heal", "New Heal", "Old Dps" }, order)
     end)
 
-    it("sorts by the chosen column and reverses on a second click", function()
-        local world = World.new()
-        local client = world:addClient("Solo Player", { level = 20 })
-        unfold(client)
-        world:list("Bravo", "D", 799, 25, 100)
-        world:list("Alpha", "H", 799, 18, 300)
-        world:list("Charlie", "T", 799, 22, 200)
-        world:advance(CONNECT)
-        client:slash("/dq")
-        client:click("Button", "None")
-        client:click("CheckButton", "The Deadmines")
-        world:advance(6)
-        world:advance(1)
-        local function order()
-            local names = {}
-            for _, widget in ipairs(client.widgets) do
-                if widget.kind == "FontString" and widget.parent and widget.parent.icons and widget.parent.shown
-                    and widget == widget.parent.name then
-                    names[#names + 1] = widget.text
-                end
-            end
-            return names
-        end
-        local function arrow(label)
-            local header = client:find("Button", label)
-            return header.arrow.shown and header.arrow.texture:match("Arrow%-(%a+)%-Up") or nil
-        end
-        assert.are.same({ "Charlie", "Alpha", "Bravo" }, order())
-        assert.are.equal("Up", arrow("Roles"))
-        assert.is_nil(arrow("Name"))
-        client:click("Button", "Name")
-        assert.are.same({ "Alpha", "Bravo", "Charlie" }, order())
-        assert.are.equal("Up", arrow("Name"))
-        assert.is_nil(arrow("Roles"))
-        client:click("Button", "Name")
-        assert.are.same({ "Charlie", "Bravo", "Alpha" }, order())
-        assert.are.equal("Down", arrow("Name"))
-        client:click("Button", "Lvl")
-        assert.are.same({ "Bravo", "Charlie", "Alpha" }, order())
-        assert.are.equal("Down", arrow("Lvl"))
-        client:click("Button", "Time")
-        assert.are.same({ "Alpha", "Charlie", "Bravo" }, order())
-        assert.are.equal("Down", arrow("Time"))
-        assert.is_nil(client.env.ForeverGroupsDB.queueSorts)
-    end)
-
-    it("sorts each table on its own", function()
-        local world = World.new()
-        local client = world:addClient("Solo Player", { level = 20 })
-        unfold(client)
-        world:list("Bravo", "D", 799, 25, 300)
-        world:list("Alpha", "D", 799, 18, 100)
-        world:listGroup("Zed", 799, { T = 0, H = 0, D = 2 }, 300)
-        world:listGroup("Abe", 799, { T = 0, H = 0, D = 2 }, 100)
-        world:advance(CONNECT)
-        client:slash("/dq")
-        client:click("Button", "None")
-        client:click("CheckButton", "The Deadmines")
-        world:advance(6)
-        world:advance(1)
-        local function order(groups)
-            local names = {}
-            for _, widget in ipairs(client.widgets) do
-                if widget.kind == "FontString" and widget.parent and widget.parent.icons and widget.parent.shown
-                    and widget == widget.parent.name and (widget.text:find("+", 1, true) ~= nil) == groups then
-                    names[#names + 1] = widget.text
-                end
-            end
-            return names
-        end
-        local function nameHeaders()
-            local headers = {}
-            for _, widget in ipairs(client.widgets) do
-                if widget.kind == "Button" and widget.shown and widget.label and widget.label.text == "Name" then
-                    headers[#headers + 1] = widget
-                end
-            end
-            return headers
-        end
-        assert.are.same({ "Zed +2", "Abe +2" }, order(true))
-        assert.are.same({ "Bravo", "Alpha" }, order(false))
-        local headers = nameHeaders()
-        assert.are.equal(2, #headers)
-        local groupsHeader, playersHeader = headers[1], headers[2]
-        playersHeader.scripts.OnClick(playersHeader)
-        assert.are.same({ "Alpha", "Bravo" }, order(false))
-        assert.are.same({ "Zed +2", "Abe +2" }, order(true))
-        groupsHeader.scripts.OnClick(groupsHeader)
-        assert.are.same({ "Abe +2", "Zed +2" }, order(true))
-        assert.are.same({ "Alpha", "Bravo" }, order(false))
-    end)
 end)
 
 describe("Queue window filters", function()
@@ -1104,16 +1105,35 @@ describe("Queue window filters", function()
         client:click("CheckButton", "The Deadmines")
         world:advance(6)
         world:advance(1)
+        local button = client.ns.QueueWindow.filterButton()
+        local labels = { roles = "Roles", classes = "Classes", needs = "Groups", level = "Levels" }
         local boxes = {}
-        for _, widget in ipairs(client.widgets) do
-            if widget.filterBox and widget.shown then
-                boxes[widget.filterBox] = widget
-            end
+        for kind, label in pairs(labels) do
+            local sink = setmetatable({}, { __index = function()
+                return function()
+                    return setmetatable({}, { __index = function()
+                        return function() end
+                    end })
+                end
+            end })
+            boxes[kind] = {
+                label = setmetatable({}, { __index = function()
+                    return client.ns.QueueWindow.filterText(kind)
+                end }),
+                menuGenerator = function(_, root)
+                    local only = setmetatable({ CreateButton = function(_, text)
+                        return text:sub(1, #label) == label and root or sink
+                    end }, { __index = function()
+                        return function() end
+                    end })
+                    button.menuGenerator(button, only)
+                end,
+            }
         end
         return boxes
     end
 
-    it("has a box per filter on the window's top line", function()
+    it("has a filter button with a submenu per filter", function()
         local world, client = setup()
         local boxes = open(world, client)
         assert.are.equal("All roles", boxes.roles.label.text)
@@ -1123,9 +1143,17 @@ describe("Queue window filters", function()
         local first = client:dropdownItems(boxes.roles)[1]
         assert.are.equal("All roles", first.text)
         assert.is_true(first.selected)
-        assert.are.equal(boxes.roles, boxes.classes.point[2])
-        assert.are.equal(boxes.classes, boxes.needs.point[2])
-        assert.are.equal(boxes.needs, boxes.level.point[2])
+        local menus = {}
+        for _, item in ipairs(client:dropdownItems(client.ns.QueueWindow.filterButton())) do
+            if item.button then
+                menus[#menus + 1] = item.text
+            end
+        end
+        assert.are.same({ "Roles: All roles", "Classes: All classes", "Groups: All groups", "Levels: All levels" },
+            menus)
+        assert.are.equal("Filter", client.ns.QueueWindow.filterButton().text)
+        client:pickMenu(boxes.roles, "Tank")
+        assert.are.equal("Filter · 1", client.ns.QueueWindow.filterButton().text)
     end)
 
     it("shows only players of the chosen roles, keeping flexible players who can play one of them", function()
@@ -1139,7 +1167,7 @@ describe("Queue window filters", function()
         assert.is_nil(client:findText("^Only Dps$"))
         assert.is_not_nil(client:findText("^Only Heal$"))
         assert.is_not_nil(client:findText("^Tank Or Dps$"))
-        assert.is_not_nil(client:findText("^Players %(2%)$"))
+        assert.are.equal("2", tabCount(client, "Players"))
         assert.are.equal("Roles: Tank/Healer", boxes.roles.label.text)
         assert.is_false(client:dropdownItems(boxes.roles)[1].selected)
         client:pickMenu(boxes.roles, "Healer")
@@ -1230,14 +1258,16 @@ describe("Queue window filters", function()
         client:pickMenu(boxes.level, "Players near my level (17-23)")
         assert.is_nil(client:findText("^Far Above$"))
         assert.is_not_nil(client:findText("^Same Level$"))
-        assert.is_not_nil(client:findText("^Far Group %+3$"))
         assert.are.equal("Level: 17-23", boxes.level.label.text)
+        client.ns.QueueWindow.showTab("groups")
+        assert.is_not_nil(client:groupCard("Far Group", "+3"))
         client:pickMenu(boxes.level, "Groups near my level (17-23)")
-        assert.is_nil(client:findText("^Far Group %+3$"))
-        assert.is_not_nil(client:findText("^Near Group %+3$"))
+        assert.is_nil(client:groupCard("Far Group", "+3"))
+        assert.is_not_nil(client:groupCard("Near Group", "+3"))
         client:pickMenu(boxes.level, "All levels")
+        assert.is_not_nil(client:groupCard("Far Group", "+3"))
+        client.ns.QueueWindow.showTab("players")
         assert.is_not_nil(client:findText("^Far Above$"))
-        assert.is_not_nil(client:findText("^Far Group %+3$"))
         assert.are.equal("All levels", boxes.level.label.text)
     end)
 
@@ -1247,12 +1277,13 @@ describe("Queue window filters", function()
         world:listGroup("Needs Dps", 799, { T = 0, H = 0, D = 1 })
         client.class = "MAGE"
         local boxes = open(world, client)
+        client.ns.QueueWindow.showTab("groups")
         client:pickMenu(boxes.needs, "Room for my class (Mage)")
-        assert.is_nil(client:findText("^Needs Tank %+3$"))
-        assert.is_not_nil(client:findText("^Needs Dps %+3$"))
+        assert.is_nil(client:groupCard("Needs Tank", "+3"))
+        assert.is_not_nil(client:groupCard("Needs Dps", "+3"))
         assert.is_truthy(boxes.needs.label.text:find("^Needs: "))
         client:pickMenu(boxes.needs, "All groups")
-        assert.is_not_nil(client:findText("^Needs Tank %+3$"))
+        assert.is_not_nil(client:groupCard("Needs Tank", "+3"))
     end)
 
     it("takes over the roles chosen with the old role buttons", function()
@@ -1333,20 +1364,12 @@ describe("Queue window refresh", function()
         client.ns.QueueWindow.refresh()
         assert.is_not_nil(client:findText("^searching%.%.%.$"))
         world:advance(1)
-        assert.is_not_nil(client:findText("^Players %(20%)$"))
+        assert.are.equal("20", tabCount(client, "Players"))
         client:click("Button", "Refresh")
         local after = client.searches
         assert.is_true(after <= searches + 2)
         client:click("Button", "Refresh")
         assert.are.equal(after, client.searches)
-    end)
-
-    it("refreshes stale results when you click a column header to sort", function()
-        local world, client = openQueue()
-        local searches = client.searches
-        world:advance(11)
-        client:click("Button", "Name")
-        assert.are.equal(searches + 1, client.searches)
     end)
 
     it("stops searching on scroll once WoW blocks it", function()

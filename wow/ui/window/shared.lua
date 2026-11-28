@@ -11,23 +11,25 @@ ns.WindowParts = W
 
 W.CLASS_REASON = ns.Locale.mark("Your class cannot play this role.")
 
-W.WIDTH = 610
+-- The main window (DS.size, 1400 x 900): a left column with the roles,
+-- the middle column scrolling what a tab chooses, and Who is looking on the
+-- right. The parts lay out in the middle column's content, which is WIDTH
+-- wide: PAD is its left margin, RIGHT the right one, CONTENT the width
+-- between; rows of tiles or cards are cut with W.columns so they fill it
+-- to the pixel.
 W.COLUMNS, W.MAX_ROWS = 2, 18
-
--- The window's small design system: every gap is a step of SPACE, and the
--- content sits in one box with the same margin to the inside of the gold
--- frame on both sides, which is what the eye measures against. The frame's
--- border is not as wide on both sides (about 8 on the left, 6 on the right,
--- measured in game). PAD is the box's left edge, RIGHT its
--- right edge, CONTENT its width; rows of tiles or cards are cut with
--- W.columns so they fill the box to the pixel.
-W.SPACE = { xs = 4, s = 6, m = 8, l = 12, xl = 16, xxl = 24 }
-W.BORDER_LEFT, W.BORDER_RIGHT = 8, 6
-W.MARGIN = 18
-W.PAD = W.BORDER_LEFT + W.MARGIN
-W.RIGHT = W.WIDTH - W.BORDER_RIGHT - W.MARGIN
+-- The scroll bar sits inside the middle column's right margin.
+W.SCROLLBAR = 0
+W.MIDDLE = ns.DS.size.width - ns.DS.size.columnLeft - ns.DS.size.columnRight
+W.WIDTH = W.MIDDLE - W.SCROLLBAR
+W.SPACE = ns.DS.space
+W.MARGIN = ns.DS.space.xxl
+-- The design's padding of a section header in the middle: 18 20 14.
+W.SECTION_TOP, W.SECTION_BOTTOM = 18, 14
+W.PAD = W.MARGIN
+W.RIGHT = W.WIDTH - W.MARGIN
 W.CONTENT = W.RIGHT - W.PAD
--- How far a right-aligned widget's TOPRIGHT anchor sits from the frame's.
+-- How far a right-aligned widget's TOPRIGHT anchor sits from the content's.
 W.RIGHT_OFFSET = W.RIGHT - W.WIDTH
 
 -- count columns over width (the content box by default) with gap between
@@ -46,13 +48,13 @@ function W.columns(count, gap, width, left)
     end
     return list
 end
-W.CHECK_INSET = 3
-W.CELL_WIDTH, W.CELL_HEIGHT = W.CONTENT / 2, 22
+W.CHECK_INSET = 2
+W.CELL_WIDTH, W.CELL_HEIGHT = W.CONTENT / 2, 23
 W.DETAIL_LIMIT, W.DETAIL_HEIGHT = 10, 24
 W.ROW_WIDTH = W.CONTENT + W.CHECK_INSET
 W.COUNT_SIZE = 13
 W.RANGE_X = 200
-W.COUNTS_X = W.ROW_WIDTH - (3 * (W.COUNT_SIZE + 32) - 8)
+W.COUNTS_X = W.ROW_WIDTH - (3 * (W.COUNT_SIZE + 24) - 6)
 W.ROLE_COUNTS = ns.Locale.mark({ T = { "%d tank", "%d tanks" }, H = { "%d healer", "%d healers" },
     D = { "%d DPS", "%d DPS" } })
 W.TILE_GAP = W.SPACE.s
@@ -61,12 +63,11 @@ W.TILE_WIDTH = math.floor((W.CONTENT - 2 * W.TILE_GAP) / 3)
 -- on the header line (playstyle, I'd like to lead, All / None) before the
 -- line, and the step from a header to what follows it.
 W.HEADER_GAP = 8
-W.HEADER_STEP = 31
-W.GREEN = { 0.3, 1, 0.3 }
-W.GOLD = { 1, 0.82, 0 }
+W.HEADER_STEP = 30
+W.GREEN = { ns.DS:Color("success") }
+W.GOLD = { ns.DS:Color("gold") }
 W.CONNECTION_COLORS = {
-    connected = { 0.3, 0.9, 0.3 }, connecting = { 1, 0.82, 0 }, paused = { 1, 0.82, 0 },
-    sending = { 1, 0.82, 0 }, failed = { 1, 0.3, 0.3 },
+    connected = W.GREEN, connecting = W.GOLD, paused = W.GOLD, sending = W.GOLD, failed = { ns.DS:Color("dangerText") },
 }
 
 W.ui = {}
@@ -74,8 +75,7 @@ W.roleToggles = {}
 W.dungeonCells = {}
 W.questRows = {}
 W.MAX_QUEST_ROWS = 10
-W.QUEST_ROW_HEIGHT = 24
-W.TAB_WIDTH = 150
+W.TAB_WIDTH = 151
 W.SLOT_ROLES = { "T", "H", "D", "D", "D" }
 W.slots = {}
 W.showOthers = false
@@ -147,6 +147,13 @@ function W.setWantsLead(wants)
     ns.Window.refresh()
 end
 
+-- Whether the player's search builds a group with them as its leader: a
+-- solo player who chose Lead, or a party's leader (a party always leads).
+function W.leads(tab)
+    local state = ns.Party.state()
+    return state == "leader" or (state == "solo" and W.wantsLead(tab or W.currentTab()))
+end
+
 -- "lead" for the Find group summary when a solo player wants to lead.
 function W.leadWord(tab)
     return W.wantsLead(tab or W.currentTab()) and ns.Party.state() == "solo" and L["lead"] or nil
@@ -154,7 +161,7 @@ end
 
 function W.place(widget, x, y)
     widget:ClearAllPoints()
-    widget:SetPoint("TOPLEFT", W.frame, "TOPLEFT", x, y)
+    widget:SetPoint("TOPLEFT", W.content, "TOPLEFT", x, y)
 end
 
 -- The tab of a group Forever Groups follows while it is busy: dungeons for
@@ -218,66 +225,6 @@ function W.searchSummary(roles, texts, joinedAt)
         parts[#parts + 1] = Widgets.formatTime(GetServerTime() - joinedAt)
     end
     return table.concat(parts, "  ·  ")
-end
-
--- The gold panel's inner panel (ButtonFrameTemplate's Inset) starts right
--- under the tabs' gold base line, which takes the place of its top border.
--- The gold panel's inner panel (ButtonFrameTemplate's Inset) starts below
--- room for the tabs; without tabs it moves up under the title bar.
-local INSET_TOP_WITHOUT_TABS = -26
-W.TABS_TOP, W.TAB_HEIGHT = -30, 28
--- The inner panel's border.
-local INSET_BORDER = 3
-
--- Without tabs: the top of the inner panel's inside, where the content
--- starts; nil without an inner panel.
-function W.insetTop()
-    if not W.insetTopLeft then
-        return nil
-    end
-    return INSET_TOP_WITHOUT_TABS - INSET_BORDER
-end
-
-function W.fitInset(tabs)
-    local inset = W.frame and W.frame.Inset
-    if type(inset) ~= "table" or type(inset.GetNumPoints) ~= "function" then
-        return
-    end
-    if not W.insetTopLeft then
-        for i = 1, inset:GetNumPoints() do
-            local point, relativeTo, relativePoint, x, y = inset:GetPoint(i)
-            if point == "TOPLEFT" then
-                W.insetTopLeft = { relativeTo, relativePoint, x, y }
-            elseif point == "BOTTOMRIGHT" then
-                W.insetRight = x
-            end
-        end
-        if not W.insetTopLeft then
-            return
-        end
-    end
-    local saved = W.insetTopLeft
-    -- With tabs the panel starts right under their gold base line, which
-    -- takes the place of its top border.
-    inset:SetPoint("TOPLEFT", saved[1], saved[2], saved[3], tabs and (W.TABS_TOP - W.TAB_HEIGHT)
-        or INSET_TOP_WITHOUT_TABS)
-    local slice = inset.NineSlice
-    if type(slice) == "table" then
-        for _, key in ipairs({ "TopEdge", "TopLeftCorner", "TopRightCorner" }) do
-            local piece = slice[key]
-            if type(piece) == "table" and type(piece.SetShown) == "function" then
-                piece:SetShown(not tabs)
-            end
-        end
-    end
-end
-
--- The inner panel's outer left and right pixel columns.
-function W.panelEdges()
-    if W.insetTopLeft and type(W.insetTopLeft[3]) == "number" and type(W.insetRight) == "number" then
-        return W.insetTopLeft[3], W.WIDTH + W.insetRight - 1
-    end
-    return W.PAD - 12, W.WIDTH - (W.PAD - 12) - 1
 end
 
 function W.currentTab()

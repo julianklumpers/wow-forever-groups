@@ -12,7 +12,19 @@ function Queue.new(timeout)
     return setmetatable({ entries = {}, timeout = timeout, version = 0 }, Queue)
 end
 
+-- What a proposal is made from; the same after a heartbeat that changed
+-- nothing.
+local function content(entry)
+    local parts = { table.concat(entry.dungeons or {}, ","), entry.reserved or "", tostring(entry.compose),
+        tostring(entry.levels), tostring(entry.language), tostring(entry.playstyle) }
+    for _, member in ipairs(entry.members or {}) do
+        parts[#parts + 1] = tostring(member.name) .. ":" .. tostring(member.roles) .. ":" .. tostring(member.level)
+    end
+    return table.concat(parts, "|")
+end
+
 function Queue:upsert(entry, now)
+    local old = self.entries[entry.id]
     local copy = {
         id = entry.id,
         joinedAt = entry.joinedAt,
@@ -27,9 +39,14 @@ function Queue:upsert(entry, now)
         levels = entry.levels,
         language = entry.language,
         zone = entry.zone,
+        lacking = entry.lacking,
         lastSeen = now,
         updatedAt = now,
     }
+    -- A conflict's pause holds until the entry really changes.
+    if old and old.conflictAt and content(old) == content(copy) then
+        copy.conflictAt = old.conflictAt
+    end
     self.entries[entry.id] = copy
     self.version = self.version + 1
     return copy

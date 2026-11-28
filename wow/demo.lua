@@ -24,7 +24,8 @@ local RELAXED = 2
 local FALLBACK_DUNGEONS = { "4", "5", "6", "7" }
 
 local TITLES = ns.Locale.mark({
-    "Choosing a dungeon", "Leading your party", "Waiting in the queue", "Group found", "In your group",
+    "Choosing a dungeon", "Leading your party", "Joining a group", "Forming a new group", "Group found",
+    "In your group",
     "Group quests", "Questing group", "Battlegrounds",
 })
 
@@ -44,11 +45,6 @@ local function span(list)
     return first, last
 end
 
-local function hasText(frame)
-    local text = frame and frame:GetText()
-    return type(text) == "string" and #text > 0
-end
-
 local function parts()
     return ns.WindowParts, ns.WindowParts.ui
 end
@@ -63,9 +59,11 @@ local function joinButton()
     return shown(ui.join), ui.join
 end
 
-local function cardSlots()
-    return span(ns.WindowParts.slots)
+local function banner()
+    local frame = ns.QueueWindow.banner()
+    return shown(frame), frame
 end
+
 
 -- Per screen, its steps: what the bar says and the part of the screen it
 -- outlines. A step whose part is not on screen is left out.
@@ -90,9 +88,8 @@ local STEPS = ns.Locale.mark({
             text = "These numbers count the tanks, healers and DPS looking for the dungeons you ticked, "
                 .. "in Forever Groups and in WoW's Group Finder, and how many listed groups have a place for you.",
             target = function()
-                local _, ui = parts()
-                local groups = ui.headerLookingGroups
-                return span({ ui.headerLooking, hasText(groups) and groups or nil })
+                local summary = ns.QueueWindow.summary()
+                return shown(summary), summary
             end,
         },
         {
@@ -116,8 +113,8 @@ local STEPS = ns.Locale.mark({
             end,
         },
         {
-            text = "Who is looking: the tab with the eye opens a list beside this window of everyone looking for "
-                .. "your dungeons or group quests right now, from Forever Groups and WoW's Group Finder. "
+            text = "Who is looking, on the right: everyone looking for your dungeons or group quests right now, "
+                .. "from Forever Groups and WoW's Group Finder, groups and players on their own tab. "
                 .. "Right-click a player to whisper or invite, a group to ask to join.",
             target = drawer,
         },
@@ -151,17 +148,38 @@ local STEPS = ns.Locale.mark({
     },
     {
         {
-            text = "You are in the queue. The open places fill as players are found; you don't need to do anything.",
-            target = cardSlots,
+            text = "A listed group fits: Forever Groups asks its leader for your invite. Its card glows under "
+                .. "Groups; you don't need to do anything.",
+            target = banner,
         },
         {
-            text = "While you wait your choices are locked; to change them, press Stop and find a group again.",
-            target = joinButton,
+            text = "While you search your choices are locked; to change them, press Stop and find a group again.",
+            target = function()
+                local _, ui = parts()
+                return shown(ui.lockNote), ui.lockNote
+            end,
         },
         {
             text = "While you wait, just keep playing: your key presses and clicks refresh WoW's Group Finder. /fg "
                 .. "or the minimap button opens this window again.",
             target = joinButton,
+        },
+    },
+    {
+        {
+            text = "No open group fits, so Forever Groups puts one together: the players found so far, and the "
+                .. "places still open.",
+            target = function()
+                local _, ui = parts()
+                return span(ui.groupPanel and ui.groupPanel.cards or {})
+            end,
+        },
+        {
+            text = "The footer tells how long you have searched and what Forever Groups is doing.",
+            target = function()
+                local _, ui = parts()
+                return span({ ui.joinSummary, ui.searchLine })
+            end,
         },
     },
     {
@@ -183,15 +201,19 @@ local STEPS = ns.Locale.mark({
     },
     {
         {
-            text = "The places show everyone's role and spec, how far they are from the entrance and how many "
-                .. "quests they have for the dungeon.",
-            target = cardSlots,
+            text = "Your group is complete: its places show where everyone is and how many of the dungeon's "
+                .. "quests they have.",
+            target = function()
+                local _, ui = parts()
+                return span(ui.groupPanel and ui.groupPanel.cards or {})
+            end,
         },
         {
-            text = "Set a waypoint to the entrance, share your quests with whoever lacks them, or follow everyone's "
-                .. "quest progress.",
+            text = "Set a waypoint to the entrance, share your quests with whoever lacks them, or ask the group "
+                .. "to share theirs.",
             target = function()
-                return span(ns.WindowParts.ui.actions or {})
+                local _, ui = parts()
+                return span(ui.groupPanel and { ui.groupPanel.there, ui.groupPanel.quests } or {})
             end,
         },
     },
@@ -208,17 +230,18 @@ local STEPS = ns.Locale.mark({
             target = drawer,
         },
         {
-            text = "Find questing group first asks the groups already listed for your quests, and starts a group of "
-                .. "its own when there is none.",
+            text = "Find group first asks the groups already listed for your quests, and starts a group of its own "
+                .. "when there is none.",
             target = joinButton,
         },
     },
     {
         {
-            text = "Everyone's progress on the group's quests folds out under the status bar. Once they are turned "
-                .. "in, Forever Groups asks whether you want to leave the group.",
+            text = "Everyone's progress on the group's quests shows in a small panel you can drag. Once they are "
+                .. "turned in, Forever Groups asks whether you want to leave the group.",
             target = function()
-                return span({ ns.Status.frame(), ns.ProgressWindow.panel() })
+                local panel = ns.ProgressWindow.panel()
+                return shown(panel), panel
             end,
         },
     },
@@ -248,7 +271,7 @@ local STEPS = ns.Locale.mark({
 })
 
 local DB_DEFAULTS = {
-    noGroupFinder = false, noApply = false, whoClosed = false, statusHidden = false, progressExpanded = false,
+    noGroupFinder = false, noApply = false, whoClosed = false, progressExpanded = false,
     tourSeen = true, debug = false, noSound = true, noFlash = true, autoSearchOff = true,
 }
 -- Kept as they are: what goes wrong during the demo belongs in the real log.
@@ -485,9 +508,36 @@ SCENES[2] = function(now)
     return w
 end
 
-SCENES[3] = queued
+-- A listed group fits: its leader is asked for the player's invite.
+SCENES[3] = function(now)
+    local w = queued(now)
+    w.drawer = true
+    w.seek = { kind = "joining", leader = "Nyssa Juniperfall", role = "T", dungeon = "6", found = 1, total = 5,
+        places = {
+            { role = "T", name = NAME, class = CLASS, self = true },
+            { role = "H", status = "open" }, { role = "D", status = "open" }, { role = "D", status = "open" },
+            { role = "D", status = "open" },
+        } }
+    return w
+end
 
+-- No group fits: Forever Groups puts one together around the player.
 SCENES[4] = function(now)
+    local w = queued(now)
+    w.drawer = true
+    local places = {
+        { role = "T", name = NAME, class = CLASS, self = true, leader = true },
+        { role = "H", name = "Ulric Copperkettle", class = "PRIEST" },
+        { role = "D", name = "Xandra Yarrowmere", class = "WARLOCK" },
+        { role = "D", name = "Sylas Ravenmoor", class = "HUNTER" },
+        { role = "D", status = "open" },
+    }
+    specs["Ulric Copperkettle"], specs["Xandra Yarrowmere"], specs["Sylas Ravenmoor"] = "PRIEST2", "WARLOCK1", "HUNTER2"
+    w.seek = { kind = "forming", places = places, found = 4, total = 5, dungeon = "5" }
+    return w
+end
+
+SCENES[5] = function(now)
     local w = queued(now)
     local players = {
         { NAME, "T", SPEC_CODE }, { "Morwen Valecrest", "H", "SHAMAN3", "Y" }, { "Corvin Ashvale", "D", "MAGE3", "Y" },
@@ -515,7 +565,7 @@ SCENES[4] = function(now)
     return w
 end
 
-SCENES[5] = function(now)
+SCENES[6] = function(now)
     local w = baseWorld(now, "member", "dungeons")
     w.members = {
         member("Brynna Coldbrook", "PRIEST", "H", 21, "PRIEST2"),
@@ -542,10 +592,16 @@ SCENES[5] = function(now)
             { name = "Corvin Ashvale", text = "1/2" }, { name = "Dagny Ironveil", text = "1/2" } } },
     }
     w.without = { "Jorund Deepforge" }
+    local places = { { role = "T", name = NAME, class = CLASS, self = true, status = "you" } }
+    for i, item in ipairs(w.members) do
+        places[#places + 1] = { role = item.wowRole, name = item.name, class = item.classToken, status = "joined",
+            leader = i == 1 }
+    end
+    w.seek = { kind = "complete", places = places, found = #places, total = #places, dungeon = "5" }
     return w
 end
 
-SCENES[6] = function(now)
+SCENES[7] = function(now)
     local w = baseWorld(now, "solo", "quests")
     local quests = w.questEngine
     enqueue(quests, now, { { "Haldor Stormbanner", "T", 22, "WARRIOR3" } }, { questKey(1) }, 120)
@@ -562,7 +618,7 @@ SCENES[6] = function(now)
     return w
 end
 
-SCENES[7] = function(now)
+SCENES[8] = function(now)
     local w = baseWorld(now, "leader", "quests")
     w.members = {
         member("Haldor Stormbanner", "WARRIOR", "T", 22, "WARRIOR3"),
@@ -581,7 +637,7 @@ SCENES[7] = function(now)
     return w
 end
 
-SCENES[8] = function(now)
+SCENES[9] = function(now)
     local w = baseWorld(now, "solo", "battlegrounds")
     local bg = w.bgEngine
     enqueue(bg, now, { { "Brom Kettleborn", "D", 24, "WARRIOR2" } }, { bgKey("wsg") }, 140)
@@ -594,6 +650,113 @@ SCENES[8] = function(now)
     zephyra.open = 7
     w.bgListings = { wren, zephyra }
     w.drawer = true
+    return w
+end
+
+-- Only for /fg demo joined: in the group of a leader who still fills it.
+SCENES.joined = function(now)
+    local w = baseWorld(now, "member", "dungeons")
+    w.members = {
+        member("Nyssa Juniperfall", "DRUID", "H", 19, "DRUID3"),
+        member("Mira Thistledown", "ROGUE", "D", 20, "ROGUE2"),
+    }
+    w.context = { dungeon = "6", playstyles = { RELAXED }, startedAt = now - 60, joined = true, announced = true }
+    w.places = { [NAME] = 300, ["Nyssa Juniperfall"] = 40, ["Mira Thistledown"] = false }
+    w.drawer = true
+    w.seek = { kind = "joined", leader = "Nyssa Juniperfall", dungeon = "6", found = 3, total = 5, places = {
+        { role = "T", name = NAME, class = CLASS, self = true },
+        { role = "H", name = "Nyssa Juniperfall", class = "DRUID", leader = true },
+        { role = "D", name = "Mira Thistledown", class = "ROGUE" },
+        { role = "D", status = "open" }, { role = "D", status = "open" },
+    } }
+    return w
+end
+
+-- Only for /fg demo finding: in the queue, nothing found yet.
+SCENES.finding = function(now)
+    local w = queued(now)
+    w.drawer = true
+    w.seek = { kind = "finding", found = 1, total = 5, dungeon = "5", places = {
+        { role = "T", name = NAME, class = CLASS, self = true },
+        { role = "H", status = "open" }, { role = "D", status = "open" }, { role = "D", status = "open" },
+        { role = "D", status = "open" },
+    } }
+    return w
+end
+
+-- Only for /fg demo group-complete: the group is complete; its bosses take
+-- the right column, the first one down.
+SCENES.complete = function(now)
+    local w = SCENES[6](now)
+    w.drawer = true
+    w.bossKills = { ["Rhahk'Zor"] = true }
+    return w
+end
+
+-- Only for /fg demo players-left: three players left the group the player
+-- leads in Wailing Caverns, three bosses down.
+SCENES.left = function(now)
+    local w = baseWorld(now, "leader", "dungeons", {
+        compose = { masks = { 0, 0, 0, ns.Compose.maskOf({ "HUNTER", "MAGE", "ROGUE", "WARLOCK", "WARRIOR",
+            "DRUID" }), 0 } },
+    })
+    w.members = { member("Eva Lion", "HUNTER", "D", 20, "HUNTER1") }
+    w.context = { dungeon = "4", playstyles = { RELAXED }, startedAt = now - 1500, joined = true, announced = true,
+        complete = true }
+    w.places = { [NAME] = "in", ["Eva Lion"] = "in" }
+    w.drawer = true
+    w.run = { dungeon = "4", kills = 3, total = 8 }
+    w.bossKills = { ["Lord Cobrahn"] = true, ["Lady Anacondra"] = true, ["Kresh"] = true }
+    local at = GetServerTime()
+    w.leavers = {
+        { name = "Mur Miauw", class = "DRUID", role = "H", at = at - 130 },
+        { name = "Seek Chase", class = "HUNTER", role = "D", at = at - 250, offline = true },
+        { name = "Karabin Xxl", class = "MAGE", role = "D", at = at - 370 },
+    }
+    w.seek = { kind = "replacing", dungeon = "4", found = 2, total = 5, lead = true, places = {
+        { role = "T", name = NAME, class = CLASS, self = true, leader = true },
+        { role = "H", status = "open" },
+        { role = "D", name = "Eva Lion", class = "HUNTER" },
+        { role = "D", status = "open" }, { role = "D", status = "open" },
+    } }
+    return w
+end
+
+-- Only for /fg demo tracker: inside Wailing Caverns with the main window
+-- closed, two of five in, three bosses down; the quick tracker shows.
+SCENES.tracker = function(now)
+    local w = baseWorld(now, "leader", "dungeons")
+    w.members = {
+        member("Fa Faj", "WARRIOR", "T", 21, "WARRIOR3"),
+        member("Lawish Drood", "DRUID", "H", 20, "DRUID3"),
+        member("Nifares Nifares", "ROGUE", "D", 23, "ROGUE2"),
+        member("Karabin Xxl", "MAGE", "D", 22, "MAGE3"),
+    }
+    w.context = { dungeon = "4", playstyles = { RELAXED }, startedAt = now - 1200, joined = true, announced = true,
+        complete = true }
+    w.places = { ["Fa Faj"] = "in", ["Lawish Drood"] = 40, ["Nifares Nifares"] = false, ["Karabin Xxl"] = 120 }
+    w.run = { dungeon = "4", kills = 3, total = 8 }
+    w.inside = true
+    w.bossKills = { ["Lady Anacondra"] = true, ["Lord Cobrahn"] = true, ["Kresh"] = true }
+    local ids = { 959, 6981, 1486, 962 }
+    w.questGroup = { dungeon = "4", quests = ids, turnedIn = {}, seen = {}, startedAt = now - 1200 }
+    local function title(id)
+        local quest = ns.DungeonQuests.quest(id)
+        return quest and quest.name or tostring(id)
+    end
+    w.questRows = {
+        { title = title(959), lines = { { name = L["You"], text = "0/1" } } },
+        { title = title(6981), lines = { { name = L["You"], text = "0/1" } } },
+        { title = title(1486), lines = { { name = L["You"], text = L["ready to turn in"] } } },
+        { title = title(962), lines = { { name = L["You"], text = L["ready to turn in"] } } },
+    }
+    w.objectives = {
+        [959] = { { text = "99-Year-Old Port: 0/1", numFulfilled = 0, numRequired = 1, finished = false } },
+        [6981] = { { text = "Glowing Shard: 0/1", numFulfilled = 0, numRequired = 1, finished = false } },
+    }
+    w.without = { "Lawish Drood", "Nifares Nifares", "Karabin Xxl" }
+    w.progress = true
+    w.closed = true
     return w
 end
 
@@ -654,6 +817,9 @@ local function patchAll()
         end
     end)
     patch(ns.GroupView, "members", groupMembers)
+    patch(ns.SeekStatus, "current", function()
+        return world.seek
+    end)
     patch(ns.GroupView, "isListed", function()
         return false
     end)
@@ -662,6 +828,30 @@ local function patchAll()
     end)
     patch(ns.QuestGroup, "rows", function()
         return world.questRows or {}, world.without or {}
+    end)
+    -- The tracker's rows from the scene's progress lines.
+    patch(ns.QuestGroup, "trackerRows", function()
+        local classes = {}
+        for _, item in ipairs(world.members) do
+            classes[item.name] = item.classToken
+        end
+        local rows = {}
+        for i, row in ipairs(world.questRows or {}) do
+            local players = {}
+            for _, line in ipairs(row.lines) do
+                local done, total = string.match(line.text, "^(%d+)/(%d+)$")
+                local progress = (done and { done = tonumber(done), total = tonumber(total) })
+                    or (line.text == L["ready to turn in"] and { complete = true }) or nil
+                local self = line.name == L["You"]
+                if progress then
+                    players[#players + 1] = { name = self and NAME or line.name, self = self,
+                        class = self and CLASS or classes[line.name], progress = progress }
+                end
+            end
+            local id = world.questGroup and world.questGroup.quests and world.questGroup.quests[i] or i
+            rows[#rows + 1] = { id = id, title = row.title, players = players }
+        end
+        return rows, world.without or {}
     end)
     patch(ns.Quests, "groupQuests", function()
         return world.quests
@@ -674,6 +864,33 @@ local function patchAll()
     end)
     patch(ns.Quests, "has", function()
         return false
+    end)
+    patch(ns.QuestShare, "mineFor", function(dungeon)
+        local set, group = {}, world.questGroup
+        for _, id in ipairs(group and group.dungeon == dungeon and group.quests or {}) do
+            set[id] = true
+        end
+        return set
+    end)
+    patch(ns.Run, "bosses", function(dungeon)
+        local list = {}
+        for _, boss in ipairs(ns.DungeonBosses.list(dungeon)) do
+            list[#list + 1] = { name = boss.name, level = boss.level, small = boss.small, display = boss.display,
+                killed = (world.bossKills or {})[boss.name] == true }
+        end
+        return list
+    end)
+    patch(ns.Run, "leavers", function()
+        return world.leavers or {}
+    end)
+    patch(ns.Run, "current", function()
+        return world.run
+    end)
+    patch(ns.Run, "isInside", function()
+        return world.inside == true
+    end)
+    patch(ns.QuestGroup, "objectives", function(questId)
+        return world.objectives and world.objectives[questId] or {}
     end)
     patch(ns.QuestShare, "summary", function(dungeon)
         return world.share and world.share.dungeon == dungeon and world.share.summary or nil
@@ -728,6 +945,9 @@ local WELCOME = ns.Locale.mark("Pick your roles, press Find group, and your grou
 local steps = {}
 local stepIndex = 1
 local welcoming = false
+-- /fg demo joining or forming: one screen to look at, without the bar and
+-- the darkening.
+local preview = false
 local highlight
 local dims = {}
 
@@ -878,6 +1098,15 @@ local function paintBar()
 end
 
 local function showStep()
+    if preview then
+        highlight:Hide()
+        bar:Hide()
+        for _, dim in ipairs(dims) do
+            dim:Hide()
+        end
+        return
+    end
+    bar:Show()
     local step = not welcoming and steps[stepIndex]
     local first, last
     if step and step.target then
@@ -927,11 +1156,15 @@ local function showScene(index, at)
     ns.Window.show()
     ns.QueueWindow.setShown(world.drawer)
     ns.Window.refresh()
+    -- The quick tracker shows with the main window closed.
+    if world.closed and W.frame then
+        W.frame:Hide()
+    end
     ns.Status.refresh()
     if world.proposal then
         ns.Popup.show(world.proposal, world.engine)
     end
-    steps = visibleSteps(index)
+    steps = STEPS[index] and visibleSteps(index) or {}
     stepIndex = at == "last" and #steps or 1
     showStep()
 end
@@ -978,7 +1211,10 @@ end
 function Demo.show(index)
     if on then
         welcoming = false
-        guarded(showScene, math.max(1, math.min(#SCENES, index)))
+        if type(index) == "number" then
+            index = math.max(1, math.min(#SCENES, index))
+        end
+        guarded(showScene, index)
     end
 end
 
@@ -1176,6 +1412,7 @@ function Demo.stop()
     world, saved, specs = nil, nil, {}
     on = false
     welcoming = false
+    preview = false
     if bar then
         bar:Hide()
         highlight:Hide()
@@ -1189,6 +1426,26 @@ function Demo.stop()
     -- everyone's entries again.
     try(ns.Comm.resync)
     Log.info("Demo ended.")
+end
+
+-- /fg demo [screen]: without one it starts or ends the demo; "joining" or
+-- "forming" opens that screen (starting the demo when it is off).
+local NAMED = { joining = 3, forming = 4, finding = "finding", joined = "joined", complete = "complete",
+    ["group-complete"] = "complete", ["players-left"] = "left", tracker = "tracker" }
+
+function Demo.open(name)
+    local index = NAMED[string.lower(name or "")]
+    if not index then
+        Demo.toggle()
+        return
+    end
+    preview = true
+    if on or Demo.start() then
+        Demo.show(index)
+        Log.info("Example screen; nothing is sent. /fg demo ends it.")
+    else
+        preview = false
+    end
 end
 
 function Demo.toggle()
@@ -1242,7 +1499,8 @@ function Demo.welcome()
 end
 
 local STOPS = { PLAYER_REGEN_DISABLED = true, PLAYER_ENTERING_WORLD = true, PLAYER_LOGOUT = true }
-local PASSES = { CHAT_MSG_CHANNEL_NOTICE = true, CHAT_MSG_CHANNEL_NOTICE_USER = true }
+local PASSES = { CHAT_MSG_CHANNEL_NOTICE = true, CHAT_MSG_CHANNEL_NOTICE_USER = true,
+    DISPLAY_SIZE_CHANGED = true, UI_SCALE_CHANGED = true }
 
 -- While it runs: whether an event still reaches the handlers. Fighting,
 -- loading, logging out or joining a group ends the demo first.

@@ -2,7 +2,211 @@
 
 ## Unreleased
 
-- Who is looking closes when Find group starts a search; it opens again with the window next time.
+- Blackfathom Deeps counts 6 bosses: Lorgus Jett shows small and isn't counted, as WoW sends no kill for him
+  (he is no encounter in Forever's client), so he could never show as killed.
+- Once your group is complete and the window shows its bosses, it no longer keeps searching WoW's Group Finder
+  for Who is looking, which isn't shown then.
+- "Needed most" no longer shows on a role while you are in a group (complete, a run, or a member of a party):
+  the roles are locked there and there is nothing to choose.
+- Every player's portrait in your group has a ring in their class colour, not only your own.
+- Your own place in Your group says how far you are from the dungeon's entrance (or Inside) also while you
+  search alone or the group is still forming, not only once the group is followed.
+- Matchmaking fixes: accepting the leader's invite before the leader's own Yes reached you no longer says No to
+  that group and breaks it up for everyone; your level in the queue follows a level-up; a second /reload before
+  Forever Groups is connected again keeps your place in the queues; a matchmaker in a boss fight no longer shows
+  its own group over and over with "Not everyone accepted"; a leader with class choices or a level limit no longer
+  turns down, over and over, a group with a player whose queue entry hasn't reached them (it trusts a matchmaker
+  on its own version or newer, which checks the choices itself).
+- Group Finder fixes: after "Your party is full" filling no longer stops for good once the invite holding the place
+  lapses without a word; it no longer invites into a place its own unanswered invite still holds; filling (also
+  without the queue) and the queue come back after a /reload, also when an invited player joined during the loading
+  screen; a player picked just before a /reload is invited after it instead of being left out; a whisperer whose
+  invite ran out or was declined is invited again when they ask again; your own Group Finder listing is still
+  removed after a /reload once it is no longer needed; a Spanish "ya tenemos dps" ("we already have DPS") counts as
+  a no, not a yes; "the Healer spot was given to someone else" names the role in your language.
+- Players who whisper you while you build a group are understood in Russian, German, French, Spanish and Portuguese
+  too ("инв хил", "Heiler?", "tanque o daño"), whatever your own language or the languages you ticked; the answers
+  stay English.
+- A /reload during a long boss fight no longer warns that the Forever Groups channel can't be reached: WoW only holds
+  the messages until the fight ends, and Forever Groups connects then.
+- Fixes: a questing group's quest is shared by one player only, also when WoW can't see a holder far away on it,
+  and still shared when a Group Finder player without Forever Groups holds it too; `/fg fill` keeps the roles it
+  agrees for your party; Russian chosen in the settings shows its letters in titles and on the main button; the
+  tabs' "filling", "finding" and "paused", "Whisper leader" and the connection's state (Connected, Paused, ...)
+  are translated.
+- New look (work in progress): the main window follows the new design. One window of 1400 x 900 with the title,
+  tabs, connection and settings in its header; your character, roles, join or lead and playstyle in a left column;
+  what the tab chooses in the middle (it scrolls); Who is looking in the right column instead of a drawer; and a
+  footer with what Find group will do and its button. WoW's own letter and text colours, and a
+  faint background picture. The window (and the tracker) is as big as WoW's own panels on every screen, following WoW's UI scale; drag the grip in the window's bottom right corner to make it bigger or smaller (remembered per screen size); it shrinks only when it doesn't fit, and sits on whole screen pixels so its lines stay sharp; Who is looking is wider, so names fit, and dungeon names get more room. Sizes, spacing, corners, column widths, fonts and colours follow the design: Barlow Semi Condensed for titles and Inter Tight for all other text, the window 1400 x 780 with columns 264 / 752 / 384; warm text (#ece4d4) instead of white, WoW's own fonts in Forever Groups' windows too. Who is looking has Groups and
+  Players tabs, a bar with the tanks, healers and DPS looking, cards for groups and its filters behind one Filter
+  button; a dungeon's Groups column counts the listed groups with room for you. Hovering a dungeon shows no tooltip any more.
+- Your party's places (leading a dungeon group, alone or with a party), and the group's places while searching and
+  in a group, are round portraits on a soft shade instead of boxes with the role and a coloured bar over them: the role in a small disc at the bottom of each, the class wished for ("Warrior")
+  or "3 classes" under it with the dropdown's arrow, and the role under that; you and your party members show your
+  spec's art in a ring of your class colour with name and spec; several classes show two by two, the last as "+2"
+  when more are chosen; an open place has a dashed ring with a "+". Your own portrait glows in your class colour. In the group each place has its state in a
+  small pill over it ("Searching", "At entrance", "Far away", "Invited · 0:42", "Left the group"); the leader's
+  crown sits before their name; the players in it stand on a faint panel, with their quests under their spec; an
+  open place reads "Tank wanted" with the classes you chose for it under it; an invited player's portrait is filled
+  faintly in their class colour; a place someone left has a dashed red ring with who left.
+- While Forever Groups asks a group that fits to invite you, Who is looking says so in a gold box under its title
+  ("Joining a group"); that group's card glows gold, moves to the top of the list, and the Groups tab opens. The
+  middle shows you alone in "Your new group" (Joining), and once you are in that group but it is not complete yet,
+  "Your group" (Joined) with its leader's crown and a line that the leader completes it; there is nothing for you to
+  do (`/fg demo joining`, `/fg demo joined`).
+- While Forever Groups finds the best match or forms a new group for you, and once your group is complete
+  (joined, formed or led), the middle of the window shows the group: "Your new group" / "Your group" with the
+  dungeon, Forming with the time (also while only you are in it yet) or Complete, "4 of 5", a line saying what goes on, a bar per place and
+  the five places (role over each, the leader's crown, You; an open place says which role is looked for; a player
+  invited but not joined yet shows greyed with "invited 0:42" and a dashed edge, and does not count as in the group). Under
+  them Getting there (the entrance, how many are at it, Waypoint to entrance) and Quests (the dungeon's quests
+  and who has them, Share my quests and Ask for quests, which asks the party in chat to share theirs). Who is
+  looking stays on the right until the group is complete. The left column stays locked ("Settings are locked while you are in a group"). The
+  footer reads "Group complete · 5/5 · ready to go", and End run (WoW's own button) ends the run: no more
+  replacements, you stay in your group to go again or choose another dungeon. `/fg demo finding`, `forming` and `group-complete` show these screens. The footer says "Joining"
+  or "Leading" after your roles and dungeons, and under it, in green, how long you have searched and the same news.
+- An open place in your new group shows the classes you chose for it while Forever Groups searches: their icons
+  over "Looking for a healer" and their names under it ("Priest or Druid"; more than three: "5 classes"). The
+  role over each place (Tank, Healer, DPS) is in the design's muted gold, and the group's cards are tidier: the class
+  icon on top, the name under it a size smaller on two lines (first and last name, so it is no longer cut off), the
+  spec under that; with more room between the cards and under the title and its line.
+- A dungeon's quests to pick up say what the right side is: "Get from Nalpak · The Barrens", or "Starts from
+  Glowing Shard · The Barrens" for a quest an item starts. Every quest takes two lines: its name (with "- Do first:
+  Raptor Horns (quest)" when a step comes first), then where to get it with Waypoint or "In quest log" under it.
+  A folded-open dungeon shows all its quests, as tall as they need; only the window's scroll bar scrolls.
+- The dungeon list keeps clear of the scroll bar: the rows (and a folded-open dungeon's panel) end before it.
+- Only the dungeon rows scroll: the roles, the party, the list's title and its column titles stay in place, and
+  the rows under them scroll on their own down to the window's bottom.
+- The gold diamond before a section title (Your party, Dungeons, the quick tracker's title) sits level with the
+  title's capitals instead of a little below them.
+- Left the group no longer lists you yourself: right after a /reload your own name is not known yet for a
+  moment, and the next change in the group took you for someone who left.
+- After a wipe, while you are a ghost outside the dungeon, the run still counts as going on: someone who leaves
+  then gets Find replacement and the players-left view, not Find group. Out of the dungeon alive the run is over
+  for that, as before.
+- An invite WoW sends no decline for (it said nothing at the minute) now keeps its party place until WoW lets it
+  go, about two minutes after it was sent. The filler invited the next player at the minute, got "Your party is
+  full" and showed it as an error; now it waits for that place, shows when it frees, and invites then. This holds
+  over a /reload too.
+- A group Forever Groups builds for you stays followed when the first player invited declines. WoW makes a party of
+  the first invite and breaks it up on a decline; Forever Groups took that for the group being gone, so the
+  complete group showed as a plain party ("No need to queue") and a player leaving it got no Find replacements.
+- When you joined and Forever Groups built the group with you as its leader, Join or lead keeps showing Join
+  (locked) instead of Lead.
+- A whisper that names the quest your questing group is listed for, its link or its full title ("doing [Wrongly
+  Blamed, Justly Corrected]?"), gets an invite right away, in a role the whisperer's class plays; before, it got no
+  answer at all unless it also said "inv", "group" or a role.
+- Ticked several roles and building the group yourself (Lead, or as a party's leader): Forever Groups puts you
+  where the group completes fastest. Is nobody looking who could take the healer's (or tank's) place, counting only
+  the classes you wish for it, you take it; else you play DPS. Never in a place whose wishes leave your class out,
+  and your place stays as it is once you search. "Needed most" no longer shows then. Joining, you get the role
+  marked "Needed most" when the group allows it, as its tooltip says.
+- WoW's own quest marks wherever quests are listed: the yellow ! for a quest you can get (or get shared), the ? for
+  one in your quest log, grey until it can be turned in, then yellow. In your group's Quests box, on the Quests tab,
+  in the quick tracker (its quests, Ready to turn in, and the bosses your quests need) and in a dungeon's quests.
+- The leader's crown sits in the top left corner of their place card (your group and Your party), no longer next
+  to the role above it.
+- In a group your party's search filled, Join or lead keeps showing Lead (a party always leads), also when you had
+  Join chosen for searching alone. A group built for a search you joined still shows Join.
+- A player who fits an open place but waits for being far from the dungeon now says so: in Who is looking an amber
+  "Far · 0:20" counts down to their invite (hover: how many zones away and how long Forever Groups waits for someone
+  closer), and the open place shows "1 fits, far away · inviting in 0:20".
+- Building your party after a run, your own place follows the roles you ticked (Healer when that is needed most and
+  you ticked it), not the role you had in the last group. End run and a new search forget that group's agreed roles,
+  so Forever Groups no longer sets them back in WoW's party frames either.
+- Your party's places show the class icon on top and the name under it, first and last name on two lines, as
+  in the group panel. The "Your party: 2/5" line with the crown above them is gone for the leader (the places say
+  it, the crown stays above the leader's place); party members still see it with "Your party leader queues".
+- Who is looking: a player's dungeon pills stop before their role icons; what doesn't fit goes into "+2". Hover the
+  player to see all their dungeons (or quests, zones, battlegrounds) written out in full.
+- A party's leader sees CREATE GROUP on the main button (a party always leads its group), not FIND GROUP.
+- Who is looking in a party: the Groups tab is greyed out (its count stays) and Players is shown, as a party leads
+  its own group and never joins another; its tooltip says so. No group shows "Needs you" while you are in a party,
+  and the dungeon and quest lists no longer count groups that need you then.
+- A quest's level is coloured as WoW does: red 5 or more levels above you, orange 3-4 above, yellow from 2 below
+  to 2 above, green lower while it still gives experience, grey below that. Before, every quest below your level
+  showed grey.
+- Who is looking: a group that says nothing about the roles it needs (a questing group in WoW's Group Finder) no
+  longer shows an empty Needs line; its card is shorter.
+- Quests tab: "Not in your quest log" lists the group and elite quests near your level that you could still pick
+  up (from the Forever QuestieDB), those others look for first. Each shows where to get it, with a Waypoint to the
+  quest giver; folded in, the ones you ticked stay in sight. Tick one to look for a group for it as well: a group forms only with someone who has the quest,
+  and the first player in the group who has it shares it with those who don't. While you lack a quest, Forever
+  Groups asks groups listed in its zone but invites no single Group Finder players for it.
+- Who is looking with nothing ticked on the Dungeons or Quests tab: "It's quiet here", a line to tick something,
+  and a Lead a group button that switches Join to Lead. The column is about what you want to do; the Quests tab's
+  rows show who is around per quest.
+- Who is looking: how many more are in a group shows as a small badge with a users icon ("+1") beside its leader, and the group's
+  dungeon is gold.
+- The Quests tab follows the design: "Group quests" with All, None and a search box, column titles, and a row per
+  quest with its ELITE tag, zone, how far you are (Not started, 4 of 7 done, Complete), level, group size (with the users icon), the
+  groups that need you and who is looking. Fold a quest open for its objectives, a Waypoint and Share quest. With no
+  group quests in your log a box tells you how they show up. While searching, the roles and the list stay in
+  sight, locked. Its button now says Find group (Create group when you lead), like the Dungeons tab.
+- New letters in the whole window: Barlow Semi Condensed for titles and headings, Inter Tight for the rest.
+  Russian keeps WoW's own letter in titles and buttons (Barlow has no Cyrillic letters); its text is Inter Tight too.
+- The main button follows the design: red with a gold rim, its words in bold capitals: FIND GROUP to join,
+  CREATE GROUP to lead (Dungeons and Battlegrounds; it said Find players), FIND REPLACEMENTS when players left a
+  run. While searching it turns dark with a thin gold edge and says STOP SEARCHING.
+- A folded-open dungeon's quests carry WoW's own quest marks: the yellow ! for a quest to get, the ? for one in
+  your quest log (grey until it can be turned in, then yellow).
+- Your party's class cards are square, with a little more room between the title and the cards, and under
+  them.
+- Going into the dungeon while Forever Groups still looks for players: the open places no longer show the old
+  "Looking for a tank" text under the class choices, and a group that was never full says "2 open", not
+  "2 players left".
+- An invited player's name on their place shows in their class colour when the Group Finder tells their class.
+- The quick tracker also follows a dungeon search: with the main window closed it shows the window's group screen
+  in small (its state and time in the header, the five places with you, those found and those invited with the
+  time their invite has left, what Forever Groups is doing, how many look for your dungeons now) with Open window
+  and Stop; then your group until you go in. Not for a party you were simply invited to.
+- Quick tracker: inside a dungeon, while the main window is closed, a small panel shows "In group"; while not
+  everyone is inside, the group's class icons (green once inside), "2 of 5 inside the dungeon" and Waypoint (the
+  entrance in party chat); the bosses in two columns (killed ones ticked, "!" where your quests need a boss); and
+  your quests still in your log (folded in at first) with their objectives, then the ones ready to turn in with
+  the NPC and zone.
+  The header's chevron folds it all in, each part folds on its title; drag it anywhere; `/fg progress` hides or
+  shows it. It replaces the old quest progress panel, which shows the quests outside a dungeon as before.
+  `/fg demo tracker` shows it with example data. Its cross closes it for good, also in later dungeons, until
+  `/fg progress` brings it back.
+- The log (`/fg bugreport`, debug) now has the text of every whisper Forever Groups sends, and a line when an asked
+  group's leader neither invites nor answers within 20 s.
+- Fixes in the new window: the class choice on an open place took no clicks once that card had shown a player;
+  players who left an earlier group showed up under "Left the group" of the next one; Share entrance waypoint
+  said the dungeon's name in your client's language in party chat (now English, as all party messages); the
+  "Needed most" tag sat at the wrong place; a questing group's line still pointed to the removed status bar.
+  WoW's tooltips keep their own size, also over the window.
+- The Quests box of your group shows your own progress beside each quest ("6/20", or a green "Ready" when done).
+- Once your group is complete, the right column shows the dungeon's bosses instead of Who is looking: "Bosses" with
+  "1 of 4 killed" and a bar per boss, a card per boss in order with its round portrait (drawn by WoW from the
+  boss's model; its number small in the corner, a green tick and the portrait greyed and the name struck
+  through once killed; the number alone for the two bosses without a known model), its level, and your own quests that ask for it ("! Slaying the Beast"). Rare and optional bosses are
+  listed small at the bottom and are not counted. Kills are ticked off by themselves in the dungeon.
+  `/fg demo group-complete` shows it.
+- When players leave the group you lead, the middle shows "Your group" with how many left (in red), red bars
+  over the open places, and each open place as a class choice card (click to choose its classes) with who left
+  it at the bottom. Under it Run progress (bosses killed, and Share entrance waypoint, which puts the entrance
+  in party chat for the players who come) and Left the group: who left or disconnected during the run,
+  each with Invite back. While Find replacements searches the cards lock and it says "Finding replacements".
+  The footer reads "2 open · Healer, DPS · run in progress". `/fg demo players-left` shows it. A complete group,
+  one you lost players from, and one you joined also show this way while Forever Groups is still connecting.
+- In a party someone invited you to (not one Forever Groups formed), the middle shows "Your party" like the other
+  group screens: "In a party", "3 of 5", the places with the leader's crown, open places "The leader fills this
+  spot", and "You are in X's party. The leader decides what the group does." While the leader searches with
+  Forever Groups it says so ("Searching" with the time, "X leads your party and searches"). The left column
+  stays in sight, locked; the footer reads "In a party · 3/5".
+- Join or lead stays in the left column in a group too, locked: Lead when you lead the party, Join when you
+  joined one.
+- Roles your class can't play are left out of the role list (a hunter sees only DPS).
+- The status bar is gone (and its setting with it): the window, Who is looking and the group card say what goes on.
+  The quest progress of a group now shows in a small panel of its own, under the minimap until you drag it.
+- While searching for a dungeon group the window keeps your roles, join or lead, playstyle and the dungeon list in
+  sight, greyed and locked, with a lock and "Settings are locked while searching" at the bottom of the left column; Stop unlocks them.
+  In a complete group or a run the left column stays in sight the same way, locked.
+- The demo has two new screens: joining a group that fits and forming a new group. `/fg demo finding`, `joining`,
+  `forming` and `group-complete` open these screens directly, without queueing and without the demo's bar and darkening; `/fg demo`
+  ends them.
 - The connection dot moved to the left of the main window's title bar, with "Online" beside it (or what is going on
   instead: connecting, a problem, an update out).
 - A gear in the main window's title bar opens the settings, so the languages you are matched with and the other

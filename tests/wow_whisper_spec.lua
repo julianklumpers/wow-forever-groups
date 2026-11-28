@@ -32,6 +32,45 @@ local function invited(client, name)
 end
 
 describe("whisper invites while building a group", function()
+    it("invites a whisperer who names the role in Russian, on an English client", function()
+        local world = World.new()
+        local tank = world:addClient("Tanky Mctank", { level = 20 })
+        world:list("Dps A", "D", 799, 20, 200)
+        world:advance(8)
+        tank:slash("/dq join tank dm")
+        tank:slash("/dq fill")
+        world:advance(3)
+        tank:whisperFrom("Иван Петров", "инв хил", "PRIEST")
+        world:advance(2)
+        local found = false
+        for _, name in ipairs(tank.invites) do
+            found = found or name == "Иван Петров"
+        end
+        assert.is_true(found)
+        assert.are.equal("H", tank.ns.Filler.roleOf("Иван Петров"))
+    end)
+
+    it("invites a whisperer once more who did not get the first invite and asks again", function()
+        local world = World.new()
+        local tank = world:addClient("Tanky Mctank", { level = 20 })
+        world:list("Dps A", "D", 799, 20, 200)
+        world:advance(8)
+        tank:slash("/dq join tank dm")
+        tank:slash("/dq fill")
+        world:advance(3)
+        tank:whisperFrom("Late Heal", "heal lf group?", "PRIEST")
+        world:advance(66)
+        tank:whisperFrom("Late Heal", "sorry didnt get the inv, heal here", "PRIEST")
+        world:advance(2)
+        local invites = 0
+        for _, name in ipairs(tank.invites) do
+            if name == "Late Heal" then
+                invites = invites + 1
+            end
+        end
+        assert.are.equal(2, invites)
+    end)
+
     it("reads roles and join requests from a whisper", function()
         local _, tank = building()
         local W = tank.ns.WhisperInvite
@@ -40,6 +79,15 @@ describe("whisper invites while building a group", function()
         assert.are.equal("", W.rolesIn("inv pls"))
         assert.is_true(W.asksToJoin("inv pls"))
         assert.is_false(W.asksToJoin("hello there"))
+        assert.are.equal("H", W.rolesIn("инв хил"))
+        assert.are.equal("H", W.rolesIn("ХИЛ есть?"))
+        assert.are.equal("H", W.rolesIn("Heiler?"))
+        assert.are.equal("TD", W.rolesIn("Tanque o daño, grupo?"))
+        assert.are.equal("D", W.rolesIn("DÉGÂTS"))
+        assert.is_true(W.asksToJoin("Возьмите в группу"))
+        assert.is_true(W.asksToJoin("einladen bitte"))
+        assert.is_true(W.asksToJoin("tem vaga?"))
+        assert.is_false(W.asksToJoin("привет"))
     end)
 
     it("invites a whisperer who names a role the group still needs, saying so once WoW confirms the invite", function()
@@ -270,11 +318,11 @@ describe("whisper invites while building a group", function()
         tank:leaves("Dps A")
         world:advance(1)
         tank:slash("/dq")
-        tank:click("Button", "Find replacement")
+        tank:click("Button", "FIND REPLACEMENT")
         world:advance(1)
         tank:whisperFrom("Some Player", "inv pls")
         assert.are.equal(1, #repliesTo(tank, "Some Player"))
-        tank:click("Button", "Stop")
+        tank:click("Button", "STOP SEARCHING")
         world:advance(5)
         assert.is_true(tank.ns.GroupView.isTracking())
         assert.are.equal(1, #repliesTo(tank, "Some Player"))
@@ -295,6 +343,8 @@ describe("whisper invites while building a group", function()
         for i = 1, 3 do
             tank:joins("Dps " .. i)
         end
+        tank:system("Away Heal declines your group invitation.")
+        tank.heldInvites["Menu Friend"] = world.time
         world:advance(65)
         tank:whisperFrom("Whisper Heal", "heal inv?")
         world:advance(1)
@@ -303,7 +353,10 @@ describe("whisper invites while building a group", function()
         for _, text in ipairs(repliesTo(tank, "Whisper Heal")) do
             assert.is_nil(text:find("Inviting you", 1, true))
         end
-        world:advance(70)
+        world:advance(5)
+        tank.heldInvites["Menu Friend"] = nil
+        tank:system("Menu Friend declines your group invitation.")
+        world:advance(5)
         assert.is_true(invited(tank, "Whisper Heal"))
         local replies = repliesTo(tank, "Whisper Heal")
         local inviting = 0

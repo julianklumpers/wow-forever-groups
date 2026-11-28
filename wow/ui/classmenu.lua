@@ -9,7 +9,9 @@ local L = ns.L
 -- Several can be ticked; it stays open until a click elsewhere or Escape.
 local ClassMenu = {}
 
-local WIDTH, ITEM_HEIGHT = 170, 20
+-- The design's class picker: padded 6, options 34 high, padded 0 10.
+local WIDTH, ITEM_HEIGHT = 171, ns.DS.size.field
+local PAD, ITEM_PAD = ns.DS.space.s, ns.DS.space.ml
 local MAX_ITEMS = 10
 
 local menu
@@ -19,25 +21,19 @@ local function build()
     menu:SetFrameStrata("FULLSCREEN_DIALOG")
     menu:SetClampedToScreen(true)
     menu:EnableMouse(true)
-    local background = menu:CreateTexture(nil, "BACKGROUND")
-    background:SetAllPoints()
-    background:SetColorTexture(0.05, 0.05, 0.06, 0.96)
-    local border = menu:CreateTexture(nil, "BORDER")
-    border:SetPoint("TOPLEFT", -1, 1)
-    border:SetPoint("BOTTOMRIGHT", 1, -1)
-    border:SetColorTexture(1, 0.82, 0, 0.35)
+    ns.DS:Box(menu, "popover", "border", "card")
     menu.items = {}
     for i = 1, MAX_ITEMS do
         local item = CreateFrame("Button", nil, menu)
-        item:SetSize(WIDTH - 8, ITEM_HEIGHT)
-        item:SetPoint("TOPLEFT", 4, -4 - (i - 1) * ITEM_HEIGHT)
+        item:SetSize(WIDTH - 2 * PAD, ITEM_HEIGHT)
+        item:SetPoint("TOPLEFT", PAD, -PAD - (i - 1) * ITEM_HEIGHT)
         item:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
         item.check = item:CreateTexture(nil, "ARTWORK")
-        item.check:SetSize(14, 14)
-        item.check:SetPoint("LEFT", 4, 0)
+        item.check:SetSize(15, 15)
+        item.check:SetPoint("LEFT", ITEM_PAD, 0)
         item.check:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
         item.label = Widgets.text(item, "GameFontHighlightSmall")
-        item.label:SetPoint("LEFT", 22, 0)
+        item.label:SetPoint("LEFT", item.check, "RIGHT", ns.DS.space.s, 0)
         menu.items[i] = item
     end
     table.insert(UISpecialFrames, "ForeverGroupsClassMenu")
@@ -71,10 +67,15 @@ function ClassMenu.toggle(owner, classes, chosen, onChange)
         menu:Hide()
         return
     end
+    local scale = owner.GetEffectiveScale and owner:GetEffectiveScale()
+    local base = UIParent and UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()
+    if type(scale) == "number" and type(base) == "number" and base > 0 then
+        menu:SetScale(scale / base)
+    end
     local current = { unpack(chosen) }
     local any = menu.items[1]
     any.label:SetText(L["Any class"])
-    any.label:SetTextColor(1, 1, 1)
+    any.label:SetTextColor(ns.DS:Color("text"))
     any:SetScript("OnClick", function()
         current = {}
         paint(classes, current)
@@ -106,7 +107,7 @@ function ClassMenu.toggle(owner, classes, chosen, onChange)
         end
     end
     paint(classes, current)
-    menu:SetSize(WIDTH, 8 + (#classes + 1) * ITEM_HEIGHT)
+    menu:SetSize(WIDTH, 2 * PAD + (#classes + 1) * ITEM_HEIGHT)
     menu.owner = owner
     menu:ClearAllPoints()
     menu:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", 0, -2)

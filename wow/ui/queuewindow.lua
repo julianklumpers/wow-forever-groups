@@ -10,8 +10,7 @@ local Playstyles = ns.Playstyles
 -- players listed in WoW's Group Finder for the dungeons you are looking for.
 local QueueWindow = {}
 
-local WIDTH = 560
-local ROW_HEIGHT = 18
+local WIDTH = ns.DS.size.columnRight
 
 local frame
 local sections = {}
@@ -20,7 +19,7 @@ local wheelBlocked = false
 -- "dungeons" or "quests": the main window's tab when the window opened.
 local mode = "dungeons"
 local setMode
-local paintFilterBoxes
+local paintFilterButton
 local openPlaces
 
 -- The group quests this player is looking for: the questing queue's, else
@@ -47,10 +46,20 @@ local function zonesOf(wanted, forLevel)
             list[#list + 1] = zone
         end
     end
+    -- In the quest log's order, then the others.
     for _, quest in ipairs(ns.Quests.groupQuests()) do
         if wanted[quest.key] then
             add(quest.zone)
         end
+    end
+    local others = {}
+    for key in pairs(wanted) do
+        others[#others + 1] = key
+    end
+    table.sort(others)
+    for _, key in ipairs(others) do
+        local quest = ns.Quests.forKey(key)
+        add(quest and quest.zone)
     end
     if forLevel and #list == 0 then
         for _, zone in ipairs(ns.LfgList.zonesForLevel(ns.Party.playerLevel() or 1)) do
@@ -134,6 +143,25 @@ local function areaText(ids, zones, battlegrounds)
         return table.concat(zones, ", ")
     end
     return shortQuests(ids or {})
+end
+
+-- The same, written out in full, for a tooltip: "The Deadmines, Wailing
+-- Caverns".
+local function areaFull(areas)
+    local ids, zones, battlegrounds = areas.ids or {}, areas.zones, areas.battlegrounds
+    local names = {}
+    if mode == "battlegrounds" then
+        for _, id in ipairs(battlegrounds or ids) do
+            names[#names + 1] = ns.Battlegrounds.name(ns.Battlegrounds.parseKey(id) or id) or tostring(id)
+        end
+    elseif mode == "quests" and zones then
+        names = zones
+    else
+        for _, id in ipairs(ids) do
+            names[#names + 1] = mode == "quests" and ns.Quests.nameOf(id) or Dungeons.name(id)
+        end
+    end
+    return table.concat(names, ", ")
 end
 
 local function sharesDungeon(ids, wanted)
@@ -270,7 +298,17 @@ local function wantedKey(wanted)
 end
 
 
+-- A party leads its own group: it never joins another one (asking listed
+-- groups is only for a player alone, on every tab), so no listed group
+-- "needs" its players.
+local function partyLeads()
+    return ns.Party.inGroup()
+end
+
 function QueueWindow.groupsNeedingMe(wanted, subject)
+    if partyLeads() then
+        return EMPTY
+    end
     local roles = ns.charDb and ns.charDb.lastRoles
     local leading = ns.charDb[(isQuests(subject) and "wantsLeadQuests")
         or (subject == "battlegrounds" and "wantsLeadBattlegrounds") or "wantsLead"]
@@ -414,33 +452,41 @@ function QueueWindow.questCountsKnown(zone)
     return zonesAt ~= nil
 end
 
--- The table's columns, x within a row (rows start 22 px in from the frame).
--- A column with a sort key sorts the list when its header is clicked.
--- Role: what the players can play (a party or group: the roles in it);
--- Needs: the places a party or group still has open, empty for a solo player.
-local ROW_LEFT = 25
-local ROW_WIDTH = WIDTH - 46
-local NAME_X, CLASSES_X, NEEDS_X, LEVEL_X, DUNGEONS_X, TIME_WIDTH = 54, 184, 252, 310, 348, 48
-local BADGE_SIZE = 12
-local WISH_ICON, WISH_STEP, MAX_WISH_ICONS = 12, 13, 4
+-- The column: the title with the last search and Refresh, a bar with how
+-- many tanks, healers and DPS look, tabs for Groups and Players, then the
+-- chosen list: a card per group, two lines per player.
+local PAD = 20
+local INNER = WIDTH - 2 * PAD
+-- The role icons' column: where it ends, from a player row's right edge
+-- (after it the level and time, then where they come from).
+local ROLE_ICON = 23
+-- From one role icon to the next: their pictures have a clear edge, so they
+-- overlap a little to sit close.
+local ROLE_STEP = ROLE_ICON - 3
+local ROLES_RIGHT = 80
+local SUMMARY_TOP = -58
+local SUMMARY_HEIGHT = ns.DS.size.field
+local TABS_TOP = SUMMARY_TOP - SUMMARY_HEIGHT - 8
+local TABS_HEIGHT = ns.DS.size.field
+local LIST_TOP = TABS_TOP - TABS_HEIGHT - 8
+local PLAYER_HEIGHT = 47
+local CARD_HEIGHT = 151
+-- The Needs row's share of a card: left out for a group that says nothing
+-- about the roles it needs (a questing group in WoW's Group Finder).
+local NEED_ROW = 26
+local NEED_ICON = 21
+-- The design's padding of a group's card.
+local CARD_PAD = 14
+local CARD_GAP = 11
+local MAX_PILLS = 3
 -- Where a row comes from, an icon at its far right: Forever Groups' queue or
 -- WoW's Group Finder.
-local SOURCE_WIDTH = 16
 local SOURCES = {
     addon = { texture = Widgets.ICON },
-    finder = { texture = "Interface\\LFGFrame\\LFG-Eye", coords = { 0, 0.125, 0, 0.25 } },
+    -- The eye has empty room around it in its frame of the texture; cut in so
+    -- it shows as large as the addon's icon.
+    finder = { texture = "Interface\\LFGFrame\\LFG-Eye", coords = { 0.016, 0.109, 0.031, 0.219 } },
 }
-local CLASS_ICON, CLASS_STEP, MAX_CLASSES = 12, 13, 5
-local COLUMNS = {
-    { label = "Roles", x = 0, width = 46, sort = "role" },
-    { label = "Name", x = NAME_X, width = CLASSES_X - NAME_X - 4, sort = "name" },
-    { label = "Classes", x = CLASSES_X, width = NEEDS_X - CLASSES_X - 4 },
-    { label = "Needs", x = NEEDS_X, width = LEVEL_X - NEEDS_X - 4, sort = "needs" },
-    { label = "Lvl", x = LEVEL_X, width = 38, sort = "level", descending = true },
-    { label = "Dungeons", x = DUNGEONS_X, width = 120 },
-    { label = "Time", right = true, width = TIME_WIDTH, sort = "waiting", descending = true },
-}
-local TOP = 0
 local EXPECTED = { T = 1, H = 1, D = 3 }
 
 -- How a table is sorted: each table keeps its own column and order, until
@@ -450,284 +496,6 @@ local sorts = {}
 local function sortOf(key)
     local chosen = sorts[key]
     return chosen and chosen.key or "role", chosen and chosen.reverse or false
-end
-
--- A row of column headers right above a list's cells; clicking one sorts
--- that list by it, clicking it again reverses the order.
-local function buildHeaders(section)
-    section.columns = {}
-    for _, column in ipairs(COLUMNS) do
-        local header = CreateFrame("Button", nil, frame)
-        header:SetSize(column.width, 16)
-        header.column = column
-        header.label = Widgets.text(header, "GameFontNormalSmall", column.right and "RIGHT" or "LEFT")
-        header.label:SetAllPoints()
-        header.label:SetText(L[column.label])
-        header.arrow = header:CreateTexture(nil, "ARTWORK")
-        header.arrow:SetSize(12, 12)
-        header.arrow:Hide()
-        header.sort = column.sort
-        if column.sort then
-            header:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-            header:SetScript("OnClick", function()
-                local key, reverse = sortOf(section.key)
-                sorts[section.key] = { key = column.sort, reverse = key == column.sort and not reverse }
-                onInput(10)
-                QueueWindow.refresh()
-            end)
-            header:SetScript("OnEnter", function(self)
-                if GameTooltip then
-                    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-                    GameTooltip:SetText(string.format(L["Sort by %s"], self.label:GetText() or ""), 1, 0.82, 0)
-                    GameTooltip:AddLine(L["Click again to reverse the order."], 1, 1, 1, true)
-                    GameTooltip:Show()
-                end
-            end)
-            header:SetScript("OnLeave", function()
-                if GameTooltip then
-                    GameTooltip:Hide()
-                end
-            end)
-        end
-        section.columns[#section.columns + 1] = header
-    end
-    section.line = frame:CreateTexture(nil, "ARTWORK")
-    section.line:SetHeight(1)
-    section.line:SetColorTexture(1, 1, 1, 0.15)
-end
-
--- Tables fold to their caption and a summary. By default the half that
--- fits what you do is open: players when you'd like to lead (you build a
--- group), groups when you don't (you look for a place in one). A table you
--- fold or open yourself stays so, separately for leading and not leading.
--- Both tables are open until folded by hand; a fold stays, also when the
--- player switches between joining and leading. (A fold saved per join/lead
--- before is dropped.)
-local function folds()
-    local saved = ns.db.queueFold
-    if type(saved) ~= "table" or type(saved.join) == "table" or type(saved.lead) == "table" then
-        saved = {}
-        ns.db.queueFold = saved
-    end
-    return saved
-end
-
-local function isFolded(section)
-    return folds()[section.key] == true
-end
-
-local function toggleFold(section)
-    folds()[section.key] = not isFolded(section)
-    QueueWindow.refresh()
-end
-
-local function buildSection(title, rows, key, kind)
-    local section = { rows = {}, offset = 0, items = {}, maxRows = rows, key = key, kind = kind }
-    -- The list's caption (a fold button), then its column headers, then its rows.
-    section.caption = CreateFrame("Button", nil, frame)
-    section.caption:SetSize(WIDTH - 60, 16)
-    section.caption.icon = section.caption:CreateTexture(nil, "ARTWORK")
-    section.caption.icon:SetSize(12, 12)
-    section.caption.icon:SetPoint("LEFT", 0, 0)
-    section.caption:SetScript("OnClick", function()
-        if #section.items > 0 then
-            toggleFold(section)
-        end
-    end)
-    section.header = Widgets.text(section.caption, "GameFontNormalSmall")
-    section.header:SetText(L[title])
-    section.header:SetPoint("LEFT", section.caption.icon, "RIGHT", 5, 0)
-    section.header:SetWordWrap(false)
-    section.summary = Widgets.text(section.caption, "GameFontDisableSmall")
-    section.summary:SetPoint("LEFT", section.header, "RIGHT", 6, 0)
-    section.summary:SetWordWrap(false)
-    buildHeaders(section)
-    section.area = CreateFrame("Frame", nil, frame)
-    section.area:SetSize(WIDTH - 36, rows * ROW_HEIGHT)
-    section.area:EnableMouseWheel(true)
-    section.area:SetScript("OnMouseWheel", function(_, delta)
-        local most = math.max(0, #section.items - section.maxRows)
-        section.offset = math.min(most, math.max(0, section.offset - delta * 3))
-        if not wheelBlocked then
-            wheelSearching = true
-            QueueWindow.searchIfStale(10)
-            wheelSearching = false
-        end
-        QueueWindow.refresh()
-    end)
-    section.track = section.area:CreateTexture(nil, "BACKGROUND")
-    section.track:SetWidth(4)
-    section.track:SetColorTexture(1, 1, 1, 0.08)
-    section.thumb = section.area:CreateTexture(nil, "ARTWORK")
-    section.thumb:SetWidth(4)
-    section.thumb:SetColorTexture(1, 0.82, 0, 0.6)
-    -- WoW's own scroll bar (MinimalScrollBar, seen working with /fgp
-    -- scrollbar): drag its thumb or click its arrows. The thin track above
-    -- stands in on a client without it.
-    local ok, bar = pcall(CreateFrame, "EventFrame", nil, section.area, "MinimalScrollBar")
-    if ok and bar and type(bar.SetScrollPercentage) == "function" and type(bar.RegisterCallback) == "function" then
-        section.bar = bar
-        bar:Hide()
-        local events = _G.BaseScrollBoxEvents
-        bar:RegisterCallback((events and events.OnScroll) or "OnScroll", function(_, percentage)
-            if section.painting then
-                return
-            end
-            local most = math.max(0, #section.items - section.maxRows)
-            local offset = math.floor((tonumber(percentage) or 0) * most + 0.5)
-            if offset ~= section.offset then
-                section.offset = offset
-                QueueWindow.refresh()
-            end
-        end, section)
-    elseif ok and bar then
-        bar:Hide()
-    end
-    for i = 1, rows do
-        local row = CreateFrame("Frame", nil, section.area)
-        row:SetSize(WIDTH - 46, ROW_HEIGHT)
-        row:SetPoint("TOPLEFT", section.area, "TOPLEFT", 0, -(i - 1) * ROW_HEIGHT)
-        row.icons, row.needs = {}, {}
-        for j, role in ipairs(Widgets.ROLES) do
-            row.icons[j] = Widgets.roleIcon(row, role, 14)
-            row.icons[j]:SetPoint("LEFT", (j - 1) * 15, 0)
-            row.needs[j] = Widgets.roleIcon(row, role, 14)
-            row.needs[j]:SetPoint("LEFT", NEEDS_X + (j - 1) * 15, 0)
-            -- How many of that role, on the icon's top right corner, from 2 up.
-            for _, icon in ipairs({ row.icons[j], row.needs[j] }) do
-                icon.count = Widgets.text(row, "GameFontHighlightSmall")
-                local font = GameFontHighlightSmall and GameFontHighlightSmall.GetFont
-                    and GameFontHighlightSmall:GetFont()
-                if font and icon.count.SetFont then
-                    icon.count:SetFont(font, 8, "OUTLINE")
-                end
-                icon.count:SetPoint("TOPRIGHT", icon, "TOPRIGHT", 3, 2)
-            end
-        end
-        -- A party's wished classes in the Needs column (paintNeeds).
-        -- Per place a class icon and a role icon of its own: a role icon
-        -- follows the role icon style, a class icon must not.
-        row.wishIcons, row.wishRoles = {}, {}
-        for j = 1, MAX_WISH_ICONS do
-            local icon = row:CreateTexture(nil, "ARTWORK")
-            icon:SetSize(WISH_ICON, WISH_ICON)
-            icon:SetPoint("LEFT", NEEDS_X + (j - 1) * WISH_STEP, 0)
-            icon:Hide()
-            row.wishIcons[j] = icon
-            local role = Widgets.roleIcon(row, "D", WISH_ICON)
-            role:SetPoint("LEFT", NEEDS_X + (j - 1) * WISH_STEP, 0)
-            role:Hide()
-            row.wishRoles[j] = role
-        end
-        row.wishMore = Widgets.text(row, "GameFontDisableSmall")
-        -- Right-click: whisper or invite the player.
-        row:EnableMouse(true)
-        row.hover = row:CreateTexture(nil, "BACKGROUND")
-        row.hover:SetAllPoints()
-        row.hover:SetColorTexture(1, 1, 1, 0.06)
-        row.hover:Hide()
-        row:SetScript("OnEnter", function(self)
-            self.hover:SetShown(self.item ~= nil and self.item.player ~= nil)
-            QueueWindow.showRowTooltip(self, self.item)
-        end)
-        row:SetScript("OnLeave", function(self)
-            self.hover:Hide()
-            if GameTooltip then
-                GameTooltip:Hide()
-            end
-        end)
-        row:SetScript("OnMouseUp", function(self, button)
-            if button == "RightButton" and self.item and self.item.player then
-                QueueWindow.openMenu(self, self.item)
-            end
-        end)
-        -- Fixed columns: roles, needs, name, level, dungeons, time.
-        row.name = Widgets.text(row, "GameFontHighlightSmall")
-        row.name:SetPoint("LEFT", NAME_X, 0)
-        row.name:SetWidth(CLASSES_X - NAME_X - 4)
-        row.badge = row:CreateTexture(nil, "ARTWORK")
-        row.badge:SetSize(BADGE_SIZE, BADGE_SIZE)
-        row.badge:SetPoint("LEFT", NAME_X, 0)
-        row.badge:Hide()
-        row.classIcons = {}
-        for j = 1, MAX_CLASSES do
-            local icon = row:CreateTexture(nil, "ARTWORK")
-            icon:SetSize(CLASS_ICON, CLASS_ICON)
-            icon:SetPoint("LEFT", CLASSES_X + (j - 1) * CLASS_STEP, 0)
-            icon:Hide()
-            row.classIcons[j] = icon
-        end
-        row.name:SetWordWrap(false)
-        row.level = Widgets.text(row, "GameFontHighlightSmall")
-        row.level:SetPoint("LEFT", LEVEL_X, 0)
-        row.level:SetWidth(DUNGEONS_X - LEVEL_X - 4)
-        row.dungeons = Widgets.text(row, "GameFontHighlightSmall")
-        row.dungeons:SetPoint("LEFT", DUNGEONS_X, 0)
-        row.dungeons:SetWidth(ROW_WIDTH - DUNGEONS_X - TIME_WIDTH - SOURCE_WIDTH - 6)
-        row.dungeons:SetWordWrap(false)
-        row.time = Widgets.text(row, "GameFontHighlightSmall", "RIGHT")
-        row.time:SetPoint("RIGHT", -4 - SOURCE_WIDTH, 0)
-        row.source = row:CreateTexture(nil, "ARTWORK")
-        row.source:SetSize(12, 12)
-        row.source:SetPoint("RIGHT", -2, 0)
-        row.time:SetWidth(TIME_WIDTH)
-        for _, column in ipairs({ row.level, row.dungeons, row.time }) do
-            column:SetTextColor(0.75, 0.75, 0.75)
-        end
-        section.rows[i] = row
-    end
-    section.more = Widgets.text(frame, "GameFontDisableSmall")
-    return section
-end
-
--- counts (optional): { T = n, H = n, D = n }; a number shows from 2 up.
--- The Needs column when a party wishes for classes: per open place of a role
--- the classes wished for, else the role (open to any class); four icons,
--- else three and "+n".
-local function paintNeeds(row, wishes)
-    local shown = 0
-    local room = #wishes > MAX_WISH_ICONS and MAX_WISH_ICONS - 1 or #wishes
-    for j, wish in ipairs(wishes) do
-        if j > room then
-            break
-        end
-        if wish.class then
-            row.wishIcons[j]:SetAtlas("classicon-" .. string.lower(wish.class))
-        else
-            Widgets.setRoleIcon(row.wishRoles[j], wish.role)
-        end
-        row.wishIcons[j]:SetShown(wish.class ~= nil)
-        row.wishRoles[j]:SetShown(wish.class == nil)
-        shown = j
-    end
-    for j = shown + 1, MAX_WISH_ICONS do
-        row.wishIcons[j]:Hide()
-        row.wishRoles[j]:Hide()
-    end
-    row.wishMore:SetShown(#wishes > room)
-    if #wishes > room then
-        row.wishMore:SetText("+" .. (#wishes - room))
-        row.wishMore:ClearAllPoints()
-        row.wishMore:SetPoint("LEFT", NEEDS_X + room * WISH_STEP, 0)
-    end
-end
-
-local function paintIcons(icons, roles, counts)
-    local shown = 0
-    for _, role in ipairs(Widgets.ROLES) do
-        if string.find(roles, role, 1, true) then
-            shown = shown + 1
-            Widgets.setRoleIcon(icons[shown], role)
-            icons[shown]:Show()
-            local count = counts and counts[role] or 0
-            icons[shown].count:SetText(count >= 2 and tostring(count) or "")
-            icons[shown].count:Show()
-        end
-    end
-    for j = shown + 1, 3 do
-        icons[j]:Hide()
-        icons[j].count:Hide()
-    end
 end
 
 -- Under the player's class wishes (dungeons) or level limit (dungeons,
@@ -764,51 +532,165 @@ local function unwanted(roles, class, level, rules)
     return L["Your party has no place left for this class."]
 end
 
-local function paintRow(row, item)
-    row.item = item
-    row:SetAlpha(item.unwanted and 0.4 or 1)
-    local name, color = item.name, item.color
-    paintIcons(row.icons, item.roles)
-    if item.wishes then
-        paintIcons(row.needs, "")
-        paintNeeds(row, item.wishes)
-    else
-        paintIcons(row.needs, item.needs or "", item.needCounts)
-        paintNeeds(row, {})
+local function hideTooltip()
+    if GameTooltip then
+        GameTooltip:Hide()
     end
-    row.name:SetText(name)
-    row.name:SetTextColor(color[1], color[2], color[3])
-    -- Before the name: a crown for a group (its row is its leader's name, its
-    -- members' classes in the Classes column), a player's class icon.
-    local group = item.group ~= nil or item.party ~= nil
-    local playerAtlas = not group and item.classes and item.classes[1]
-        and "classicon-" .. string.lower(item.classes[1])
-    local badge = group or (playerAtlas and Widgets.atlasExists(playerAtlas))
-    if group then
-        row.badge:SetTexture("Interface\\GroupFrame\\UI-Group-LeaderIcon")
-    elseif badge then
-        row.badge:SetAtlas(playerAtlas)
-    end
-    row.badge:SetShown(badge and true or false)
-    local indent = badge and BADGE_SIZE + 3 or 0
-    row.name:ClearAllPoints()
-    row.name:SetPoint("LEFT", NAME_X + indent, 0)
-    row.name:SetWidth(CLASSES_X - NAME_X - 4 - indent)
-    local shown = 0
-    for _, class in ipairs(group and item.classes or {}) do
-        local atlas = "classicon-" .. string.lower(class)
-        if shown < MAX_CLASSES and Widgets.atlasExists(atlas) then
-            shown = shown + 1
-            row.classIcons[shown]:SetAtlas(atlas)
-            row.classIcons[shown]:Show()
+end
+
+-- The dungeons (or zones, battlegrounds) of a row as short names, its tags
+-- ("[you]") left out.
+local function areaNames(item)
+    local text = string.gsub(item.dungeonText or "", "^%[.-%]%s*", "")
+    local names = {}
+    for name in string.gmatch(text, "[^,]+") do
+        name = string.gsub(string.gsub(name, "^%s+", ""), "%s+$", "")
+        if name ~= "" then
+            names[#names + 1] = name
         end
     end
-    for j = shown + 1, MAX_CLASSES do
-        row.classIcons[j]:Hide()
+    return names
+end
+
+local function buildPlayerRow(list, i)
+    local DS = ns.DS
+    local row = CreateFrame("Frame", nil, list)
+    row:SetSize(INNER, PLAYER_HEIGHT)
+    row:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -(i - 1) * PLAYER_HEIGHT)
+    DS:Hover(row, "row")
+    row.classIcon = DS:CreateClassIcon(row, "WARRIOR", 28)
+    row.classIcon:SetPoint("LEFT", 4, 0)
+    row.crown = row:CreateTexture(nil, "ARTWORK")
+    row.crown:SetTexture(DS.assets.leader)
+    row.crown:SetSize(19, 19)
+    row.crown:SetPoint("CENTER", row.classIcon, "CENTER")
+    row.name = DS:Text(row, "rowName", "")
+    row.name:SetPoint("TOPLEFT", row.classIcon, "TOPRIGHT", DS.space.m, 1)
+    -- The roles they can play in a column of their own left of the level,
+    -- side by side and lined up at its right.
+    row.roleIcons = {}
+    for _, role in ipairs(Widgets.ROLES) do
+        row.roleIcons[role] = DS:CreateRoleIcon(row, role, ROLE_ICON)
     end
-    row.level:SetText(item.levelText or (item.level and tostring(item.level)) or "")
-    row.dungeons:SetText(item.dungeonText)
-    row.time:SetText(item.time)
+    row.sub = DS:Text(row, "caption", "")
+    row.sub:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -2)
+    row.pills = {}
+    -- Fits an open place but waits, further from the dungeon: "Far · 0:20".
+    row.heldPill = DS:CreateTag(row, "", "levelHard")
+    row.heldPill:SetPoint("LEFT", row.sub, "RIGHT", 6, 0)
+    row.heldPill:Hide()
+    -- At the right: "Lvl 14" over the time waited, then where they come from.
+    row.source = row:CreateTexture(nil, "ARTWORK")
+    row.source:SetSize(20, 20)
+    row.source:SetPoint("RIGHT", 0, 0)
+    row.level = DS:Text(row, "smallBold", "")
+    row.level:SetJustifyH("RIGHT")
+    row.level:SetPoint("BOTTOMRIGHT", row, "RIGHT", -28, 1)
+    row.time = DS:Text(row, "small", "")
+    DS:SetTextColor(row.time, "textDim")
+    row.time:SetJustifyH("RIGHT")
+    row.time:SetPoint("TOPRIGHT", row, "RIGHT", -28, -2)
+    row:EnableMouse(true)
+    -- The wheel over a row scrolls the list.
+    row:EnableMouseWheel(true)
+    row:SetScript("OnMouseWheel", function(_, delta)
+        list:GetScript("OnMouseWheel")(list, delta)
+    end)
+    row:SetScript("OnEnter", function(self)
+        QueueWindow.showRowTooltip(self, self.item)
+    end)
+    row:SetScript("OnLeave", hideTooltip)
+    row:SetScript("OnMouseUp", function(self, button)
+        if button == "RightButton" and self.item and self.item.player then
+            QueueWindow.openMenu(self, self.item)
+        end
+    end)
+    return row
+end
+
+local PILL_GAP = 6
+
+local function pillAt(owner, i, text, color)
+    local pill = owner.pills[i] or ns.DS:CreateTag(owner, "", color or "goldMuted")
+    owner.pills[i] = pill
+    pill:SetText(text)
+    return pill
+end
+
+-- The names as pills after `after`, as many as fit in `room` pixels (at
+-- most MAX_PILLS), the rest as "+2".
+local function paintPills(owner, after, names, color, room)
+    local used, count = 0, 0
+    for i = 1, math.min(#names, MAX_PILLS) do
+        local width = PILL_GAP + (pillAt(owner, i, names[i], color):GetWidth() or 30)
+        -- Room for the "+N" after it while more are left.
+        local rest = i < #names and (PILL_GAP + (pillAt(owner, i + 1, "+" .. (#names - i), color):GetWidth() or 24))
+            or 0
+        if room and used + width + rest > room then
+            break
+        end
+        used, count = used + width, i
+    end
+    local previous = after
+    for i = 1, math.max(count + 1, #owner.pills) do
+        local text = (i <= count and names[i]) or (i == count + 1 and #names > count and ("+" .. (#names - count)))
+        local pill = owner.pills[i]
+        if text then
+            pill = pillAt(owner, i, text, color)
+            pill:ClearAllPoints()
+            pill:SetPoint("LEFT", previous, "RIGHT", PILL_GAP, 0)
+            pill:Show()
+            previous = pill
+        elseif pill then
+            pill:Hide()
+        end
+    end
+end
+
+-- A player: the roles they can play, class icon, name in the class colour,
+-- the class and their dungeons under it, level and time waiting.
+local function paintPlayerRow(row, item)
+    row.item = item
+    row:SetAlpha(item.unwanted and 0.4 or 1)
+    local roles = {}
+    for _, role in ipairs(Widgets.ROLES) do
+        local plays = string.find(item.roles or "", role, 1, true) ~= nil
+        row.roleIcons[role]:SetShown(plays)
+        if plays then
+            roles[#roles + 1] = role
+        end
+    end
+    for i, role in ipairs(roles) do
+        local icon = row.roleIcons[role]
+        icon:ClearAllPoints()
+        icon:SetPoint("RIGHT", row, "RIGHT", -(ROLES_RIGHT + (#roles - i) * ROLE_STEP), 0)
+    end
+    local class = item.classes and item.classes[1]
+    local party = item.party ~= nil
+    row.classIcon:SetShown(class ~= nil and not party)
+    row.crown:SetShown(party)
+    if class and not party then
+        row.classIcon:SetClass(class)
+    end
+    row.name:SetText(item.name)
+    row.name:SetTextColor(item.color[1], item.color[2], item.color[3])
+    row.name:SetWidth(math.min(math.ceil(row.name:GetStringWidth() or 121) + 2,
+        INNER - 45 - ROLES_RIGHT - 3 * ROLE_STEP - 9))
+    local className = class and ns.Spec.className(class) or ""
+    row.sub:SetText(party and L["Party"] or className)
+    -- Up to the role icons: from the class line's end to theirs, with a gap.
+    local left = 4 + 28 + ns.DS.space.m + math.ceil(row.sub:GetStringWidth() or 0)
+    local right = INNER - ROLES_RIGHT - #roles * ROLE_STEP - ns.DS.space.m
+    local held = item.held
+    row.heldPill:SetShown(held ~= nil)
+    if held then
+        row.heldPill:SetText(string.format(L["Far · %s"], Widgets.formatTime(held.left)))
+        left = left + 6 + (row.heldPill:GetWidth() or 0)
+    end
+    paintPills(row, held and row.heldPill or row.sub, areaNames(item), nil, right - left)
+    local level = item.levelText or (item.level and tostring(item.level))
+    row.level:SetText(level and string.format(L["Lvl %s"], level) or "")
+    row.time:SetText(item.time or "")
     local source = SOURCES[item.source]
     row.source:SetShown(source ~= nil)
     if source then
@@ -818,146 +700,232 @@ local function paintRow(row, item)
     row:Show()
 end
 
--- Shows a window of the section's rows starting at its scroll offset;
--- the mouse wheel scrolls. Returns the new y.
--- "5 tanks, 2 healers, 16 DPS" for players; "2 need a tank, 12 need DPS"
--- for groups: what a folded table holds.
-local function summarize(section, items)
-    local counts = { T = 0, H = 0, D = 0 }
-    for _, item in ipairs(items) do
-        local letters = section.kind == "groups" and (item.needs or "") or item.roles
-        for _, role in ipairs(Widgets.ROLES) do
-            if string.find(letters, role, 1, true) then
-                counts[role] = counts[role] + 1
-            end
+local function buildGroupCard(list)
+    local DS = ns.DS
+    local S = DS.space
+    local card = CreateFrame("Frame", nil, list)
+    card:SetSize(INNER - 10, CARD_HEIGHT)
+    card.box = DS:Box(card, "card", "bright", "card")
+    card.glow = DS:GlowBox(card, "gold", DS.alpha.glow)
+    card.crown = card:CreateTexture(nil, "ARTWORK")
+    card.crown:SetTexture(DS.assets.leader)
+    card.crown:SetSize(16, 16)
+    card.crown:SetPoint("TOPLEFT", CARD_PAD, -CARD_PAD)
+    card.leader = DS:Text(card, "rowName", "")
+    card.leader:SetPoint("LEFT", card.crown, "RIGHT", S.m, 0)
+    -- How many more are in the group: a badge with the users icon.
+    card.extra = CreateFrame("Frame", nil, card)
+    card.extra:SetHeight(DS.size.countBadge)
+    card.extra.box = DS:Box(card.extra, "control", "strong", "large")
+    card.extra.icon = card.extra:CreateTexture(nil, "ARTWORK")
+    card.extra.icon:SetTexture(DS.assets.users)
+    card.extra.icon:SetSize(DS.size.countBadgeIcon, DS.size.countBadgeIcon)
+    card.extra.icon:SetPoint("LEFT", S.m, 0)
+    card.extra.icon:SetVertexColor(DS:Color("goldMuted"))
+    card.extra.text = DS:Text(card.extra, "smallBold", "")
+    DS:SetTextColor(card.extra.text, "text")
+    card.extra.text:SetPoint("LEFT", card.extra.icon, "RIGHT", S.s, 0)
+    card.extra:SetPoint("LEFT", card.leader, "RIGHT", S.m, 0)
+    card.needsYou = DS:CreatePill(card, "Needs you", "gold")
+    card.needsYou:SetText(string.upper(L["Needs you"]))
+    card.needsYou:SetPoint("TOPRIGHT", -CARD_PAD, -CARD_PAD)
+    card.dungeon = DS:Text(card, "cardTitle", "")
+    DS:SetTextColor(card.dungeon, "gold")
+    card.dungeon:SetPoint("TOPLEFT", card.crown, "BOTTOMLEFT", 0, -15)
+    card.range = DS:Text(card, "smallBold", "")
+    card.range:SetPoint("LEFT", card.dungeon, "RIGHT", S.m, 0)
+    card.hasLabel = DS:Text(card, "tiny", string.upper(L["Has"]))
+    DS:SetTextColor(card.hasLabel, "textDim")
+    card.hasLabel:SetPoint("TOPLEFT", card.dungeon, "BOTTOMLEFT", 0, -15)
+    card.needLabel = DS:Text(card, "tiny", string.upper(L["Needs"]))
+    DS:SetTextColor(card.needLabel, "textDim")
+    card.needLabel:SetPoint("TOPLEFT", card.hasLabel, "BOTTOMLEFT", 0, -15)
+    card.hasItems, card.needItems = {}, {}
+    local line = card:CreateTexture(nil, "BORDER")
+    line:SetColorTexture(DS:Color("line"))
+    line:SetHeight(1)
+    line:SetPoint("BOTTOMLEFT", 15, 36)
+    line:SetPoint("BOTTOMRIGHT", -15, 36)
+    card.footer = DS:Text(card, "small", "")
+    card.footer:SetPoint("BOTTOMLEFT", 15, 15)
+    card.source = card:CreateTexture(nil, "ARTWORK")
+    card.source:SetSize(10, 10)
+    card.source:SetPoint("BOTTOMRIGHT", -15, 16)
+    card:EnableMouse(true)
+    -- The wheel over a card scrolls the cards.
+    card:EnableMouseWheel(true)
+    card:SetScript("OnMouseWheel", function(_, delta)
+        local area = sections.cardScroll
+        area:GetScript("OnMouseWheel")(area, delta)
+    end)
+    card:SetScript("OnEnter", function(self)
+        QueueWindow.showRowTooltip(self, self.item)
+    end)
+    card:SetScript("OnLeave", hideTooltip)
+    card:SetScript("OnMouseUp", function(self, button)
+        if button == "RightButton" and self.item and self.item.player then
+            QueueWindow.openMenu(self, self.item)
         end
-    end
-    local words = ns.WindowParts.ROLE_COUNTS
-    if section.kind == "groups" then
-        words = ns.Locale.mark({ T = { "%d need a tank", "%d need a tank" },
-            H = { "%d need a healer", "%d need a healer" }, D = { "%d need DPS", "%d need DPS" } })
-    end
-    local parts = {}
-    for _, role in ipairs(Widgets.ROLES) do
-        if counts[role] > 0 then
-            parts[#parts + 1] = ns.Locale.count(counts[role], words[role][1], words[role][2])
-        end
-    end
-    return #parts > 0 and ("·  " .. table.concat(parts, ", ")) or ""
+    end)
+    return card
 end
 
-local function fillSection(section, y, items, empty)
-    section.items = items
-    local ROWS = section.maxRows
-    section.offset = math.min(section.offset, math.max(0, #items - ROWS))
-    section.caption:ClearAllPoints()
-    section.caption:SetPoint("TOPLEFT", frame, "TOPLEFT", ROW_LEFT, y - 2)
-    local folded = #items > 0 and isFolded(section)
-    section.caption.icon:SetShown(#items > 0)
-    section.caption.icon:SetTexture(folded and "Interface\\Buttons\\UI-PlusButton-Up"
-        or "Interface\\Buttons\\UI-MinusButton-Up")
-    local faded = false
-    for _, item in ipairs(items) do
-        faded = faded or (item.unwanted and true or false)
+local function cardItem(card, items, i)
+    local item = items[i]
+    if item then
+        return item
     end
-    section.summary:SetText(folded and summarize(section, items)
-        or (faded and ("·  " .. L["faded: outside your limits"])) or "")
-    local room = section.caption:GetWidth()
-    if type(room) == "number" then
-        section.summary:SetWidth(math.max(1, room - 23 - math.ceil(section.header:GetStringWidth() or 0)))
+    local DS = ns.DS
+    item = CreateFrame("Frame", nil, card)
+    item:SetSize(91, 19)
+    item.icon = item:CreateTexture(nil, "ARTWORK")
+    item.icon:SetSize(19, 19)
+    item.icon:SetPoint("LEFT")
+    item.text = DS:Text(item, "small", "")
+    item.text:SetPoint("LEFT", item.icon, "RIGHT", 6, 0)
+    items[i] = item
+    return item
+end
+
+-- A class the group has: its round icon with a ring in the class colour,
+-- and its name.
+local function hasItem(card, i)
+    local item = card.hasItems[i]
+    if item then
+        return item
     end
-    if folded then
-        section.line:Hide()
-        section.area:Hide()
-        section.more:Hide()
-        for _, header in ipairs(section.columns) do
-            header:Hide()
+    local DS = ns.DS
+    item = CreateFrame("Frame", nil, card)
+    item:SetSize(91, 19)
+    item.icon = DS:CreateClassIcon(item, "WARRIOR", 19)
+    item.icon:SetPoint("LEFT")
+    item.text = DS:Text(item, "small", "")
+    item.text:SetPoint("LEFT", item.icon, "RIGHT", 6, 0)
+    card.hasItems[i] = item
+    return item
+end
+
+-- The dungeon a group is for, by name: its first one.
+local function groupDungeon(item)
+    local ids = (item.group and item.group.dungeons) or (item.party and item.party.dungeons) or {}
+    local id = ids[1]
+    local dungeon = id and Dungeons.get(id)
+    return dungeon, dungeon and Dungeons.name(id) or (areaNames(item)[1] or "")
+end
+
+-- A group: leader, the dungeon and its levels, the classes it has, the
+-- roles it needs (the player's own in gold, "Needs you"), level and time.
+local function paintGroupCard(card, item, mine)
+    local DS = ns.DS
+    card.item = item
+    card:SetAlpha(item.unwanted and 0.4 or 1)
+    -- The leader, and how many more are in the group in a quieter colour.
+    local leader, extra = string.match(item.name or "", "^(.-)%s+(%+%d+)$")
+    card.leader:SetText(leader or item.name or "")
+    card.leader:SetTextColor(item.color[1], item.color[2], item.color[3])
+    card.extra.text:SetText(extra or "")
+    card.extra:SetWidth(DS.space.m + DS.size.countBadgeIcon + DS.space.s
+        + math.ceil(card.extra.text:GetStringWidth() or 0) + DS.space.m + 2)
+    card.extra:SetShown(extra ~= nil)
+    local dungeon, name = groupDungeon(item)
+    card.dungeon:SetText(name)
+    card.range:SetShown(dungeon ~= nil)
+    if dungeon then
+        card.range:SetText(Dungeons.rangeText(dungeon))
+        DS:SetTextColor(card.range, DS:LevelColorName(ns.Party.playerLevel(), dungeon.min, dungeon.max))
+    end
+    -- One after the other, a little room between them.
+    local classes = item.classes or {}
+    local previous
+    for i = 1, math.max(#classes, #card.hasItems) do
+        local class = classes[i]
+        if class and i <= 3 then
+            local entry = hasItem(card, i)
+            entry:ClearAllPoints()
+            if previous then
+                entry:SetPoint("LEFT", previous.text, "RIGHT", 11, 0)
+            else
+                entry:SetPoint("LEFT", card.hasLabel, "LEFT", 48, 0)
+            end
+            entry.icon:SetClass(class)
+            entry.text:SetText(ns.Spec.className(class))
+            entry.text:SetTextColor(DS:ClassColor(class))
+            entry:Show()
+            previous = entry
+        elseif card.hasItems[i] then
+            card.hasItems[i]:Hide()
         end
-        return y - 26
     end
-    section.area:Show()
-    section.more:Show()
-    y = y - 20
-    -- "Needs" only heads a table that holds a party or group; its space
-    -- stays, so the columns of all tables line up.
-    local anyNeeds = false
-    for _, item in ipairs(items) do
-        anyNeeds = anyNeeds or (item.needs or "") ~= ""
-    end
-    -- An empty table is just its caption and a line of text.
-    local listed = #items > 0 and section.area:IsShown()
-    section.line:SetShown(listed)
-    for _, header in ipairs(section.columns) do
-        header:SetShown(listed and not header.unused and (header.column.sort ~= "needs" or anyNeeds))
-        header:ClearAllPoints()
-        if header.column.right then
-            header:SetPoint("TOPRIGHT", frame, "TOPLEFT", ROW_LEFT + ROW_WIDTH - 4 - SOURCE_WIDTH, y)
-        else
-            header:SetPoint("TOPLEFT", frame, "TOPLEFT", ROW_LEFT + header.column.x, y)
+    local needsYou, shown = false, 0
+    -- A party's wished classes first, each with its class icon.
+    for _, wish in ipairs(item.wishes or {}) do
+        if wish.class and shown < 3 then
+            shown = shown + 1
+            local entry = cardItem(card, card.needItems, shown)
+            entry:ClearAllPoints()
+            if shown > 1 then
+                entry:SetPoint("LEFT", card.needItems[shown - 1].text, "RIGHT", 11, 0)
+            else
+                entry:SetPoint("LEFT", card.needLabel, "LEFT", 48, 0)
+            end
+            DS:SetClassIcon(entry.icon, wish.class)
+            entry.icon:SetSize(19, 19)
+            entry.text:SetText(ns.Spec.className(wish.class))
+            entry.text:SetTextColor(DS:ClassColor(wish.class))
+            entry.wish = wish.class
+            entry:Show()
         end
     end
-    section.line:ClearAllPoints()
-    section.line:SetPoint("TOPLEFT", frame, "TOPLEFT", ROW_LEFT, y - 17)
-    section.line:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -(WIDTH - ROW_LEFT - ROW_WIDTH) + 2, y - 17)
-    if listed then
-        y = y - 21
-    end
-    local visible = math.min(#items, ROWS)
-    section.area:ClearAllPoints()
-    section.area:SetPoint("TOPLEFT", frame, "TOPLEFT", ROW_LEFT, y)
-    section.area:SetHeight(math.max(1, visible) * ROW_HEIGHT)
-    for i, row in ipairs(section.rows) do
-        local item = items[section.offset + i]
-        if item and i <= visible then
-            paintRow(row, item)
-        else
-            row:Hide()
+    for _, role in ipairs(Widgets.ROLES) do
+        local count = item.needCounts and item.needCounts[role] or 0
+        for _, wish in ipairs(item.wishes or {}) do
+            if wish.class and wish.role == role then
+                count = count - 1
+            end
+        end
+        if string.find(item.needs or "", role, 1, true) and count > 0 and shown < 3 then
+            shown = shown + 1
+            local entry = cardItem(card, card.needItems, shown)
+            entry:ClearAllPoints()
+            if shown > 1 then
+                entry:SetPoint("LEFT", card.needItems[shown - 1].text, "RIGHT", 11, 0)
+            else
+                entry:SetPoint("LEFT", card.needLabel, "LEFT", 48, 0)
+            end
+            Widgets.setRoleIcon(entry.icon, role)
+            -- WoW's role art has room around the figure: drawn larger, it
+            -- looks as big as the round class icons.
+            entry.icon:SetSize(NEED_ICON, NEED_ICON)
+            entry.wish = nil
+            entry.text:SetText(Widgets.roleName(role) .. (count > 1 and (" ×" .. count) or ""))
+            local isMine = mine and string.find(mine, role, 1, true) ~= nil
+            DS:SetTextColor(entry.text, isMine and "gold" or "text")
+            needsYou = needsYou or isMine
+            entry:Show()
         end
     end
-    local scrolls = #items > ROWS
-    local bar = section.bar
-    section.track:SetShown(scrolls and not bar)
-    section.thumb:SetShown(scrolls and not bar)
-    if bar then
-        bar:SetShown(scrolls)
+    for i = shown + 1, #card.needItems do
+        card.needItems[i]:Hide()
     end
-    if scrolls and bar then
-        local most = #items - ROWS
-        bar:ClearAllPoints()
-        bar:SetPoint("TOPRIGHT", section.area, "TOPRIGHT", 0, 0)
-        bar:SetHeight(visible * ROW_HEIGHT)
-        -- Setting it calls back with the same place: not a scroll.
-        section.painting = true
-        bar:SetVisibleExtentPercentage(ROWS / #items)
-        bar:SetPanExtentPercentage(1 / most)
-        bar:SetScrollPercentage(section.offset / most)
-        section.painting = false
-    elseif scrolls then
-        local height = visible * ROW_HEIGHT
-        local thumb = math.max(12, height * ROWS / #items)
-        section.track:ClearAllPoints()
-        section.track:SetPoint("TOPRIGHT", section.area, "TOPRIGHT", 0, 0)
-        section.track:SetHeight(height)
-        section.thumb:ClearAllPoints()
-        section.thumb:SetPoint("TOPRIGHT", section.area, "TOPRIGHT", 0,
-            -(height - thumb) * section.offset / (#items - ROWS))
-        section.thumb:SetHeight(thumb)
+    card.needLabel:SetShown(shown > 0)
+    card:SetHeight(shown > 0 and CARD_HEIGHT or CARD_HEIGHT - NEED_ROW)
+    card.needsYou:SetShown(needsYou)
+    local level = item.levelText or (item.level and tostring(item.level))
+    card.footer:SetText(level and string.format(L["Lvl %s · waiting %s"], level, item.time or "")
+        or string.format(L["waiting %s"], item.time or ""))
+    -- A group with a place for you has a gold edge; the one Forever Groups
+    -- is asking for your invite glows gold too, as the banner above.
+    local joining = sections.joining and sections.joining == (leader or item.name)
+    card.box:SetEdge((joining or needsYou) and "cardChosen" or "bright")
+    card.glow:SetColor("gold", DS.alpha.glowSuccess)
+    card.glow:SetShown(joining and true or false)
+    local source = SOURCES[item.source]
+    card.source:SetShown(false)
+    if source then
+        card.source:SetTexture(source.texture)
+        card.source:SetTexCoord(unpack(source.coords or { 0, 1, 0, 1 }))
     end
-    y = y - visible * ROW_HEIGHT
-    section.more:ClearAllPoints()
-    section.more:SetPoint("TOPLEFT", frame, "TOPLEFT", ROW_LEFT, y - 2)
-    if #items == 0 then
-        section.more:SetText(L[empty])
-    elseif scrolls then
-        section.more:SetText(string.format(L["%d-%d of %d, scroll for more"], section.offset + 1,
-            section.offset + visible, #items))
-    else
-        section.more:SetText("")
-    end
-    if section.more:GetText() ~= "" then
-        y = y - 18
-    end
-    return y - 10
+    card:Show()
 end
 
 local ROLE_ORDER = { T = 1, H = 2, D = 3 }
@@ -1006,13 +974,20 @@ local COMPARE = {
 local NEAR_LEVELS = 3
 local FILTER_KEYS = { players = { "roles", "classes", "near" }, groups = { "needs", "myClass", "near" } }
 
+-- The filters, kept in db.whoFilter once the player changes one.
+local unsaved
+
 local function filters()
     local db = ns.db
-    if not db.whoFilter then
+    if not db.whoFilter and db.queueRoles then
         db.whoFilter = { players = { roles = db.queueRoles }, groups = { needs = db.queueRoles } }
         db.queueRoles = nil
     end
-    return db.whoFilter
+    if db.whoFilter then
+        return db.whoFilter
+    end
+    unsaved = unsaved or { players = {}, groups = {} }
+    return unsaved
 end
 
 local function sectionFilter(sectionKey)
@@ -1294,7 +1269,7 @@ local function queueItems(rules)
             end
         end
         items[#items + 1] = { roles = roles, needs = needs, roleCounts = roleCounts, needCounts = letterCounts(needs),
-            name = name, dungeonText = dungeonText, source = "addon",
+            name = name, dungeonText = dungeonText, areas = { ids = entry.dungeons }, source = "addon",
             wishes = #entry.members > 1 and mode == "dungeons" and wishesOf(entry.compose, needs) or nil,
             compose = entry.compose,
             player = menu and entry.id or nil, party = #entry.members > 1 and entry or nil,
@@ -1303,7 +1278,8 @@ local function queueItems(rules)
             unwanted = #entry.members == 1 and entry.id ~= ns.selfName
                 and unwanted(roles, (ns.Specs.decode(entry.spec)), entry.members[1].level, rules),
             classes = queuedClasses(entry),
-            color = entry.id == ns.selfName and { 1, 0.82, 0 } or { Widgets.classColor(ns.Specs.decode(entry.spec)) } }
+            color = entry.id == ns.selfName and { ns.DS:Color("gold") }
+                or { Widgets.classColor(ns.Specs.decode(entry.spec)) } }
     end
     return items
 end
@@ -1346,6 +1322,7 @@ local function groupFinderItems(rules)
         if not (mode == "dungeons" and ns.Filler.hidden(listing)) then
             items[#items + 1] = { roles = listing.roles, needs = "", name = listing.name, listing = listing,
                 source = "finder",
+                areas = { ids = listing.dungeons, zones = listing.zones, battlegrounds = listing.battlegrounds },
                 dungeonText = areaText(listing.dungeons, listing.zones, listing.battlegrounds), player = listing.name,
                 time = Widgets.formatTime(listing.age or 0), waited = listing.age or 0,
                 level = listing.level, unwanted = unwanted(listing.roles, listing.classToken, listing.level, rules),
@@ -1450,9 +1427,26 @@ function QueueWindow.showRowTooltip(row, item)
     if not GameTooltip or not item then
         return
     end
-    GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+    -- Left of the card or row: the column sits at the window's right edge,
+    -- where a tooltip on the right would be pushed back over it.
+    GameTooltip:SetOwner(row, "ANCHOR_NONE")
+    GameTooltip:ClearAllPoints()
+    GameTooltip:SetPoint("TOPRIGHT", row, "TOPLEFT", -8, 0)
     if not item.party and not item.group then
         GameTooltip:SetText(item.name, unpack(item.color))
+        local areas = item.areas and areaFull(item.areas) or ""
+        if areas ~= "" then
+            GameTooltip:AddLine(areas, 1, 0.82, 0, true)
+        end
+        local held = item.held
+        if held then
+            local wait = Widgets.formatTime(held.left)
+            local name = Dungeons.name(held.dungeon)
+            GameTooltip:AddLine(held.steps and string.format(L["%d zones from %s: Forever Groups waits %s more for "
+                .. "someone closer, then invites them."], held.steps, name, wait)
+                or string.format(L["Far from %s: Forever Groups waits %s more for someone closer, then invites "
+                .. "them."], name, wait), 1, 0.55, 0.24, true)
+        end
         if comment then
             GameTooltip:AddLine("\"" .. comment .. "\"", 1, 1, 1, true)
         end
@@ -1597,42 +1591,6 @@ function QueueWindow.openMenu(row, item)
     ns.PlayerMenu.open(row, item.player, { first = request, whisperLabel = "Whisper leader", noInvite = true })
 end
 
-local function refreshSortBar()
-    for _, section in ipairs({ sections.groups, sections.players }) do
-        local key, reverse = sortOf(section.key)
-        for _, header in ipairs(section.columns) do
-            local active = header.sort ~= nil and header.sort == key
-            if active then
-                header.label:SetTextColor(1, 0.82, 0)
-                local down = (header.column.descending or false) ~= reverse
-                header.arrow:SetTexture(down and "Interface\\Buttons\\Arrow-Down-Up"
-                    or "Interface\\Buttons\\Arrow-Up-Up")
-                header.arrow.down = down
-                local offset = (header.label:GetStringWidth() or 0) + 1
-                header.arrow:ClearAllPoints()
-                if header.column.right then
-                    header.arrow:SetPoint("RIGHT", header, "RIGHT", -offset, 0)
-                else
-                    header.arrow:SetPoint("LEFT", header, "LEFT", offset, 0)
-                end
-            else
-                header.label:SetTextColor(0.85, 0.85, 0.85)
-            end
-            header.arrow:SetShown(active)
-        end
-    end
-end
-
--- "Players (27)", with how many of them are in Forever Groups' queue when the
--- Group Finder's are there too.
-local function caption(word, count, fromAddon, withFinder)
-    local addon = withFinder and fromAddon > 0 and ("  ·  " .. string.format(L["%d in Forever Groups"], fromAddon))
-        or ""
-    return string.format("%s (%d%s)", L[word], count, addon)
-end
-
--- Forever Groups' and the Group Finder's rows in one list; a player in both
--- shows once, from Forever Groups.
 local function combined(addon, finder, nameOf)
     local list, seen = {}, {}
     for _, item in ipairs(addon) do
@@ -1645,16 +1603,6 @@ local function combined(addon, finder, nameOf)
         end
     end
     return list
-end
-
-local function countAddon(items)
-    local count = 0
-    for _, item in ipairs(items) do
-        if item.source == "addon" then
-            count = count + 1
-        end
-    end
-    return count
 end
 
 -- Shows the subject of the main window's page, also when that page changed
@@ -1672,26 +1620,190 @@ function setMode(tab)
     end
 end
 
+-- The list of the tab shown, from its scroll offset; returns nothing.
+-- Groups: every card in a scrolling area, the last ones cut off where the
+-- column ends, so it shows there are more.
+local function paintCards(items)
+    local area = sections.cardScroll
+    local mine = not partyLeads() and myRoles and myRoles() or nil
+    local y = 10
+    for i = 1, math.max(#items, #sections.cards) do
+        local item = items[i]
+        if item then
+            local card = sections.cards[i] or buildGroupCard(area.content)
+            sections.cards[i] = card
+            paintGroupCard(card, item, mine)
+            card:ClearAllPoints()
+            card:SetPoint("TOPLEFT", area.content, "TOPLEFT", 10, -y)
+            y = y + (card:GetHeight() or CARD_HEIGHT) + CARD_GAP
+        elseif sections.cards[i] then
+            sections.cards[i]:Hide()
+        end
+    end
+    area:SetContentHeight(#items > 0 and (y - CARD_GAP + 10) or 1)
+end
+
+local function paintList(items, empty)
+    local list = sections.list
+    local groups = sections.tab == "groups"
+    sections.cardScroll:SetShown(groups)
+    -- Only the list shown takes the mouse wheel.
+    list:EnableMouseWheel(not groups)
+    if sections.cardScroll.bar and not groups then
+        sections.cardScroll.bar:Hide()
+    end
+    if groups then
+        paintCards(items)
+        for _, row in ipairs(sections.rows) do
+            row:Hide()
+        end
+        if sections.bar then
+            sections.bar:Hide()
+        end
+        sections.more:Hide()
+        sections.items, sections.room = items, #items
+        sections.empty:SetShown(#items == 0)
+        sections.empty:SetText(L[empty])
+        return
+    end
+    local step = PLAYER_HEIGHT
+    local room = math.max(1, math.floor((list:GetHeight() or 440) / step))
+    sections.room = room
+    sections.items = items
+    sections.offset = math.max(0, math.min(sections.offset, #items - room))
+    local visible = math.min(room, #items - sections.offset)
+    for i = 1, math.max(visible, #sections.rows) do
+        local item = i <= visible and items[sections.offset + i] or nil
+        if item then
+            local row = sections.rows[i] or buildPlayerRow(list, i)
+            sections.rows[i] = row
+            paintPlayerRow(row, item)
+        elseif sections.rows[i] then
+            sections.rows[i]:Hide()
+        end
+    end
+    sections.empty:SetShown(#items == 0)
+    sections.empty:SetText(L[empty])
+    local scrolls = #items > room
+    sections.more:SetShown(scrolls)
+    if scrolls then
+        sections.more:SetText(string.format(L["%d-%d of %d, scroll for more"], sections.offset + 1,
+            sections.offset + visible, #items))
+    end
+    local bar = sections.bar
+    if bar then
+        bar:SetShown(scrolls)
+        if scrolls then
+            local most = #items - room
+            sections.painting = true
+            bar:SetVisibleExtentPercentage(room / #items)
+            bar:SetPanExtentPercentage(1 / most)
+            bar:SetScrollPercentage(sections.offset / most)
+            sections.painting = false
+        end
+    end
+end
+
+-- "4 tanks", "0 healers", "9 DPS": who of the players listed can play what;
+-- a role nobody can play is shown in red.
+local function paintSummary(players)
+    local DS = ns.DS
+    local counts = { T = 0, H = 0, D = 0 }
+    for _, item in ipairs(players) do
+        for _, role in ipairs(Widgets.ROLES) do
+            if string.find(item.roles or "", role, 1, true) then
+                counts[role] = counts[role] + 1
+            end
+        end
+    end
+    local words = ns.WindowParts.ROLE_COUNTS
+    for _, role in ipairs(Widgets.ROLES) do
+        local cell = sections.summary.cells[role]
+        local count = counts[role]
+        local text = ns.Locale.count(count, words[role][1], words[role][2])
+        local number, rest = string.match(text, "^(%d+)%s*(.*)$")
+        cell.number:SetText(number or text)
+        cell.word:SetText(number and rest or "")
+        DS:SetTextColor(cell.number, "text")
+        DS:SetTextColor(cell.word, "textMuted")
+        cell.box:SetSurface({ DS.roles[role].color, DS.alpha.roleCell })
+        -- Icon, number and word centred in the cell together.
+        local width = 20 + 7 + (cell.number:GetStringWidth() or 8) + 4 + (cell.word:GetStringWidth() or 30)
+        cell.icon:ClearAllPoints()
+        cell.icon:SetPoint("LEFT", cell, "CENTER", -width / 2, 0)
+    end
+end
+
+-- The banner under the title while Forever Groups asks a group to invite the
+-- player (ns.SeekStatus "joining"); the rest shows in the window's middle.
+local function paintBanner()
+    local seek = mode == "dungeons" and ns.SeekStatus.current() or nil
+    local banner = sections.banner
+    local joining = seek and seek.kind == "joining" and seek or nil
+    sections.joining = joining and joining.leader or nil
+    if not joining then
+        banner:Hide()
+        QueueWindow.moveBody(0)
+        sections.seekKind = nil
+        return
+    end
+    local height = banner:SetContent(L["Joining a group"],
+        string.format(L["%s's group needs a %s. Forever Groups is asking for your invite. Waiting for the "
+            .. "leader."], joining.leader, Widgets.roleName(joining.role)), "gold")
+    banner:Show()
+    QueueWindow.moveBody(height + 15)
+    -- The Groups tab once, when joining starts: the group being joined is there.
+    if sections.seekKind ~= "joining" then
+        sections.tab = "groups"
+        sections.offset = 0
+    end
+    sections.seekKind = "joining"
+end
+
+-- Nothing ticked on the Dungeons or Quests tab: "It's quiet here" in place
+-- of the counts, tabs and lists, whoever is around (the column shows who
+-- looks for what the player wants to do), with Lead a group for a solo
+-- player who would join. Returns whether it shows.
+local function paintQuiet()
+    local W = ns.WindowParts
+    local state = ns.Party.state()
+    local quests = mode == "quests"
+    local ticked = next(quests and QueueWindow.wantedQuests() or QueueWindow.wantedDungeons()) ~= nil
+    local quiet = (mode == "dungeons" or quests) and not ticked and not sections.joining
+        and not W.searching(mode) and (state == "solo" or state == "leader")
+    for _, widget in ipairs({ sections.summary, sections.tabs, sections.tabsLine, sections.list }) do
+        widget:SetShown(not quiet)
+    end
+    if sections.filter then
+        sections.filter:SetShown(not quiet)
+    end
+    sections.quiet:SetShown(quiet)
+    if not quiet then
+        return false
+    end
+    sections.cardScroll:Hide()
+    sections.empty:Hide()
+    sections.more:Hide()
+    if sections.bar then
+        sections.bar:Hide()
+    end
+    sections.quiet.text:SetText(L[quests and "Tick one or more quests to see who is looking for them."
+        or "Tick one or more dungeons to see who is looking for them."])
+    sections.quiet.lead:SetShown(state == "solo" and not W.wantsLead(mode))
+    sections.total = 0
+    return true
+end
+
 function QueueWindow.refresh()
-    if not frame or not frame:IsShown() then
+    if not frame or not frame:IsVisible() then
         return
     end
     setMode(ns.WindowParts.currentTab())
-    refreshSortBar()
+    paintBanner()
     local quests = mode == "quests"
     local battlegrounds = mode == "battlegrounds"
     -- With WoW's Group Finder turned off only Forever Groups players are shown.
     local useFinder = ns.Features.groupFinder()
-    for _, section in ipairs({ sections.groups, sections.players }) do
-        for _, header in ipairs(section.columns) do
-            if header.column.label == "Dungeons" then
-                header.label:SetText(L[(mode == "battlegrounds" and "Battleground")
-                    or (not quests and "Dungeons") or (useFinder and "Zone" or "Quests")])
-            elseif header.column.label == "Classes" then
-                header.unused = section == sections.players
-            end
-        end
-    end
     sections.refresh:SetShown(useFinder)
     sections.note:SetShown(useFinder)
     local rules = limits()
@@ -1708,7 +1820,7 @@ function QueueWindow.refresh()
         if mode == "dungeons" and ns.LfgList.isSearching() then
             sections.note:SetText(L["searching..."])
         elseif updatedAt then
-            sections.note:SetText(string.format(L["searched %s ago"], Widgets.formatTime(GetTime() - updatedAt)))
+            sections.note:SetText(string.format(L["%s ago"], Widgets.formatTime(GetTime() - updatedAt)))
         else
             sections.note:SetText(L["not searched yet"])
         end
@@ -1716,27 +1828,50 @@ function QueueWindow.refresh()
     local function leader(item)
         return item.player or item.name
     end
-    local allGroups = sorted(combined(parties, groups, leader), sections.groups.key)
-    local allPlayers = sorted(combined(solo, finder, leader), sections.players.key)
-    local y = -64 - TOP
-    sections.groups.header:SetText(caption("Groups", #allGroups, countAddon(allGroups), useFinder))
+    local allGroups = sorted(combined(parties, groups, leader), "groups")
+    -- The group Forever Groups is joining first, whatever the order.
+    for i, item in ipairs(allGroups) do
+        if sections.joining and leader(item) == sections.joining then
+            table.insert(allGroups, 1, table.remove(allGroups, i))
+            break
+        end
+    end
+    local allPlayers = sorted(combined(solo, finder, leader), "players")
+    local held = mode == "dungeons" and ns.Filler.held() or {}
+    for _, item in ipairs(allPlayers) do
+        item.held = item.source == "finder" and held[item.player or item.name] or nil
+    end
+    if paintQuiet() then
+        return
+    end
+    paintSummary(allPlayers)
+    sections.total = #allPlayers + #allGroups
+    sections.tabs:SetTabCount(1, #allGroups)
+    sections.tabs:SetTabCount(2, #allPlayers)
+    local leads = partyLeads()
+    sections.tabs:SetTabEnabled(1, not leads, "Groups",
+        "Your party leads its own group: it doesn't join other groups. Players shows who could fill your open places.")
+    if leads and sections.tab == "groups" then
+        sections.tab = "players"
+        sections.offset = 0
+    end
+    sections.tabs:Select(sections.tab == "groups" and 1 or 2)
+    paintFilterButton()
     local groupsFiltered, playersFiltered = filterCount("groups") > 0, filterCount("players") > 0
-    y = fillSection(sections.groups, y, allGroups, ns.Locale.mark(
-        (groupsFiltered and "No group matches your filters.")
-        or (not useFinder and "No Forever Groups party is queued right now.")
-        or (quests and "No groups listed in the zones of your quests.")
-        or (battlegrounds and "No groups listed for your battlegrounds.")
-        or "No groups listed for your dungeons."))
-    sections.players.header:SetText(caption("Players", #allPlayers, countAddon(allPlayers), useFinder))
-    y = fillSection(sections.players, y, allPlayers, ns.Locale.mark(
-        (playersFiltered and "Nobody matches your filters.")
-        or (not useFinder and (quests and "Nobody is looking for a questing group right now."
-            or "Nobody is in the Forever Groups queue right now."))
-        or (quests and "Nobody listed in the zones of your quests.")
-        or (battlegrounds and "Nobody listed for your battlegrounds.")
-        or "Nobody listed for your dungeons."))
-    paintFilterBoxes()
-    frame:SetHeight(-y + 10)
+    if sections.tab == "groups" then
+        paintList(allGroups, ns.Locale.mark((groupsFiltered and "No group matches your filters.")
+            or (not useFinder and "No Forever Groups party is queued right now.")
+            or (quests and "No groups listed in the zones of your quests.")
+            or (battlegrounds and "No groups listed for your battlegrounds.")
+            or "No groups listed for your dungeons."))
+    else
+        paintList(allPlayers, ns.Locale.mark((playersFiltered and "Nobody matches your filters.")
+            or (not useFinder and (quests and "Nobody is looking for a questing group right now."
+                or "Nobody is in the Forever Groups queue right now."))
+            or (quests and "Nobody listed in the zones of your quests.")
+            or (battlegrounds and "Nobody listed for your battlegrounds.")
+            or "Nobody listed for your dungeons."))
+    end
 end
 
 local function classLabel(class)
@@ -1778,8 +1913,6 @@ end
 -- (and room for the player's class), and the level of both. A box with a
 -- filter on shows it in gold: the roles and classes as icons, the level range
 -- as numbers.
-local BOXES = { "roles", "classes", "needs", "level" }
-local BOX_GAP = 5
 local MAX_BOX_ICONS = 3
 
 -- The box's text, and whether a filter in it is on: "All roles" without one,
@@ -1826,21 +1959,21 @@ local function boxText(kind)
     return string.format("%s: %d-%d", L["Level"], nearRange()), true
 end
 
-function paintFilterBoxes()
-    for _, kind in ipairs(BOXES) do
-        local box = sections.boxes and sections.boxes[kind]
-        if box then
-            local text, on = boxText(kind)
-            box.label:SetText(text)
-            box.label:SetTextColor(1, on and 0.82 or 1, on and 0 or 1)
-            box.measure:SetText(text)
-            box:SetWidth(math.ceil(box.measure:GetStringWidth() or 0) + Widgets.DROPDOWN_PAD
-                + Widgets.DROPDOWN_ARROW + 4)
-        end
+-- The filter button's text: "Filter", with how many filters are on.
+function paintFilterButton()
+    local button = sections.filter
+    if not button then
+        return
     end
+    local count = filterCount(sections.tab)
+    button:SetText(count > 0 and string.format(L["Filter · %d"], count) or L["Filter"])
+    ns.DS:SetTextColor(button.label, count > 0 and "gold" or "goldMuted")
+    button:SetWidth(math.ceil(button.label:GetStringWidth() or 40) + 20)
 end
 
 local function filterChanged()
+    ns.db.whoFilter = filters()
+    unsaved = nil
     onInput(10)
     QueueWindow.refresh()
 end
@@ -1946,52 +2079,70 @@ local MENUS = {
     end,
 }
 
-local function build()
-    frame = Widgets.window("ForeverGroupsQueueFrame", "Who is looking", WIDTH, 300)
+local FILTER_MENUS = { { "roles", ns.Locale.mark("Roles") }, { "classes", ns.Locale.mark("Classes") },
+    { "needs", ns.Locale.mark("Groups") }, { "level", ns.Locale.mark("Levels") } }
+
+-- One button for the filters: WoW's menu with a submenu per filter.
+local function buildFilter(parent)
+    local DS = ns.DS
+    local ok, button = pcall(CreateFrame, "DropdownButton", nil, parent)
+    local native = ok and button and type(button.SetupMenu) == "function"
+    if not native then
+        if ok and button then
+            button:Hide()
+        end
+        return nil
+    end
+    button:SetHeight(DS.size.iconButton)
+    button.label = DS:Text(button, "smallBold", "")
+    DS:SetTextColor(button.label, "goldMuted")
+    button.label:SetPoint("CENTER")
+    button:SetFontString(button.label)
+    DS:Hover(button, "control", "medium")
+    button:SetupMenu(function(_, root)
+        ns.WindowParts.scaleMenu(root)
+        for _, entry in ipairs(FILTER_MENUS) do
+            local sub = root:CreateButton(L[entry[2]] .. ": " .. (boxText(entry[1])))
+            MENUS[entry[1]](sub)
+        end
+    end)
+    button.native = true
+    return button
+end
+
+-- Everything under the banner a height lower (0: no banner).
+-- Hidden while the bosses take the column (ns.BossPanel).
+function QueueWindow.setVisible(shown)
+    if frame then
+        frame:SetShown(shown)
+    end
+end
+
+function QueueWindow.moveBody(shift)
+    local body = sections.body
+    body:ClearAllPoints()
+    body:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -shift)
+    body:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, -shift)
+end
+
+local function build(column)
+    local DS = ns.DS
+    local S = DS.space
+    frame = CreateFrame("Frame", "ForeverGroupsQueueFrame", column)
+    frame:SetAllPoints(column)
     frame:SetScript("OnShow", QueueWindow.refresh)
-    ns.KeySearch.watch(frame)
     frame:HookScript("OnHide", function()
         ns.PlayerMenu.hide()
     end)
-    -- In line with the headings and rows below. Only with WoW's own menu.
-    sections.boxes = {}
-    local previous
-    for _, kind in ipairs(BOXES) do
-        local box = Widgets.dropdown(frame, function(self)
-            self:SetupMenu(function(_, root)
-                MENUS[kind](root)
-            end)
-        end)
-        box.filterBox = kind
-        if previous then
-            box:SetPoint("LEFT", previous, "RIGHT", BOX_GAP, 0)
-        else
-            box:SetPoint("TOPLEFT", ROW_LEFT, -31 - TOP)
-        end
-        box:SetShown(box.native)
-        sections.filterNative = box.native
-        sections.boxes[kind] = box
-        previous = box
-    end
-    -- Refresh in the title bar, left of the close button: WoW's own refresh
-    -- icon (its Group Finder's), drawn on the close button's level so the
-    -- panel's border stays below it.
-    local refresh = CreateFrame("Button", nil, frame)
-    refresh:SetSize(18, 18)
-    local close = frame.CloseButton
-    if close then
-        refresh:SetPoint("RIGHT", close, "LEFT", -2, 0)
-        local level = close:GetFrameLevel()
-        if type(level) == "number" then
-            refresh:SetFrameLevel(level)
-        end
-    else
-        refresh:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -30, -3)
-    end
-    local icon = refresh:CreateTexture(nil, "ARTWORK")
-    icon:SetAllPoints()
-    icon:SetTexture("Interface\\Buttons\\UI-RefreshButton")
-    refresh:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    local title = DS:CreateSectionHeader(frame, "Who is looking")
+    title:SetPoint("TOPLEFT", frame, "TOPLEFT", S.xxl, -19)
+    title:SetPoint("RIGHT", frame, "RIGHT", -S.xxl, 0)
+    sections.title = title
+    -- WoW's own refresh icon (its Group Finder's) at the title's right, the
+    -- time of the last search before it.
+    local refresh = DS:CreateIconButton(frame, nil, DS.assets.refreshIcon)
+    refresh.box:SetEdge("border")
+    refresh:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -S.xxl, -19 + (DS.size.iconButton - 20) / 2)
     refresh.iconLabel = "Refresh"
     sections.refresh = refresh
     Widgets.tooltip(sections.refresh, "Refresh", "Searches WoW's Group Finder again. The list also refreshes "
@@ -2006,221 +2157,196 @@ local function build()
             ns.Log.debug("scrolling may not search the Group Finder; only clicks and keys will")
         end
     end)
-    -- When WoW's Group Finder was last searched, in the title bar left of
-    -- Refresh (on its level, above the panel's border).
-    sections.note = Widgets.text(sections.refresh, "GameFontDisableSmall", "RIGHT")
-    sections.note:SetPoint("RIGHT", sections.refresh, "LEFT", -4, 0)
-    sections.groups = buildSection("Groups", 10, "groups", "groups")
-    sections.players = buildSection("Players", 10, "players", "players")
-end
+    sections.note = DS:Text(frame, "small", "")
+    sections.note:SetJustifyH("RIGHT")
+    sections.note:SetPoint("RIGHT", sections.refresh, "LEFT", -S.m, 0)
 
--- Who is looking is a drawer of the main window: a tab on the main window's
--- edge opens and closes it; it is open unless the player closed it
--- (db.whoClosed), and opens with the main window.
-local HANDLE_WIDTH, HANDLE_HEIGHT, HANDLE_TOP = 24, 92, 60
-local handle
-local onLeft = false
-local collapsing = false
+    -- What Forever Groups is doing for you (joining a group, forming one)
+    -- under the title; everything under it moves down by its height: their
+    -- tops hang from body.
+    sections.banner = DS:CreateStatusBanner(frame, INNER)
+    sections.banner:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, SUMMARY_TOP)
+    sections.banner:Hide()
+    local body = CreateFrame("Frame", nil, frame)
+    body:SetHeight(1)
+    sections.body = body
+    QueueWindow.moveBody(0)
 
-local function paintHandle()
-    if not handle then
-        return
+    -- Tanks, healers and DPS looking, a cell each.
+    local summary = CreateFrame("Frame", nil, frame)
+    summary:SetPoint("TOPLEFT", body, "TOPLEFT", PAD, SUMMARY_TOP)
+    summary:SetSize(INNER, SUMMARY_HEIGHT)
+    DS:Box(summary, "none", "line")
+    summary.cells = {}
+    -- One bar in three: the cells touch, each tinted in its role's colour.
+    local cellWidth = (INNER - 2) / 3
+    for i, role in ipairs(Widgets.ROLES) do
+        local cell = CreateFrame("Frame", nil, summary)
+        cell:SetSize(cellWidth, SUMMARY_HEIGHT - 2)
+        cell:SetPoint("LEFT", summary, "LEFT", 1 + (i - 1) * cellWidth, 0)
+        cell.box = DS:Box(cell, { DS.roles[role].color, DS.alpha.roleCell }, "none", "small")
+        cell.number = DS:Text(cell, "smallBold", "")
+        cell.word = DS:Text(cell, "small", "")
+        cell.icon = Widgets.roleIcon(cell, role, 22)
+        cell.number:SetPoint("LEFT", cell.icon, "RIGHT", 7, 0)
+        cell.word:SetPoint("LEFT", cell.number, "RIGHT", 4, 0)
+        summary.cells[role] = cell
     end
-    local open = frame ~= nil and frame:IsShown()
-    -- The arrow points the way the drawer moves: away from the main window
-    -- to open, back to it to close.
-    local outward = not onLeft
-    if open then
-        outward = not outward
-    end
-    if outward then
-        handle.arrow:SetTexCoord(0, 1, 0, 1)
-    else
-        handle.arrow:SetTexCoord(1, 0, 0, 1)
-    end
-end
+    sections.summary = summary
 
--- Sticks to the main window's right edge (its left edge when the screen has
--- no room on the right), with the tab between them, so they move as one.
-local function dock()
-    local main = ns.WindowParts.frame
-    if not main then
-        return
+    sections.tab = "players"
+    sections.tabs = DS:CreateTabs(frame, { "Groups", "Players" }, { height = TABS_HEIGHT, gap = 6, selected = 2,
+        width = INNER - 72,
+        onSelect = function(index)
+            sections.tab = index == 1 and "groups" or "players"
+            sections.offset = 0
+            QueueWindow.refresh()
+        end })
+    sections.tabs:SetPoint("TOPLEFT", body, "TOPLEFT", PAD - 15, TABS_TOP)
+    local line = DS:Divider(frame)
+    line:SetPoint("TOPLEFT", body, "TOPLEFT", PAD, TABS_TOP - TABS_HEIGHT)
+    line:SetPoint("TOPRIGHT", body, "TOPRIGHT", -PAD, TABS_TOP - TABS_HEIGHT)
+    sections.tabsLine = line
+    sections.filter = buildFilter(frame)
+    sections.filterNative = sections.filter ~= nil
+    if sections.filter then
+        sections.filter:SetPoint("RIGHT", body, "TOPRIGHT", -PAD, TABS_TOP - TABS_HEIGHT / 2)
+        sections.filter.iconLabel = "Filter"
     end
-    local right, screen = main:GetRight(), UIParent:GetRight()
-    -- The main window may be scaled down (small screens); compare in
-    -- UIParent's units.
-    if type(right) == "number" and main.GetEffectiveScale and UIParent.GetEffectiveScale then
-        local scale, uiScale = main:GetEffectiveScale(), UIParent:GetEffectiveScale()
-        if type(scale) == "number" and type(uiScale) == "number" and uiScale > 0 then
-            right = right * scale / uiScale
+
+    local list = CreateFrame("Frame", nil, frame)
+    list:SetPoint("TOPLEFT", body, "TOPLEFT", PAD, LIST_TOP)
+    list:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -PAD - 7, 30)
+    list:EnableMouseWheel(true)
+    list:SetScript("OnMouseWheel", function(_, delta)
+        local most = math.max(0, #(sections.items or {}) - (sections.room or 1))
+        local step = sections.tab == "groups" and 1 or 3
+        sections.offset = math.min(most, math.max(0, sections.offset - delta * step))
+        if not wheelBlocked then
+            wheelSearching = true
+            QueueWindow.searchIfStale(10)
+            wheelSearching = false
         end
-    end
-    onLeft = type(right) == "number" and type(screen) == "number" and right + HANDLE_WIDTH + WIDTH > screen
-    if handle then
-        handle:ClearAllPoints()
-        if onLeft then
-            handle:SetPoint("TOPRIGHT", main, "TOPLEFT", 3, -HANDLE_TOP)
-        else
-            handle:SetPoint("TOPLEFT", main, "TOPRIGHT", -3, -HANDLE_TOP)
-        end
-    end
-    if frame then
-        frame:ClearAllPoints()
-        if onLeft then
-            frame:SetPoint("TOPRIGHT", main, "TOPLEFT", -(HANDLE_WIDTH - 4), 0)
-        else
-            frame:SetPoint("TOPLEFT", main, "TOPRIGHT", HANDLE_WIDTH - 4, 0)
-        end
-    end
-    paintHandle()
-end
-
--- Whether the drawer sits on the main window's left.
-function QueueWindow.onLeft()
-    return onLeft == true
-end
-
--- fromInput: a click or typed command, which may search WoW's Group Finder
--- (opening along with the main window may not: that can come from code).
-local function open(fromInput)
-    if not frame then
-        build()
-        -- Closed by the player (its close button or Escape) while the main
-        -- window stays: it stays closed next time too.
-        frame:HookScript("OnHide", function()
-            -- IsVisible, not IsShown: hiding the whole UI (Alt+Z, a
-            -- cinematic) hides both without the player closing anything.
-            local main = ns.WindowParts.frame
-            if main and main:IsVisible() and not collapsing then
-                ns.db.whoClosed = true
+        QueueWindow.refresh()
+    end)
+    sections.list = list
+    sections.rows, sections.cards, sections.offset = {}, {}, 0
+    -- The groups' cards scroll by the pixel; they need room around them for
+    -- their glow, so the area reaches to the column's edges.
+    sections.cardScroll = DS:CreateScrollArea(frame)
+    sections.cardScroll:SetPoint("TOPLEFT", body, "TOPLEFT", PAD - 10, LIST_TOP + 10)
+    sections.cardScroll:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -2, 4)
+    sections.cardScroll:Hide()
+    local ok, bar = pcall(CreateFrame, "EventFrame", nil, list, "MinimalScrollBar")
+    if ok and bar and type(bar.SetScrollPercentage) == "function" and type(bar.RegisterCallback) == "function" then
+        sections.bar = bar
+        -- At the column's right edge, clear of the rows.
+        bar:SetPoint("TOP", list, "TOP", 0, 0)
+        bar:SetPoint("BOTTOM", list, "BOTTOM", 0, 0)
+        bar:SetPoint("RIGHT", frame, "RIGHT", -4, 0)
+        bar:Hide()
+        local events = _G.BaseScrollBoxEvents
+        bar:RegisterCallback((events and events.OnScroll) or "OnScroll", function(_, percentage)
+            if sections.painting then
+                return
             end
-            paintHandle()
-        end)
+            local most = math.max(0, #(sections.items or {}) - (sections.room or 1))
+            local offset = math.floor((tonumber(percentage) or 0) * most + 0.5)
+            if offset ~= sections.offset then
+                sections.offset = offset
+                QueueWindow.refresh()
+            end
+        end, list)
+    elseif ok and bar then
+        bar:Hide()
     end
-    ns.db.whoClosed = nil
+    sections.empty = DS:Text(frame, "small", "")
+    sections.empty:SetPoint("TOP", list, "TOP", 0, -40)
+    sections.empty:SetWidth(260)
+    sections.empty:SetWordWrap(true)
+    sections.empty:SetJustifyH("CENTER")
+    sections.more = DS:Text(frame, "small", "")
+    sections.more:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", PAD, 10)
+
+    -- Nobody to show: a title, a line on what to do, and Lead a group.
+    local quiet = CreateFrame("Frame", nil, frame)
+    quiet:SetPoint("TOPLEFT", body, "TOPLEFT", PAD, SUMMARY_TOP)
+    quiet:SetPoint("RIGHT", frame, "RIGHT", -PAD, 0)
+    quiet:SetHeight(300)
+    quiet.title = DS:Text(quiet, "cardTitle", L["It's quiet here"])
+    DS:SetTextColor(quiet.title, "gold")
+    quiet.title:SetPoint("TOP", quiet, "TOP", 0, -111)
+    quiet.text = DS:Text(quiet, "body", "")
+    DS:SetTextColor(quiet.text, "textMuted")
+    quiet.text:SetPoint("TOP", quiet.title, "BOTTOM", 0, -S.l)
+    quiet.text:SetWidth(INNER - 2 * PAD - 20)
+    quiet.text:SetWordWrap(true)
+    quiet.text:SetJustifyH("CENTER")
+    quiet.lead = DS:CreateButton(quiet, "Lead a group", "secondary")
+    quiet.lead:SetPoint("TOP", quiet.text, "BOTTOM", 0, -S.xl)
+    quiet.lead:SetScript("OnClick", function()
+        ns.WindowParts.setWantsLead(true)
+    end)
+    quiet:Hide()
+    sections.quiet = quiet
+end
+
+-- Who is looking is the main window's right column: built with it, shown
+-- with it.
+function QueueWindow.attach(main)
+    build(ns.WindowParts.right)
     setMode(ns.WindowParts.currentTab())
-    dock()
-    frame:Show()
-    paintHandle()
-    if fromInput then
-        QueueWindow.searchIfStale(10)
-    end
+    ns.LfgList.onUpdate(ns.Window.refresh)
+    main:HookScript("OnShow", function()
+        QueueWindow.refresh()
+    end)
 end
 
--- Called from clicks and typed commands, so opening refreshes the Group
--- Finder. Opens the main window too, with this one docked to it.
+-- Opens the main window, which shows Who is looking in its right column;
+-- from a click or typed command, so it may search WoW's Group Finder.
 function QueueWindow.toggle()
-    if frame and frame:IsShown() then
-        frame:Hide()
-        return
-    end
     ns.Window.show()
-    open(true)
+    QueueWindow.searchIfStale(10)
 end
 
--- Opens it (and the main window), e.g. from a typed command.
 function QueueWindow.show()
     ns.Window.show()
-    open(true)
+    QueueWindow.searchIfStale(10)
 end
 
--- Opens or closes it along the main window, without searching.
 function QueueWindow.setShown(shown)
-    if shown and not QueueWindow.isShown() then
+    if shown then
         ns.Window.show()
-        open()
-    elseif not shown and QueueWindow.isShown() then
-        frame:Hide()
     end
 end
 
--- Closes it when a search starts. Unlike the player closing it, this is not
--- remembered: it opens with the main window next time.
-function QueueWindow.collapse()
-    if QueueWindow.isShown() then
-        collapsing = true
-        frame:Hide()
-        collapsing = false
-    end
+-- Shows the Groups ("groups") or Players ("players") tab.
+function QueueWindow.showTab(tab)
+    sections.tab = tab == "groups" and "groups" or "players"
+    sections.offset = 0
+    QueueWindow.refresh()
 end
 
--- The tab with the eye on the main window's edge (for the tour).
-function QueueWindow.handle()
-    return handle
+-- What a filter is set to ("All roles", "Roles: Tank"), for its menu entry.
+function QueueWindow.filterText(kind)
+    return (boxText(kind))
 end
 
--- The main window and this drawer move as one, so they come to the front as
--- one too: WoW raises only the window clicked.
-local mapLogged = false
-
-local function raiseTogether()
-    -- WoW loads its map when first opened: its strata, logged once it is.
-    local map = WorldMapFrame
-    if not mapLogged and type(map) == "table" and map.IsShown and map:IsShown() then
-        mapLogged = true
-        ns.Log.debug("world map strata: %s, toplevel: %s", tostring(map:GetFrameStrata()),
-            tostring(map.IsToplevel and map:IsToplevel()))
-    end
-    local main = ns.WindowParts.frame
-    if not main or not main:IsShown() then
-        return
-    end
-    local drawer = frame and frame:IsShown() and frame or nil
-    if not (main:IsMouseOver() or (drawer and drawer:IsMouseOver())) then
-        return
-    end
-    main:Raise()
-    if drawer then
-        drawer:Raise()
-    end
+-- How many players and groups the column lists, for the header's status.
+function QueueWindow.lookingTotal()
+    return sections.total or 0
 end
 
--- The tab on the main window's edge, made with the main window.
-function QueueWindow.attach(main)
-    local watcher = CreateFrame("Frame")
-    if pcall(watcher.RegisterEvent, watcher, "GLOBAL_MOUSE_DOWN") then
-        watcher:SetScript("OnEvent", raiseTogether)
-    end
-    handle = Widgets.backdropFrame("Button", main)
-    handle:SetSize(HANDLE_WIDTH, HANDLE_HEIGHT)
-    handle:SetFrameLevel((main:GetFrameLevel() or 0) + 5)
-    Widgets.addOutline(handle)
-    Widgets.paintOutline(handle, { 0.06, 0.06, 0.07, 0.95 }, { 1, 0.82, 0, 0.6 })
-    handle.eye = handle:CreateTexture(nil, "ARTWORK")
-    handle.eye:SetSize(20, 20)
-    handle.eye:SetPoint("TOP", 0, -12)
-    handle.eye:SetTexture("Interface\\LFGFrame\\LFG-Eye")
-    handle.eye:SetTexCoord(0, 0.125, 0, 0.25)
-    handle.arrow = handle:CreateTexture(nil, "ARTWORK")
-    handle.arrow:SetSize(14, 14)
-    handle.arrow:SetPoint("BOTTOM", 0, 14)
-    handle.arrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
-    handle:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-    handle:SetScript("OnClick", QueueWindow.toggle)
-    Widgets.tooltip(handle, "Who is looking", "Everyone looking for your dungeons or group quests right now: "
-        .. "players and groups from Forever Groups and WoW's Group Finder. Right-click a player to whisper or "
-        .. "invite, a group to ask to join. Click to show or hide.")
-    main:HookScript("OnShow", function()
-        if ns.db.whoClosed then
-            dock()
-        else
-            open()
-        end
-    end)
-    main:HookScript("OnHide", function()
-        if frame then
-            frame:Hide()
-        end
-    end)
-    -- New results show at once, not at the next second's refresh.
-    ns.LfgList.onUpdate(ns.Window.refresh)
-    dock()
+function QueueWindow.banner()
+    return sections.banner
 end
 
+function QueueWindow.summary()
+    return sections.summary
+end
 
-function QueueWindow.tab()
-    return handle
+function QueueWindow.filterButton()
+    return sections.filter
 end
 
 function QueueWindow.subject()
@@ -2228,7 +2354,7 @@ function QueueWindow.subject()
 end
 
 function QueueWindow.isShown()
-    return frame ~= nil and frame:IsShown()
+    return frame ~= nil and frame:IsVisible()
 end
 
 function QueueWindow.frame()

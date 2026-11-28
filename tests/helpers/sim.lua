@@ -5,7 +5,7 @@ Sim.__index = Sim
 
 -- Partial groups are off unless a test asks for them, so tests about full
 -- groups are not affected by them.
--- extra: more Engine.new options for every client (space, matchmaker).
+-- extra: more Engine.new options for every client (space, matchmaker, trusts).
 function Sim.new(config, extra)
     config = config or {}
     if config.PARTIAL_GROUPS == nil then
@@ -43,6 +43,7 @@ function Sim:add(name)
         config = self.config,
         space = self.extra.space,
         matchmaker = self.extra.matchmaker,
+        trusts = self.extra.trusts,
     })
     self.clients[name] = client
     self.order[#self.order + 1] = name

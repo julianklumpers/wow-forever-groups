@@ -12,9 +12,13 @@ local CALLS = {
     ["W.setHint"] = { 1 },
     ["Widgets.tooltip"] = { 2, 3 },
     ["Widgets.button"] = { 2 }, ["Widgets.check"] = { 2 }, ["Widgets.header"] = { 2 },
-    ["Widgets.link"] = { 2 }, ["Widgets.tab"] = { 2 }, ["Widgets.expander"] = { 2 }, ["Widgets.window"] = { 2 },
+    ["Widgets.link"] = { 2 }, ["Widgets.tab"] = { 2 }, ["Widgets.window"] = { 2 },
     ["iconButton"] = { 2 }, ["action"] = { 2 }, ["buildBlock"] = { 1 }, ["buildSection"] = { 1 },
     ["caption"] = { 1 }, ["leaveQueue"] = { 1 }, ["note"] = { 2 },
+    ["DS:CreateButton"] = { 2 }, ["DS:CreateFieldLabel"] = { 2 },
+    ["DS:CreateNotice"] = { 3 },
+    ["DS:Tooltip"] = { 2, 3 }, ["DS:CreateIconButton"] = { 4, 5 }, ["DS:CreatePill"] = { 2 },
+    ["DS:CreateCollapsibleHeader"] = { 2 }, ["DS:CreateSectionHeader"] = { 2 }, ["DS:CreateWindow"] = { 4 },
 }
 
 -- Shown translated but defined where no translation is at hand: the talent
@@ -26,7 +30,7 @@ LocaleKeys.EXTRA = {
 }
 
 -- Table fields that hold texts the widgets show translated.
-local FIELDS = { label = true, tip = true, title = true, desc = true, intro = true }
+local FIELDS = { label = true, tip = true, title = true, desc = true, intro = true, whisperLabel = true }
 
 local function readString(src, i)
     local quote = src:sub(i, i)

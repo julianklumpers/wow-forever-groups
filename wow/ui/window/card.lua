@@ -13,7 +13,7 @@ local GOLD = W.GOLD
 local CONNECTION_COLORS = W.CONNECTION_COLORS
 local SLOT_ROLES = W.SLOT_ROLES
 local SLOT_GAP = W.SPACE.s
-local ACTION_HEIGHT = 24
+local ACTION_HEIGHT = ns.DS.size.smallButton
 local ui = W.ui
 local slots = W.slots
 
@@ -44,9 +44,12 @@ function W.dungeonStatus(state)
             return { title = "Your party is complete (5/5)", color = GREEN, lead = state == "leader",
                 subtitle = run and (Dungeons.name(run.dungeon) .. ": " .. ns.Run.describe(run)) or "No need to queue." }
         end
-        local subtitle = state ~= "leader" and "Your party leader queues for the group." or nil
-        return { title = string.format(L["Your party: %d/5"], size), subtitle = subtitle, color = GOLD,
-            lead = state == "leader" }
+        -- The leader sees the party under "Your party", where it is built.
+        if state == "leader" then
+            return { color = GOLD }
+        end
+        return { title = string.format(L["Your party: %d/5"], size),
+            subtitle = "Your party leader queues for the group.", color = GOLD }
     end
     return { color = GOLD }
 end
@@ -82,7 +85,7 @@ function W.questStatus(state)
         end
         return { title = string.format(L["Questing group: %s"], table.concat(titles, ", ")), color = GREEN,
             lead = state == "leader",
-            subtitle = "Everyone's progress folds out under the status bar (/fg progress)." }
+            subtitle = ns.Locale.mark("Everyone's progress shows in the progress panel (/fg progress).") }
     end
     local entry = ns.QuestQueue.entry()
     if entry then
@@ -117,8 +120,14 @@ function W.refreshConnection()
     local color = CONNECTION_COLORS[connection.state]
     Widgets.paintDot(bar.dot, color)
     local plain = connection.state == "connected" and not newer
-    bar.label:SetText(plain and L["Online"] or L[connection.text])
-    bar.label:SetTextColor(color[1], color[2], color[3])
+    -- Plainly connected: how many are looking for what the tab has ticked.
+    if plain then
+        bar.label:SetText(string.format(L["%d looking"], ns.QueueWindow.lookingTotal()))
+        ns.DS:SetTextColor(bar.label, "textMuted")
+    else
+        bar.label:SetText(L[connection.text])
+        bar.label:SetTextColor(color[1], color[2], color[3])
+    end
     bar.info = connection
     -- The dot pulses while connecting, so the window shows it is on its way.
     if connection.state == "connecting" then
@@ -173,6 +182,8 @@ local function composition()
     end
     return nil
 end
+
+W.composition = composition
 
 -- The roles a party member is queued for and where they come from, for
 -- their tooltip; nil for anyone else.
@@ -312,6 +323,8 @@ local function placeRows(places, roleInfo, choosing)
     return rows, layout, facts
 end
 
+W.placeRows = placeRows
+
 -- "Group complete  ·  Relaxed  ·  you lead  ·  3 of 5 at the entrance",
 -- after the group's dungeon on the title line.
 local function groupLine(content, facts)
@@ -379,7 +392,7 @@ function W.layoutStatus(y, tab, state, options)
     ui.progressLink:SetShown(progress)
     if progress then
         ui.progressLink:ClearAllPoints()
-        ui.progressLink:SetPoint("TOPRIGHT", W.frame, "TOPRIGHT", W.RIGHT_OFFSET, y - 3)
+        ui.progressLink:SetPoint("TOPRIGHT", W.content, "TOPRIGHT", W.RIGHT_OFFSET, y - 2)
     end
     local title, info = ui.statusTitle, ui.statusInfo
     title:SetShown(hasTitle)
@@ -395,17 +408,17 @@ function W.layoutStatus(y, tab, state, options)
             local width = math.ceil(title:GetStringWidth() or 0)
             title:SetWidth(width + 2)
             info:SetText(groupLine(content, facts or { atEntrance = 0, inside = 0 }))
-            info:SetWidth(math.max(40, W.RIGHT - x - width - 12))
+            info:SetWidth(math.max(40, W.RIGHT - x - width - 11))
             info:ClearAllPoints()
             info:SetPoint("LEFT", title, "RIGHT", 10, 0)
         else
             title:SetText(L[content.title])
-            title:SetWidth(W.RIGHT - x - (progress and 130 or 0) - (options.rightRoom or 0))
+            title:SetWidth(W.RIGHT - x - (progress and 131 or 0) - (options.rightRoom or 0))
         end
         -- Underlined like the section headers ("Dungeons for level 20").
         ui.statusLine:ClearAllPoints()
         ui.statusLine:SetPoint("TOPLEFT", title, "BOTTOMLEFT", PAD - x, -W.HEADER_GAP)
-        ui.statusLine:SetPoint("RIGHT", W.frame, "RIGHT", -PAD, 0)
+        ui.statusLine:SetPoint("RIGHT", W.content, "RIGHT", -PAD, 0)
         y = y - W.HEADER_STEP
         for _, field in ipairs({ "subtitle", "detail" }) do
             local text = field == "subtitle" and ui.statusSubtitle or ui.statusDetail
@@ -414,7 +427,7 @@ function W.layoutStatus(y, tab, state, options)
                 W.place(text, PAD, y)
                 text:Show()
                 local height = text:GetStringHeight()
-                y = y - math.max(16, (type(height) == "number" and height or 0) + 3)
+                y = y - math.max(16, (type(height) == "number" and height or 0) + 2)
             end
         end
     end
@@ -493,65 +506,41 @@ function W.layoutActions(y)
     return y - ACTION_HEIGHT - W.SPACE.l
 end
 
--- The panel's title bar and border are frames of their own; on the close
--- button's level a title bar button is drawn above them.
-local function onCloseLevel(target)
-    local close = W.frame.CloseButton
-    local level = close and close.GetFrameLevel and close:GetFrameLevel()
-    if type(level) == "number" then
-        target:SetFrameLevel(level)
-    end
-end
-
--- A gear in the title bar, left of the close button, that opens the settings.
+-- A gear in the header, left of the close button, that opens the settings.
 local function buildSettingsButton()
-    local button = CreateFrame("Button", nil, W.frame)
-    button:SetSize(16, 16)
-    if W.frame.CloseButton then
-        button:SetPoint("RIGHT", W.frame.CloseButton, "LEFT", -2, 0)
-    else
-        button:SetPoint("TOPRIGHT", W.frame, "TOPRIGHT", -32, -4)
-    end
-    onCloseLevel(button)
-    local icon = button:CreateTexture(nil, "ARTWORK")
-    icon:SetAllPoints()
-    icon:SetAtlas("OptionsIcon-Brown")
-    button.icon = icon
-    button:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-    button.iconLabel = "Settings"
+    local DS = ns.DS
+    local header = W.frame.header
+    local button = DS:CreateIconButton(header, nil, DS.assets.gear, "Settings",
+        "Opens the settings: the languages you are matched with, WoW's Group Finder, joining, your messages and the "
+        .. "display.")
+    button:SetPoint("RIGHT", header.close, "LEFT", -DS.space.m, 0)
     button:SetScript("OnClick", function()
         ns.Settings.toggle()
     end)
-    Widgets.tooltip(button, "Settings", "Opens the settings: the languages you are matched with, WoW's Group "
-        .. "Finder, joining, your messages and the display.")
     ui.settingsButton = button
 end
 
--- The channel connection on the left of the title bar, after the round
--- icon: a dot in the state's colour and its word ("Online", "Connecting...",
--- a problem, an update out); details on hover.
+-- The channel connection in the header, left of the gear: a dot in the
+-- state's colour and its word ("11 looking", "Connecting...", a problem, an
+-- update out); details on hover.
 local function buildConnection()
-    local bar = CreateFrame("Frame", nil, W.frame)
+    local DS = ns.DS
+    local bar = CreateFrame("Frame", nil, W.frame.header)
     bar:SetSize(1, 16)
-    if W.frame.icon then
-        bar:SetPoint("LEFT", W.frame.icon, "RIGHT", 6, 0)
-    else
-        bar:SetPoint("LEFT", W.frame, "TOPLEFT", 14, -12)
-    end
-    onCloseLevel(bar)
+    bar:SetPoint("RIGHT", ui.settingsButton, "LEFT", -DS.space.l, 0)
     ui.connectionBar = bar
-    bar.dot = Widgets.dot(bar)
-    bar.dot:SetPoint("LEFT", bar, "LEFT", 0, 0)
-    bar.label = Widgets.text(bar, "GameFontNormalSmall")
-    bar.label:SetPoint("LEFT", bar.dot, "RIGHT", 5, 0)
+    bar.label = DS:Text(bar, "small", "")
+    bar.label:SetPoint("RIGHT", bar, "RIGHT", 0, 0)
+    bar.dot = Widgets.dot(bar, 7)
+    bar.dot:SetPoint("RIGHT", bar.label, "LEFT", -DS.space.m, 0)
     local hover = CreateFrame("Frame", nil, bar)
-    hover:SetPoint("TOPLEFT", bar.dot, "TOPLEFT", -6, 6)
-    hover:SetPoint("BOTTOMRIGHT", bar.label, "BOTTOMRIGHT", 6, -4)
+    hover:SetPoint("TOPLEFT", bar.dot, "TOPLEFT", -7, 7)
+    hover:SetPoint("BOTTOMRIGHT", bar.label, "BOTTOMRIGHT", 7, -4)
     hover:EnableMouse(true)
     hover:SetScript("OnEnter", function(self)
         local info = bar.info
         if info and GameTooltip then
-            GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
+            GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
             GameTooltip:SetText(string.format(L["Forever Groups channel: %s"], L[info.text]))
             GameTooltip:AddLine(L[info.detail], 1, 1, 1, true)
             if ns.engine then
@@ -593,7 +582,7 @@ end
 function W.buildStatus()
     buildSettingsButton()
     buildConnection()
-    local frame = W.frame
+    local frame = W.content
     ui.statusCrown = frame:CreateTexture(nil, "ARTWORK")
     ui.statusCrown:SetSize(16, 16)
     ui.statusCrown:SetTexture("Interface\\GroupFrame\\UI-Group-LeaderIcon")
@@ -601,18 +590,18 @@ function W.buildStatus()
     ui.statusTitle:SetWordWrap(false)
     ui.statusLine = frame:CreateTexture(nil, "ARTWORK")
     ui.statusLine:SetHeight(1)
-    ui.statusLine:SetColorTexture(1, 0.82, 0, 0.25)
+    ui.statusLine:SetColorTexture(ns.DS:Color("gold", 0.25))
     ui.statusInfo = Widgets.text(frame, "GameFontHighlight")
     ui.statusInfo:SetWordWrap(false)
     ui.statusSubtitle = Widgets.text(frame, "GameFontHighlight")
     ui.statusSubtitle:SetWidth(W.CONTENT)
     ui.statusDetail = Widgets.text(frame, "GameFontHighlightSmall")
     ui.statusDetail:SetWidth(W.CONTENT)
-    ui.statusDetail:SetTextColor(0.8, 0.8, 0.8)
+    ui.statusDetail:SetTextColor(ns.DS:Color("textMuted"))
     ui.progressLink = Widgets.link(frame, "Quest progress »", function()
         ns.ProgressWindow.toggle()
     end)
-    ui.takeLead = Widgets.button(frame, "Make me leader", 150)
+    ui.takeLead = ns.DS:CreateButton(W.frame.footer, "Make me leader", "secondary")
     ui.takeLead:SetScript("OnClick", function()
         ns.TakeLead.ask()
         ns.Window.refresh()
@@ -623,8 +612,8 @@ function W.buildStatus()
     local actions = {}
     ui.actions = actions
     local function action(key, label, onClick, tip)
-        local button = Widgets.button(frame, label, 160)
-        button:SetHeight(ACTION_HEIGHT)
+        -- As wide as its share of the row (W.layoutActions).
+        local button = ns.DS:CreateButton(frame, label, "secondary", 160, ACTION_HEIGHT)
         button:SetScript("OnClick", onClick)
         if tip then
             button:SetScript("OnEnter", tip)

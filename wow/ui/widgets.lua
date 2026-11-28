@@ -256,8 +256,22 @@ function Widgets.window(name, title, width, height, escapable, plain, icon)
     return frame
 end
 
+-- WoW's font object by name, in the addon's letter where the client allows.
+function Widgets.font(template)
+    return ns.DS and ns.DS:FontLike(template) or _G[template]
+end
+
+local function useAddonFont(fontString, template)
+    local like = ns.DS and ns.DS:FontLike(template)
+    if like then
+        fontString:SetFontObject(like)
+    end
+end
+
 function Widgets.text(parent, font, justify)
-    local text = parent:CreateFontString(nil, "OVERLAY", font or "GameFontHighlight")
+    font = font or "GameFontHighlight"
+    local text = parent:CreateFontString(nil, "OVERLAY", font)
+    useAddonFont(text, font)
     text:SetJustifyH(justify or "LEFT")
     return text
 end
@@ -265,6 +279,11 @@ end
 function Widgets.button(parent, label, width)
     local button = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
     button:SetSize(width or 100, 22)
+    if ns.DS and ns.DS:FontLike("GameFontNormal") then
+        button:SetNormalFontObject(Widgets.font("GameFontNormal"))
+        button:SetHighlightFontObject(Widgets.font("GameFontHighlight"))
+        button:SetDisabledFontObject(Widgets.font("GameFontDisable"))
+    end
     button:SetText(ns.L[label])
     return button
 end
@@ -283,6 +302,7 @@ function Widgets.check(parent, label, onClick)
     local check = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
     check:SetSize(22, 22)
     local text = check:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    useAddonFont(text, "GameFontHighlightSmall")
     text:SetPoint("LEFT", check, "RIGHT", 1, 0)
     text:SetText(label and ns.L[label] or "")
     check.label = text
@@ -344,22 +364,6 @@ function Widgets.classColor(classToken)
     return 1, 1, 1
 end
 
--- Like WoW's quest colours: green when the level fits, orange/red when the
--- dungeon is above the player, grey when below.
-function Widgets.levelColor(level, min, max)
-    if not min or not max then
-        return 0.8, 0.8, 0.8
-    end
-    if level < min - 2 then
-        return 1, 0.25, 0.25
-    elseif level < min then
-        return 1, 0.55, 0.15
-    elseif level > max then
-        return 0.6, 0.6, 0.6
-    end
-    return 0.35, 1, 0.35
-end
-
 -- A gold section title with a thin line under it.
 -- gap: room between the text and the line under it (3 px by default).
 function Widgets.header(parent, text, right, gap)
@@ -374,58 +378,6 @@ function Widgets.header(parent, text, right, gap)
     return label
 end
 
--- A role choice drawn like WoW's own role buttons: the icon is bright with a
--- check mark when chosen and grey when not.
-function Widgets.roleToggle(parent, role, size, font, onClick)
-    local toggle = CreateFrame("CheckButton", nil, parent)
-    toggle:SetSize(size + 96, size + 6)
-    toggle.role = role
-    toggle.icon = toggle:CreateTexture(nil, "ARTWORK")
-    toggle.icon:SetSize(size, size)
-    toggle.icon:SetPoint("LEFT", 2, 0)
-    Widgets.setRoleIcon(toggle.icon, role)
-    toggle.mark = toggle:CreateTexture(nil, "OVERLAY")
-    toggle.mark:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
-    toggle.mark:SetSize(size * 0.6, size * 0.6)
-    toggle.mark:SetPoint("CENTER", toggle.icon, "BOTTOMRIGHT", 0, size * 0.1)
-    toggle.label = toggle:CreateFontString(nil, "OVERLAY", font or "GameFontHighlight")
-    toggle.label:SetPoint("LEFT", toggle.icon, "RIGHT", size * 0.35 + 6, 0)
-    toggle.label:SetText(Widgets.roleName(role))
-    toggle:SetWidth(size + size * 0.35 + 10 + math.ceil(toggle.label:GetStringWidth() or 60))
-    toggle:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-    toggle:SetScript("OnClick", onClick)
-    toggle:SetScript("OnEnter", function(self)
-        if self.reason and GameTooltip then
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:SetText(ns.L[self.reason])
-            GameTooltip:Show()
-        end
-    end)
-    toggle:SetScript("OnLeave", function()
-        if GameTooltip then
-            GameTooltip:Hide()
-        end
-    end)
-    return toggle
-end
-
-function Widgets.paintToggle(toggle, checked, enabled)
-    toggle:SetChecked(checked)
-    Widgets.setEnabled(toggle, enabled)
-    toggle.icon:SetDesaturated(not checked)
-    toggle.icon:SetAlpha(not enabled and 0.2 or (checked and 1 or 0.5))
-    toggle.mark:SetShown(checked and true or false)
-    if checked then
-        toggle.label:SetTextColor(1, 0.82, 0)
-    else
-        toggle.label:SetTextColor(0.65, 0.65, 0.65)
-    end
-end
-
-local ROLE_COLORS = { T = { 0.25, 0.5, 1 }, H = { 0.25, 0.9, 0.45 }, D = { 1, 0.3, 0.25 } }
-
--- A role tile for choosing roles. Not chosen still looks available (full
--- colour, light border); only a role the class cannot play is greyed out.
 -- The tooltip border: rounded corners, tinted per state.
 local ROUNDED = {
     bgFile = "Interface\\Buttons\\WHITE8X8",
@@ -514,141 +466,6 @@ function Widgets.roundArt(box, texture, shade)
     return inset, made
 end
 
-Widgets.TILE_HEIGHT = 88
-local TILE_INSET = 4
-
-function Widgets.roleTile(parent, role, width, onClick)
-    local tile = backdropFrame("CheckButton", parent)
-    tile:SetSize(width, Widgets.TILE_HEIGHT)
-    tile.role = role
-    addOutline(tile)
-    tile.art = tile:CreateTexture(nil, "BACKGROUND", nil, 1)
-    tile.art:Hide()
-    tile.shade = tile:CreateTexture(nil, "BACKGROUND", nil, 2)
-    tile.artInset = Widgets.roundArt(tile, tile.art, tile.shade)
-    tile.shade:SetAllPoints(tile.art)
-    if not (type(CreateColor) == "function" and pcall(tile.shade.SetColorTexture, tile.shade, 1, 1, 1, 1)
-        and pcall(tile.shade.SetGradient, tile.shade, "VERTICAL", CreateColor(0, 0, 0, 0.85),
-            CreateColor(0, 0, 0, 0))) then
-        tile.shade:SetColorTexture(0, 0, 0, 0.45)
-    end
-    tile.shade:Hide()
-    local hover = tile:CreateTexture(nil, "HIGHLIGHT")
-    hover:SetPoint("TOPLEFT", TILE_INSET, -TILE_INSET)
-    hover:SetPoint("BOTTOMRIGHT", -TILE_INSET, TILE_INSET)
-    hover:SetColorTexture(1, 1, 1, 0.07)
-    tile.icon = Widgets.roleIcon(tile, role, 40)
-    tile.box = tile:CreateTexture(nil, "ARTWORK")
-    tile.box:SetTexture("Interface\\Buttons\\UI-CheckBox-Up")
-    tile.box:SetSize(24, 24)
-    tile.box:SetPoint("TOPRIGHT", -4, -4)
-    tile.mark = tile:CreateTexture(nil, "OVERLAY")
-    tile.mark:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
-    tile.mark:SetAllPoints(tile.box)
-    tile.label = Widgets.text(tile, "GameFontHighlight")
-    tile.label:SetText(Widgets.roleName(role))
-    tile.spec = Widgets.text(tile, "GameFontHighlightSmall")
-    tile.spec:SetPoint("BOTTOMLEFT", tile.label, "BOTTOMRIGHT", 6, 1)
-    tile.spec:SetTextColor(0.9, 0.76, 0.45)
-    -- A small rounded label, like the other boxes in the addon.
-    tile.neededBack = backdropFrame("Frame", tile)
-    addOutline(tile.neededBack)
-    paintOutline(tile.neededBack, { 0, 0, 0, 0.65 }, { 0.4, 1, 0.4, 0.35 })
-    tile.needed = Widgets.text(tile.neededBack, "GameFontNormalSmall")
-    tile.needed:SetPoint("TOPLEFT", tile, "TOPLEFT", 13, -11)
-    tile.needed:SetText(ns.L["Needed most"])
-    tile.needed:SetTextColor(0.4, 1, 0.4)
-    tile.neededBack:SetPoint("TOPLEFT", tile.needed, "TOPLEFT", -6, 4)
-    tile.neededBack:SetPoint("BOTTOMRIGHT", tile.needed, "BOTTOMRIGHT", 6, -4)
-    tile.needed:Hide()
-    tile.neededBack:Hide()
-    tile:SetScript("OnClick", onClick)
-    tile:SetScript("OnEnter", function(self)
-        if GameTooltip then
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:SetText(Widgets.roleName(role), 1, 0.82, 0)
-            GameTooltip:AddLine(ns.L[self.reason or "Tick every role you can play; Forever Groups picks the one a "
-                .. "group needs most."], 1, 1, 1, true)
-            if self.neededTip then
-                GameTooltip:AddLine(self.neededTip, 0.4, 1, 0.4, true)
-            end
-            GameTooltip:Show()
-        end
-    end)
-    tile:SetScript("OnLeave", function()
-        if GameTooltip then
-            GameTooltip:Hide()
-        end
-    end)
-    return tile
-end
-
--- With spec art: a small role icon at the bottom left with the role and the
--- spec beside it on one line, so the art stays clear. Without: a large icon
--- over the role.
-local function layTile(tile, art)
-    tile.icon:ClearAllPoints()
-    tile.label:ClearAllPoints()
-    if art then
-        tile.icon:SetSize(26, 26)
-        tile.icon:SetPoint("BOTTOMLEFT", 11, 11)
-        tile.label:SetPoint("LEFT", tile.icon, "RIGHT", 7, 0)
-    else
-        tile.icon:SetSize(40, 40)
-        tile.icon:SetPoint("TOP", 0, -12)
-        tile.label:SetPoint("BOTTOM", 0, 12)
-    end
-end
-
--- enabled: the class can play the role; locked: shown as chosen but not
--- clickable (while searching), the roles not chosen dimmed.
-function Widgets.paintTile(tile, checked, enabled, locked)
-    tile:SetChecked(checked and enabled)
-    if enabled and not locked then
-        tile:Enable()
-    else
-        tile:Disable()
-    end
-    tile:SetAlpha(locked and enabled and not checked and 0.5 or 1)
-    local color = ROLE_COLORS[tile.role]
-    local background, borderColor
-    if not enabled then
-        background = { 0, 0, 0, 0.3 }
-        borderColor = { 1, 1, 1, 0.12 }
-        tile.icon:SetDesaturated(true)
-        tile.icon:SetAlpha(0.35)
-        tile.label:SetTextColor(0.45, 0.45, 0.45)
-    elseif checked then
-        background = { color[1], color[2], color[3], 0.22 }
-        borderColor = { 1, 0.82, 0, 1 }
-        tile.icon:SetDesaturated(false)
-        tile.icon:SetAlpha(1)
-        tile.label:SetTextColor(1, 1, 1)
-    else
-        background = { 1, 1, 1, 0.04 }
-        borderColor = { 1, 1, 1, 0.35 }
-        tile.icon:SetDesaturated(false)
-        tile.icon:SetAlpha(1)
-        tile.label:SetTextColor(0.9, 0.9, 0.9)
-    end
-    local art = enabled and tile.look ~= nil
-    tile.art:SetShown(art)
-    tile.shade:SetShown(art)
-    tile.spec:SetShown(art)
-    if art then
-        tile.art:SetDesaturated(not checked)
-        tile.art:SetAlpha(checked and 1 or 0.45)
-    end
-    layTile(tile, art)
-    paintOutline(tile, background, borderColor)
-    tile.mark:SetShown(checked and enabled and true or false)
-    tile.box:SetDesaturated(not enabled)
-    tile.box:SetAlpha(enabled and 1 or 0.35)
-end
-
--- look: { atlas, name } from Specs.forRole for the player's class, or nil
--- for the plain role icon. The art is cut to the tile's shape around the
--- upper middle, where the spec art has its figure. Paint the tile after.
 -- Fills a texture of width x height with an atlas, cut to that shape: the
 -- full width and the upper middle when the shape is wider than the picture
 -- (where spec art has its figure), else the middle. Returns false when the
@@ -678,23 +495,6 @@ function Widgets.coverAtlas(texture, atlas, width, height)
     texture:SetTexture(info.file)
     texture:SetTexCoord(l, r, t, b)
     return true
-end
-
-function Widgets.setTileLook(tile, look)
-    local width, height = tile:GetWidth(), tile:GetHeight()
-    local ok = look and Widgets.coverAtlas(tile.art, look.atlas, (width or 0) - 2 * tile.artInset,
-        (height or 0) - 2 * tile.artInset)
-    tile.look = ok and look or nil
-    if ok then
-        tile.spec:SetText(look.name and ns.L[look.name] or "")
-    end
-end
-
--- tip: why this role is the one most needed now, or nil to hide the mark.
-function Widgets.paintNeeded(tile, tip)
-    tile.neededTip = tip
-    tile.needed:SetShown(tip ~= nil)
-    tile.neededBack:SetShown(tip ~= nil)
 end
 
 -- A small round status dot: WoW's white circle mask, coloured per state.
@@ -746,6 +546,7 @@ function Widgets.tab(parent, label, width, onClick)
         tab.outline[i] = line
     end
     local text = tab:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    useAddonFont(text, "GameFontNormal")
     text:SetPoint("CENTER", 0, -1)
     tab:SetFontString(text)
     tab:SetPushedTextOffset(0, 0)
@@ -766,28 +567,6 @@ function Widgets.tab(parent, label, width, onClick)
         Widgets.paintTab(self, self.chosen)
     end)
     return tab
-end
-
--- Shows part of an atlas: u1..u2 and v1..v2 are fractions of the atlas's
--- picture (0..1 from the top left), after leaving out the margin around it.
--- Returns false when the client lacks the atlas.
-function Widgets.atlasPart(texture, atlas, u1, u2, v1, v2, margin)
-    local get = C_Texture and C_Texture.GetAtlasInfo
-    local info = get and get(atlas)
-    if not info then
-        return false
-    end
-    if not (info.file and info.leftTexCoord) then
-        texture:SetAtlas(atlas)
-        return true
-    end
-    margin = margin or 0
-    local l, r, t, b = info.leftTexCoord, info.rightTexCoord, info.topTexCoord, info.bottomTexCoord
-    local mx, my = (r - l) * margin, (b - t) * margin
-    l, r, t, b = l + mx, r - mx, t + my, b - my
-    texture:SetTexture(info.file)
-    texture:SetTexCoord(l + (r - l) * u1, l + (r - l) * u2, t + (b - t) * v1, t + (b - t) * v2)
-    return true
 end
 
 local TAB_STATUS_COLORS = { queued = { 1, 0.82, 0 }, found = { 0.3, 1, 0.3 }, paused = { 0.6, 0.6, 0.6 } }
@@ -826,42 +605,6 @@ function Widgets.paintTab(tab, chosen)
         line:SetShown(shown)
     end
     tab.label:SetTextColor(1, 0.82, 0)
-end
-
--- A section toggle: WoW's plus/minus button, a label, a grey count and a
--- thin line to the right edge, so it reads as the start of a section.
-function Widgets.expander(parent, label, width, onClick)
-    local button = CreateFrame("Button", nil, parent)
-    button:SetSize(width, 20)
-    button.icon = button:CreateTexture(nil, "ARTWORK")
-    button.icon:SetSize(14, 14)
-    button.icon:SetPoint("LEFT", 0, 0)
-    local text = button:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    text:SetPoint("LEFT", button.icon, "RIGHT", 6, 0)
-    button:SetFontString(text)
-    button:SetText(ns.L[label])
-    button.label = text
-    button.count = Widgets.text(button, "GameFontDisableSmall")
-    button.count:SetPoint("LEFT", text, "RIGHT", 6, 0)
-    button.line = button:CreateTexture(nil, "ARTWORK")
-    button.line:SetHeight(1)
-    button.line:SetPoint("LEFT", button.count, "RIGHT", 8, 0)
-    button.line:SetPoint("RIGHT", button, "RIGHT", 0, 0)
-    button.line:SetColorTexture(1, 0.82, 0, 0.25)
-    button:SetScript("OnClick", onClick)
-    button:SetScript("OnEnter", function(self)
-        self.label:SetTextColor(1, 1, 1)
-    end)
-    button:SetScript("OnLeave", function(self)
-        self.label:SetTextColor(1, 0.82, 0)
-    end)
-    return button
-end
-
-function Widgets.paintExpander(button, open, countText)
-    button.open = open
-    button.icon:SetTexture(open and "Interface\\Buttons\\UI-MinusButton-Up" or "Interface\\Buttons\\UI-PlusButton-Up")
-    button.count:SetText(countText or "")
 end
 
 local HEADER_SPACE = 4
@@ -932,68 +675,13 @@ end
 -- it) and native (WoW's menu is used).
 Widgets.DROPDOWN_HEIGHT, Widgets.DROPDOWN_PAD, Widgets.DROPDOWN_ARROW = 22, 8, 15
 
-function Widgets.dropdown(parent, setup, onClick)
-    local ok, button = pcall(CreateFrame, "DropdownButton", nil, parent, "BackdropTemplate")
-    if not ok or not button then
-        ok, button = pcall(CreateFrame, "DropdownButton", nil, parent)
-    end
-    local native = ok and button and type(button.SetupMenu) == "function"
-    if not native then
-        if ok and button then
-            button:Hide()
-        end
-        button = backdropFrame("Button", parent)
-        button:SetScript("OnClick", onClick)
-    end
-    button:SetHeight(Widgets.DROPDOWN_HEIGHT)
-    addOutline(button)
-    button.label = Widgets.text(button, "GameFontHighlightSmall")
-    button.label:SetPoint("LEFT", Widgets.DROPDOWN_PAD, 0)
-    button.measure = Widgets.text(button, "GameFontHighlightSmall")
-    button.measure:Hide()
-    button.arrow = button:CreateTexture(nil, "ARTWORK")
-    button.arrow:SetSize(Widgets.DROPDOWN_ARROW, Widgets.DROPDOWN_ARROW)
-    button.arrow:SetPoint("RIGHT", -3, 0)
-    local atlas = Widgets.atlasExists("common-dropdown-a-button") and "common-dropdown-a-button"
-    local function paint(state)
-        local name = atlas and (atlas .. state)
-        if name and state ~= "" and not Widgets.atlasExists(name) then
-            name = atlas
-        end
-        if name then
-            button.arrow:SetAtlas(name)
-        else
-            button.arrow:SetTexture("Interface\\Buttons\\Arrow-Down-Up")
-        end
-        paintOutline(button, { 1, 1, 1, 0.04 }, state == "" and { 1, 1, 1, 0.35 } or { 1, 0.82, 0, 1 })
-    end
-    paint("")
-    button:HookScript("OnEnter", function()
-        paint("-hover")
-    end)
-    button:HookScript("OnLeave", function()
-        paint("")
-    end)
-    button:HookScript("OnMouseDown", function()
-        paint("-pressedhover")
-    end)
-    button:HookScript("OnMouseUp", function(self)
-        paint(self:IsMouseOver() and "-hover" or "")
-    end)
-    if native then
-        setup(button)
-    end
-    button.native = native
-    return button
-end
-
 function Widgets.link(parent, label, onClick)
     local link = CreateFrame("Button", nil, parent)
     local text = link:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     link:SetFontString(text)
     link.label = text
-    link:SetNormalFontObject(GameFontNormalSmall)
-    link:SetHighlightFontObject(GameFontHighlightSmall)
+    link:SetNormalFontObject(Widgets.font("GameFontNormalSmall"))
+    link:SetHighlightFontObject(Widgets.font("GameFontHighlightSmall"))
     link:SetText(ns.L[label])
     link:SetSize(math.ceil(text:GetStringWidth() or 40) + 2, 16)
     link:SetScript("OnClick", onClick)
@@ -1002,13 +690,15 @@ end
 
 -- Three role icons with a number each: { T = n, H = n, D = n }, or a dash
 -- for each while the numbers are not known yet.
-function Widgets.roleCounts(parent, size)
+-- step: from one icon to the next (size + 32 by default).
+function Widgets.roleCounts(parent, size, step)
+    step = step or (size + 32)
     local counts = CreateFrame("Frame", nil, parent)
-    counts:SetSize(3 * (size + 32) - 8, size)
+    counts:SetSize(3 * step - 8, size)
     counts.icons, counts.texts = {}, {}
     for i, role in ipairs(Widgets.ROLES) do
         local icon = Widgets.roleIcon(counts, role, size)
-        icon:SetPoint("LEFT", (i - 1) * (size + 32), 0)
+        icon:SetPoint("LEFT", (i - 1) * step, 0)
         local text = Widgets.text(counts, "GameFontHighlightSmall")
         text:SetPoint("LEFT", icon, "RIGHT", 4, 0)
         counts.icons[role], counts.texts[role] = icon, text
@@ -1031,7 +721,7 @@ function Widgets.addArt(frame)
     frame.art = frame:CreateTexture(nil, "BACKGROUND", nil, 1)
     frame.art:Hide()
     frame.shade = frame:CreateTexture(nil, "BACKGROUND", nil, 2)
-    frame.artInset = Widgets.roundArt(frame, frame.art, frame.shade)
+    frame.artInset, frame.artMask = Widgets.roundArt(frame, frame.art, frame.shade)
     frame.shade:SetAllPoints(frame.art)
     if not (type(CreateColor) == "function" and pcall(frame.shade.SetColorTexture, frame.shade, 1, 1, 1, 1)
         and pcall(frame.shade.SetGradient, frame.shade, "VERTICAL", CreateColor(0, 0, 0, 0.85),
@@ -1041,22 +731,21 @@ function Widgets.addArt(frame)
     frame.shade:Hide()
 end
 
--- How a member looks in their place: their own spec when it plays the
--- place's role; else the tree their class plays that role with (a Feral
--- druid healing is Restoration), or nothing when there are several (the
--- class shows); their own spec in a place their class cannot play. Returns
--- the art's atlas and the tree's name.
+-- How a member looks in their place: their own spec's art whenever it is
+-- known; else the tree their class plays the place's role with (a druid
+-- healing is Restoration), or nothing when there are several (the class
+-- shows). Returns the art's atlas and the tree's name.
 local function placeLook(data)
     if not (data.name and data.classToken) then
         return nil, nil
     end
-    local look = data.role and ns.Specs.forRole(data.classToken, data.role, data.specIndex)
-    if look then
-        return look.name and look.atlas, look.name
-    end
     local tree = data.specIndex and ns.Specs.tree(data.classToken, data.specIndex)
     if tree then
         return ns.Specs.artFor(data.classToken, data.specIndex, data.role), tree.name
+    end
+    local look = data.role and ns.Specs.forRole(data.classToken, data.role, data.specIndex)
+    if look then
+        return look.name and look.atlas, look.name
     end
     return nil, nil
 end
@@ -1079,6 +768,23 @@ function Widgets.paintArt(frame, data, width, height)
     return specName
 end
 
+-- Flat art for a design-system box: no rounded mask (its soft edge looks
+-- sunk in), just inside the box's edge.
+function Widgets.flatArt(frame, inset)
+    if frame.artMask then
+        for _, texture in ipairs({ frame.art, frame.shade }) do
+            if texture.RemoveMaskTexture then
+                pcall(texture.RemoveMaskTexture, texture, frame.artMask)
+            end
+        end
+        frame.artMask = nil
+    end
+    frame.artInset = inset
+    frame.art:ClearAllPoints()
+    frame.art:SetPoint("TOPLEFT", inset, -inset)
+    frame.art:SetPoint("BOTTOMRIGHT", -inset, inset)
+end
+
 function Widgets.hideArt(frame)
     frame.art:Hide()
     frame.shade:Hide()
@@ -1086,8 +792,9 @@ function Widgets.hideArt(frame)
 end
 
 local NEAR = 1000
-local DISTANCE_COLORS = { here = { 0.3, 1, 0.3 }, near = { 1, 0.82, 0 }, far = { 0.55, 0.55, 0.55 },
-    offline = { 1, 0.3, 0.3 } }
+-- tone: the design system's colour for the same (a status pill's).
+local DISTANCE_COLORS = { here = { 0.3, 1, 0.3, tone = "success" }, near = { 1, 0.82, 0, tone = "gold" },
+    far = { 0.55, 0.55, 0.55, tone = "textDim" }, offline = { 1, 0.3, 0.3, tone = "danger" } }
 
 -- "inside", "at entrance", "620 yd", "far away" or "unknown", and the dot's
 -- colour. yards: a number, "in" (inside), false (far away), "?" (unknown)

@@ -53,6 +53,8 @@ function Engine.new(opts)
         lead = opts.lead and true or nil,
         language = opts.language,
         lastSent = opts.lastSent,
+        canSend = opts.canSend,
+        trusts = opts.trusts,
         space = opts.space,
         matcher = opts.matchmaker or Matchmaker,
         held = false,
@@ -103,7 +105,7 @@ local function heartbeatMessage(entry)
         kind = "queue", joinedAt = entry.joinedAt, dungeons = entry.dungeons, members = entry.members,
         reserved = entry.reserved, since = entry.since, playstyle = entry.playstyle, spec = entry.spec,
         lead = #entry.members == 1 and entry.lead or nil, compose = entry.compose, levels = entry.levels,
-        language = entry.language, zone = entry.zone,
+        language = entry.language, zone = entry.zone, lacking = entry.lacking,
     }
 end
 
@@ -129,6 +131,7 @@ function Engine:join(members, dungeons, joinedAt)
         levels = self.levels,
         language = self.language,
         zone = self.zone,
+        lacking = self.lacking,
     }
     if not entry.members[1] or entry.members[1].name ~= self.name then
         return false, "first member must be the player"
@@ -162,7 +165,7 @@ function Engine:updateEntry(members, reserved, dungeons)
         id = self.name, joinedAt = current.joinedAt, dungeons = dungeons or current.dungeons,
         members = copyMembers(members), reserved = reserved or "", since = current.since,
         playstyle = self.playstyle, spec = self.spec, lead = self.lead, compose = self.compose,
-        levels = self.levels, language = self.language, zone = self.zone,
+        levels = self.levels, language = self.language, zone = self.zone, lacking = self.lacking,
     }
     if not entry.members[1] or entry.members[1].name ~= self.name then
         return false, "first member must be the player"
@@ -262,6 +265,12 @@ end
 -- matchmaker to bring players close to the dungeon together first.
 function Engine:setZone(zone)
     self:changeEntry("zone", zone)
+end
+
+-- The quest keys the player does not have in the quest log yet (a set, or
+-- nil): a group for one of them needs someone who has it.
+function Engine:setLacking(lacking)
+    self:changeEntry("lacking", lacking)
 end
 
 -- Whether a queued entry may be grouped with the player, by language.
@@ -428,7 +437,10 @@ end
 -- proposal fits them. A matchmaker of an older version does not know them,
 -- so the leader checks for themselves. Classes as in matchmaking
 -- (restrictFor): another entry's first player by their spec; our own players
--- and held places none, as their places go without a wish.
+-- and held places none, as their places go without a wish. An entry the
+-- leader has never heard from (its messages don't reach us) is left to a
+-- matchmaker whose version checks the wishes itself (opts.trusts), in any
+-- place of its role; else the same proposal would come back every round.
 function Engine:proposalKeepsMyWishes(proposal)
     local mine, now = self.myEntry, self:now()
     local rules = mine.compose and Compose.active(mine.compose, now)
@@ -437,19 +449,21 @@ function Engine:proposalKeepsMyWishes(proposal)
         return true
     end
     local members = {}
+    local trusted = self.trusts and self.trusts(proposal.matchmaker)
     for _, entry in ipairs(proposal.entries) do
         local own = entry.id == self.name
         local known = own and mine or self.queue:get(entry.id)
+        local unseen = not known and trusted
         local levels = {}
         for _, member in ipairs(known and known.members or {}) do
             levels[member.name] = member.level
         end
         for i, member in ipairs(entry.members) do
-            if not own and limit and not Levels.fits(limit, levels[member.name]) then
+            if not own and not unseen and limit and not Levels.fits(limit, levels[member.name]) then
                 return false
             end
             local class = not own and i == 1 and known and (Specs.decode(known.spec)) or nil
-            members[#members + 1] = { role = member.role, class = class }
+            members[#members + 1] = { role = member.role, class = class, anyClass = unseen and i == 1 or nil }
         end
     end
     for letter in string.gmatch(mine.reserved or "", ".") do
@@ -676,7 +690,7 @@ function handlers.queue(self, sender, msg)
     self.queue:upsert({
         id = sender, joinedAt = msg.joinedAt, dungeons = msg.dungeons, members = msg.members, reserved = msg.reserved,
         since = since, playstyle = msg.playstyle, spec = msg.spec, lead = msg.lead, compose = msg.compose,
-        levels = msg.levels, language = msg.language, zone = msg.zone,
+        levels = msg.levels, language = msg.language, zone = msg.zone, lacking = msg.lacking,
     }, self:now())
 end
 
@@ -936,7 +950,11 @@ end
 -- never mixes them with real players who would not know them.
 function Engine:runMatchmaking()
     local summaries = {}
-    if self:isMatchmaker() then
+    -- Sending blocked (a boss fight): a proposal could reach nobody.
+    local blocked = self.canSend and not self.canSend()
+    if blocked and self:isMatchmaker() then
+        summaries[#summaries + 1] = "players: not matched, sending is blocked"
+    elseif self:isMatchmaker() then
         local real, silent = {}, {}
         local now = self:now()
         for rank, id in ipairs(self:candidates()) do

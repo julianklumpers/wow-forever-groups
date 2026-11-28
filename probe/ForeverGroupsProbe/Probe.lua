@@ -3153,6 +3153,334 @@ function Extra.watchBosses()
     log("INFO", "bosses: asked the server for instance info; boss kills are watched for an hour")
 end
 
+-- /fgp bossart: which bosses WoW's Adventure Guide has a 2D portrait for
+-- (EJ_GetCreatureInfo's iconImage) and a model (displayInfo), per dungeon
+-- of every tier. show <dungeon>: a test window with those portraits, and
+-- beside each the portrait WoW draws from the model
+-- (SetPortraitTextureFromCreatureDisplayID); off: close it.
+function Extra.journalDungeons()
+    local found = {}
+    if type(EJ_GetInstanceByIndex) ~= "function" or type(EJ_GetEncounterInfoByIndex) ~= "function" then
+        return found
+    end
+    local tiers = 1
+    if type(EJ_GetNumTiers) == "function" then
+        local ok, count = pcall(EJ_GetNumTiers)
+        tiers = ok and type(count) == "number" and count > 0 and count or 1
+    end
+    for tier = 1, tiers do
+        if type(EJ_SelectTier) == "function" then
+            pcall(EJ_SelectTier, tier)
+        end
+        for index = 1, 200 do
+            local ok, instance, name = pcall(EJ_GetInstanceByIndex, index, false)
+            if not ok or not instance then
+                break
+            end
+            if type(EJ_SelectInstance) == "function" then
+                pcall(EJ_SelectInstance, instance)
+            end
+            local dungeon = { tier = tier, id = instance, name = name, bosses = {} }
+            for i = 1, 40 do
+                local okBoss, bossName, _, encounter = pcall(EJ_GetEncounterInfoByIndex, i, instance)
+                if not okBoss or not bossName then
+                    break
+                end
+                local okCreature, _, creatureName, _, displayInfo, iconImage = false, nil, nil, nil, nil, nil
+                if type(EJ_GetCreatureInfo) == "function" then
+                    okCreature, _, creatureName, _, displayInfo, iconImage = pcall(EJ_GetCreatureInfo, 1, encounter)
+                end
+                dungeon.bosses[#dungeon.bosses + 1] = { name = bossName, encounter = encounter,
+                    creature = okCreature and creatureName or nil, display = okCreature and displayInfo or nil,
+                    icon = okCreature and iconImage or nil }
+            end
+            found[#found + 1] = dungeon
+        end
+    end
+    return found
+end
+
+function Extra.hasValue(value)
+    return value ~= nil and value ~= 0 and value ~= ""
+end
+
+-- The Adventure Guide is empty on Forever: these bosses' models (display
+-- ids, from ForeverDungeonJournal's data) to try the model portraits with.
+Extra.BOSS_MODELS = {
+    { name = "Ragefire Chasm", bosses = { { name = "Oggleflint", display = 11611 },
+        { name = "Taragaman", display = 7970 }, { name = "Jergosh", display = 11429 },
+        { name = "Bazzalan", display = 2007 } } },
+    { name = "Ruins of Lordaeron", bosses = { { name = "The Baron", display = 144188 },
+        { name = "Witherfang", display = 144189 }, { name = "The Abandoned", display = 138667 },
+        { name = "Bjork", display = 144170 }, { name = "Rath'mael", display = 144175 } } },
+    { name = "Hall of Thanes", bosses = { { name = "Faldrim", display = 142826 },
+        { name = "Plunder", display = 142840 }, { name = "Durgen", display = 142837 } } },
+}
+
+function Extra.bossArtShow(query)
+    local wanted = query:lower()
+    local found
+    for _, dungeon in ipairs(Extra.journalDungeons()) do
+        if not found and type(dungeon.name) == "string" and dungeon.name:lower():find(wanted, 1, true) then
+            found = dungeon
+        end
+    end
+    for _, dungeon in ipairs(Extra.BOSS_MODELS) do
+        if not found and dungeon.name:lower():find(wanted, 1, true) then
+            found = dungeon
+        end
+    end
+    if not found then
+        log("INFO", "bossart: no dungeon in the Adventure Guide matches '%s'", query)
+        return
+    end
+    local frame = Extra.bossArtFrame
+    if not frame then
+        frame = CreateFrame("Frame", "ForeverGroupsProbeBossArt", UIParent, "BackdropTemplate")
+        frame:SetPoint("CENTER")
+        frame:SetFrameStrata("DIALOG")
+        frame:SetMovable(true)
+        frame:EnableMouse(true)
+        frame:RegisterForDrag("LeftButton")
+        frame:SetScript("OnDragStart", frame.StartMoving)
+        frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
+        if frame.SetBackdrop then
+            frame:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8" })
+            frame:SetBackdropColor(0.08, 0.07, 0.05, 0.95)
+        end
+        frame.title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        frame.title:SetPoint("TOPLEFT", 10, -8)
+        frame.cells = {}
+        Extra.bossArtFrame = frame
+    end
+    local count = math.min(#found.bosses, 10)
+    frame:SetSize(20 + count * 76, 190)
+    frame.title:SetText(string.format("%s  (top: Adventure Guide icon, bottom: from the model)", tostring(found.name)))
+    local drawPortrait = rawget(_G, "SetPortraitTextureFromCreatureDisplayID")
+    for i = 1, math.max(count, #frame.cells) do
+        local cell = frame.cells[i]
+        if i <= count then
+            if not cell then
+                cell = {}
+                cell.icon = frame:CreateTexture(nil, "ARTWORK")
+                cell.icon:SetSize(64, 64)
+                cell.model = frame:CreateTexture(nil, "ARTWORK")
+                cell.model:SetSize(64, 64)
+                cell.label = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                cell.label:SetWidth(72)
+                frame.cells[i] = cell
+            end
+            local boss = found.bosses[i]
+            local x = 10 + (i - 1) * 76
+            cell.icon:SetPoint("TOPLEFT", frame, "TOPLEFT", x, -30)
+            cell.model:SetPoint("TOPLEFT", frame, "TOPLEFT", x, -100)
+            cell.label:SetPoint("TOP", cell.model, "BOTTOM", 0, -2)
+            cell.label:SetText(tostring(boss.name))
+            if Extra.hasValue(boss.icon) then
+                cell.icon:SetTexture(boss.icon)
+            else
+                cell.icon:SetColorTexture(0.3, 0, 0, 0.6)
+            end
+            local drawn = false
+            if Extra.hasValue(boss.display) and type(drawPortrait) == "function" then
+                drawn = pcall(drawPortrait, cell.model, boss.display)
+            end
+            if not drawn then
+                cell.model:SetColorTexture(0.3, 0, 0, 0.6)
+            end
+            for _, part in pairs(cell) do
+                part:Show()
+            end
+            log("RECV", "bossart show: %s: icon %s, display %s, drawn from model %s", tostring(boss.name),
+                show(boss.icon), show(boss.display), tostring(drawn))
+        elseif cell then
+            for _, part in pairs(cell) do
+                part:Hide()
+            end
+        end
+    end
+    frame:Show()
+    print("  Red squares: nothing there. Drag the window; /fgp bossart off closes it.")
+end
+
+function Extra.bossArt(rest)
+    rest = rest or ""
+    if rest == "off" then
+        if Extra.bossArtFrame then
+            Extra.bossArtFrame:Hide()
+        end
+        return
+    end
+    local query = rest:match("^show%s+(.+)$")
+    if query then
+        Extra.bossArtShow(query)
+        return
+    end
+    for _, path in ipairs({ "EJ_GetNumTiers", "EJ_SelectTier", "EJ_GetInstanceByIndex", "EJ_SelectInstance",
+        "EJ_GetEncounterInfoByIndex", "EJ_GetCreatureInfo", "SetPortraitTextureFromCreatureDisplayID" }) do
+        store("INFO", "bossart: %s %s", path, type(resolve(path)))
+    end
+    local dungeons = Extra.journalDungeons()
+    local withIcons, total = 0, 0
+    for _, dungeon in ipairs(dungeons) do
+        local icons, displays = 0, 0
+        for _, boss in ipairs(dungeon.bosses) do
+            icons = icons + (Extra.hasValue(boss.icon) and 1 or 0)
+            displays = displays + (Extra.hasValue(boss.display) and 1 or 0)
+            store("RECV", "bossart: %s | %s (encounter %s, creature %s): icon %s, display %s", tostring(dungeon.name),
+                tostring(boss.name), show(boss.encounter), show(boss.creature), show(boss.icon), show(boss.display))
+        end
+        total = total + 1
+        withIcons = withIcons + (icons > 0 and 1 or 0)
+        log("RECV", "bossart: tier %d %s (%s): %d bosses, %d with an icon, %d with a model", dungeon.tier,
+            tostring(dungeon.name), show(dungeon.id), #dungeon.bosses, icons, displays)
+    end
+    log("INFO", "bossart: %d dungeons in the Adventure Guide, %d with boss icons. Every boss is in the saved log.",
+        total, withIcons)
+    print("  Then: /fgp bossart show ragefire, ruins or thanes (built-in models when the guide has none).")
+end
+
+-- /fgp font: does a font made with CreateFont + SetFont(FRIZQT__) (as the
+-- addon's design system does) show Cyrillic names, next to WoW's own
+-- GameFontNormal and, when the client has it, a CreateFontFamily font.
+function Extra.font(rest)
+    if rest == "off" then
+        if Extra.fontFrame then
+            Extra.fontFrame:Hide()
+        end
+        return
+    end
+    local frame = Extra.fontFrame
+    if not frame then
+        frame = CreateFrame("Frame", "ForeverGroupsProbeFont", UIParent, "BackdropTemplate")
+        frame:SetSize(520, 130)
+        frame:SetPoint("CENTER")
+        frame:SetFrameStrata("DIALOG")
+        if frame.SetBackdrop then
+            frame:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8" })
+            frame:SetBackdropColor(0.08, 0.07, 0.05, 0.95)
+        end
+        frame.lines = {}
+        Extra.fontFrame = frame
+    end
+    local sample = "Roos Bieff  ·  Привет Мир  ·  Nóa Aurora"
+    local fonts = {}
+    local plain = CreateFont("ForeverGroupsProbeFontPlain")
+    plain:SetFont("Fonts\\FRIZQT__.TTF", 14, "")
+    fonts[#fonts + 1] = { "CreateFont + FRIZQT__", plain }
+    fonts[#fonts + 1] = { "GameFontNormal", GameFontNormal }
+    local makeFamily = rawget(_G, "CreateFontFamily")
+    if type(makeFamily) == "function" then
+        local ok, family = pcall(makeFamily, "ForeverGroupsProbeFontFamily", {
+            { alphabet = "roman", file = "Fonts\\FRIZQT__.TTF", height = 14, flags = "" },
+            { alphabet = "russian", file = "Fonts\\FRIZQT___CYR.TTF", height = 14, flags = "" },
+        })
+        fonts[#fonts + 1] = { "CreateFontFamily", ok and family or nil }
+        log("INFO", "font: CreateFontFamily -> %s", ok and "ok" or show(family))
+    else
+        log("INFO", "font: CreateFontFamily missing")
+    end
+    log("INFO", "font: locale %s, STANDARD_TEXT_FONT %s, GameFontNormal %s", tostring(GetLocale()),
+        tostring(STANDARD_TEXT_FONT), tostring((GameFontNormal:GetFont())))
+    for i, item in ipairs(fonts) do
+        local line = frame.lines[i] or frame:CreateFontString(nil, "OVERLAY")
+        frame.lines[i] = line
+        line:SetPoint("TOPLEFT", 10, -10 - (i - 1) * 36)
+        if item[2] then
+            line:SetFontObject(item[2])
+            line:SetText(item[1] .. ":  " .. sample)
+        else
+            line:SetFontObject(GameFontNormal)
+            line:SetText(item[1] .. ": failed")
+        end
+        line:Show()
+    end
+    frame:Show()
+    print("  Look whether the Cyrillic words show on each line; /fgp font off closes it.")
+end
+
+-- /fgp screen: how big UIParent, the screen and both windows really are,
+-- in UI units and in screen pixels.
+function Extra.screen()
+    local function call(object, method)
+        local fn = object and object[method]
+        if type(fn) ~= "function" then
+            return "n/a"
+        end
+        local ok, a, b = pcall(fn, object)
+        if not ok then
+            return "error"
+        end
+        return b ~= nil and (tostring(a) .. " x " .. tostring(b)) or tostring(a)
+    end
+    local physical = type(GetPhysicalScreenSize) == "function" and call(_G, "GetPhysicalScreenSize") or "n/a"
+    log("INFO", "screen: physical %s, GetScreenWidth %s, GetScreenHeight %s, useUiScale=%s uiScale=%s",
+        physical, call(_G, "GetScreenWidth"), call(_G, "GetScreenHeight"),
+        tostring(GetCVar and GetCVar("useUiScale")), tostring(GetCVar and GetCVar("uiScale")))
+    log("INFO", "screen: UIParent %s x %s, scale %s, effective %s", call(UIParent, "GetWidth"),
+        call(UIParent, "GetHeight"), call(UIParent, "GetScale"), call(UIParent, "GetEffectiveScale"))
+    for _, name in ipairs({ "ForeverGroupsFrame", "LFGForeverFrame" }) do
+        local frame = _G[name]
+        if frame then
+            log("INFO", "screen: %s %s x %s, scale %s, effective %s, shown %s", name, call(frame, "GetWidth"),
+                call(frame, "GetHeight"), call(frame, "GetScale"), call(frame, "GetEffectiveScale"),
+                call(frame, "IsShown"))
+        else
+            log("INFO", "screen: %s not there", name)
+        end
+    end
+    log("INFO", "screen: GameFontNormal %s", show(select(2, GameFontNormal:GetFont())))
+    print("  Saved; /reload to write it to ForeverGroupsProbeDB.")
+end
+
+-- /fgp circle: which round mask this client draws sharp. Three blue discs:
+-- A CircleMaskScalable as a file, B as an atlas, C TempPortraitAlphaMask;
+-- what each call returns is logged.
+function Extra.circle(rest)
+    if rest == "off" then
+        if Extra.circleFrame then
+            Extra.circleFrame:Hide()
+        end
+        return
+    end
+    local frame = Extra.circleFrame
+    if not frame then
+        frame = CreateFrame("Frame", "ForeverGroupsProbeCircle", UIParent)
+        frame:SetSize(560, 220)
+        frame:SetPoint("CENTER")
+        frame:SetFrameStrata("DIALOG")
+        local bg = frame:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints()
+        bg:SetColorTexture(0.12, 0.1, 0.07, 1)
+        Extra.circleFrame = frame
+        local tries = {
+            { "A", function(m) return m:SetTexture("Interface\\Masks\\CircleMaskScalable", "CLAMPTOBLACKADDITIVE",
+                "CLAMPTOBLACKADDITIVE") end },
+            { "B", function(m) return m:SetAtlas("CircleMaskScalable") end },
+            { "C", function(m) return m:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask",
+                "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE") end },
+        }
+        for i, try in ipairs(tries) do
+            local disc = frame:CreateTexture(nil, "ARTWORK")
+            disc:SetSize(160, 160)
+            disc:SetPoint("LEFT", 20 + (i - 1) * 180, 0)
+            disc:SetColorTexture(0.2, 0.45, 1, 1)
+            local mask = frame:CreateMaskTexture()
+            local ok, result = pcall(try[2], mask)
+            mask:SetAllPoints(disc)
+            disc:AddMaskTexture(mask)
+            local fileId = mask.GetTextureFileID and select(2, pcall(mask.GetTextureFileID, mask))
+            local label = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+            label:SetPoint("TOP", disc, "BOTTOM", 0, -4)
+            label:SetText(try[1])
+            log("INFO", "circle %s: ok=%s returned=%s fileID=%s texture=%s", try[1], tostring(ok), show(result),
+                show(fileId), show(mask.GetTexture and select(2, pcall(mask.GetTexture, mask))))
+        end
+    end
+    frame:Show()
+    print("  Three discs A, B, C: which have a sharp edge? /fgp circle off closes it; /reload saves the log.")
+end
+
 -- /fgp bosses: inside a dungeon, does the client know which bosses of this
 -- instance are already down (also ones killed before the player joined)?
 function Extra.bosses()
@@ -4047,6 +4375,81 @@ function Extra.hasAtlas(atlas)
     return ok and info ~= nil
 end
 
+-- How WoW's own menu (DropdownButton:SetupMenu) can be scaled: which hooks
+-- the root description and the button have, and which frame is the open menu.
+function Extra.menu()
+    local Menu = _G.Menu
+    local function methods(object, pattern)
+        local found, seen = {}, {}
+        local function scan(t)
+            if type(t) ~= "table" then
+                return
+            end
+            for key, value in pairs(t) do
+                if type(key) == "string" and type(value) == "function" and not seen[key]
+                    and string.find(string.lower(key), pattern) then
+                    seen[key] = true
+                    found[#found + 1] = key
+                end
+            end
+        end
+        scan(object)
+        local meta = getmetatable(object)
+        if meta and type(meta.__index) == "table" then
+            scan(meta.__index)
+        end
+        table.sort(found)
+        return table.concat(found, ", ")
+    end
+    log("INFO", "menu: Menu=%s MenuUtil=%s Menu.GetManager=%s", show(Menu), show(MenuUtil),
+        show(Menu and Menu.GetManager))
+    local ok, button = pcall(CreateFrame, "DropdownButton", nil, UIParent, "WowStyle1DropdownTemplate")
+    if not ok or not button then
+        ok, button = pcall(CreateFrame, "DropdownButton", nil, UIParent)
+    end
+    if not ok or not button or not button.SetupMenu then
+        log("FAIL", "menu: no DropdownButton with SetupMenu (%s)", show(button))
+        return
+    end
+    button:SetSize(120, 24)
+    button:SetPoint("CENTER", UIParent, "CENTER", 0, 200)
+    button:SetScale(0.6)
+    Extra.menuButton = button
+    button:SetupMenu(function(_, root)
+        log("RECV", "menu: root menu/callback methods: %s", methods(root, "menu"))
+        log("RECV", "menu: root callback methods: %s", methods(root, "callback"))
+        if root.AddMenuAcquiredCallback then
+            root:AddMenuAcquiredCallback(function(menu)
+                log("RECV", "menu: acquired callback fired, menu=%s parent=%s scale=%s", show(menu),
+                    show(menu and menu.GetParent and menu:GetParent()),
+                    show(menu and menu.GetScale and menu:GetScale()))
+            end)
+        end
+        root:CreateButton("Probe one")
+        root:CreateButton("Probe two")
+    end)
+    log("RECV", "menu: button menu/open methods: %s", methods(button, "menu"))
+    local opened = pcall(button.OpenMenu, button)
+    log("INFO", "menu: OpenMenu -> %s", show(opened))
+    local open = Menu and Menu.GetManager and Menu.GetManager() and Menu.GetManager().GetOpenMenu
+        and Menu.GetManager():GetOpenMenu()
+    log("RECV", "menu: button.menu=%s GetOpenMenu=%s", show(button.menu), show(open))
+    local frame = button.menu or open
+    if frame and frame.GetScale then
+        log("RECV", "menu: open menu parent=%s scale=%s effective=%s", show(frame.GetParent and frame:GetParent()),
+            show(frame:GetScale()), show(frame.GetEffectiveScale and frame:GetEffectiveScale()))
+        pcall(frame.SetScale, frame, 0.6)
+        log("INFO", "menu: set the open menu to 0.6; look whether it shrank, then /fgp menu off and /reload")
+    end
+end
+
+function Extra.menuOff()
+    if Extra.menuButton then
+        pcall(Extra.menuButton.CloseMenu, Extra.menuButton)
+        Extra.menuButton:Hide()
+    end
+end
+
 function Extra.gears(rest)
     if Extra.gearFrame then
         Extra.gearFrame:Hide()
@@ -4461,7 +4864,7 @@ local listNoteHooked = false
 
 local function dumpActiveListing(when)
     local _, info = lfgCall("GetActiveEntryInfo")
-    log("RECV", "listnote %s: GetActiveEntryInfo -> %s", when, dumpValue(info))
+    log("RECV", "listnote %s: GetActiveEntryInfo -> %s", when, dumpTable(info))
 end
 
 local function hookListing()
@@ -4474,9 +4877,10 @@ local function hookListing()
             hooksecurefunc(C_LFGList, name, function(...)
                 local args = {}
                 for i = 1, select("#", ...) do
-                    args[i] = dumpValue((select(i, ...)))
+                    args[i] = dumpTable((select(i, ...)))
                 end
-                log("RECV", "listnote: %s(%s)", name, table.concat(args, ", "))
+                log("RECV", "listnote: %s(%s) from %s", name, table.concat(args, ", "),
+                    tostring(debugstack and (debugstack(3, 1, 0) or ""):match("AddOns[/\\]([^/\\]+)") or "?"))
                 C_Timer.After(2, function()
                     dumpActiveListing("after " .. name)
                 end)
@@ -4519,6 +4923,185 @@ local function cmdListNote(rest)
         dumpActiveListing("after try")
         log("INFO", "listnote: done; /fgp listnote remove takes it down, then /reload")
     end)
+end
+
+-- How WoW's own Group Finder window passes a listing's note: every
+-- C_LFGList function it calls (with its arguments) while the player lists
+-- themselves WITH a note, the C_LFGList functions whose names hint at a note,
+-- and the edit boxes in the Group Finder's frames with their text.
+-- In a block of its own: the main chunk is at Lua's 200 locals.
+do
+local everyHooked = false
+local HINTS = { "comment", "note", "description", "title", "text", "entry", "listing" }
+
+local function scanBoxes(frame, path, depth, seen, found)
+    if depth > 8 or type(frame) ~= "table" or seen[frame] then
+        return
+    end
+    seen[frame] = true
+    local objectType = frame.GetObjectType and frame:GetObjectType()
+    if objectType == "EditBox" then
+        found[#found + 1] = string.format("%s (%s) text=%s", path, tostring(frame.GetName and frame:GetName()),
+            dumpValue(frame.GetText and frame:GetText()))
+    end
+    if frame.GetChildren then
+        for i, child in ipairs({ frame:GetChildren() }) do
+            local name = child.GetName and child:GetName()
+            scanBoxes(child, path .. "/" .. (name or ("#" .. i)), depth + 1, seen, found)
+        end
+    end
+end
+
+function Extra.listNoteScan()
+    if not C_LFGList then
+        log("FAIL", "listnote scan: no C_LFGList")
+        return
+    end
+    local names = {}
+    for name, value in pairs(C_LFGList) do
+        if type(value) == "function" then
+            local lower = string.lower(name)
+            for _, hint in ipairs(HINTS) do
+                if lower:find(hint, 1, true) then
+                    names[#names + 1] = name
+                    break
+                end
+            end
+        end
+    end
+    table.sort(names)
+    store("RECV", "listnote scan: C_LFGList functions: %s", table.concat(names, ", "))
+    local found = {}
+    for _, root in ipairs({ "LFGListingFrame", "LFGParentFrame", "LFGBrowseFrame", "PVEFrame", "LFGListFrame",
+        "GroupFinderFrame" }) do
+        if _G[root] then
+            scanBoxes(_G[root], root, 0, {}, found)
+        end
+    end
+    for _, line in ipairs(found) do
+        store("RECV", "listnote scan: edit box %s", line)
+    end
+    if #found == 0 then
+        store("WARN", "listnote scan: no edit boxes found (open the Group Finder first)")
+    end
+    if not everyHooked then
+        everyHooked = true
+        -- The older LFG browser's comment (warcraft.wiki.gg: SetLFGComment, in
+        -- Forever 1.60.1): WoW's own window may set the note through it.
+        if type(SetLFGComment) == "function" then
+            hooksecurefunc("SetLFGComment", function(...)
+                log("RECV", "listnote call: SetLFGComment(%s)", dumpValue((...)))
+            end)
+        end
+        for name, value in pairs(C_LFGList) do
+            if type(value) == "function" and not name:find("^Get") and not name:find("^Is") and not name:find("^Has")
+                and not name:find("^Can") and name ~= "Search" then
+                hooksecurefunc(C_LFGList, name, function(...)
+                    local args = {}
+                    for i = 1, select("#", ...) do
+                        args[i] = dumpTable((select(i, ...)))
+                    end
+                    log("RECV", "listnote call: C_LFGList.%s(%s)", name, table.concat(args, ", "))
+                end)
+            end
+        end
+    end
+    store("RECV", "listnote scan: SetLFGComment is %s", type(SetLFGComment))
+    store("INFO", "listnote scan: watching every C_LFGList call. List yourself in WoW's own window WITH a note "
+        .. "now, then /fgp listnote scan again with the window still open, then /reload.")
+end
+end
+
+-- Sets the listing's note with SetLFGComment while a listing of ours is up
+-- (/fgp listnote try first), and shows what the listing says after.
+function Extra.listNoteComment()
+    if type(SetLFGComment) ~= "function" then
+        store("FAIL", "listnote comment: SetLFGComment is %s", type(SetLFGComment))
+        return
+    end
+    local ok, err = pcall(SetLFGComment, "Forever Groups comment test")
+    store(ok and "INFO" or "FAIL", "listnote comment: SetLFGComment -> %s", ok and "called" or show(err))
+    C_Timer.After(2, function()
+        local _, info = lfgCall("GetActiveEntryInfo")
+        store("RECV", "listnote comment: GetActiveEntryInfo -> %s", dumpTable(info))
+    end)
+end
+
+-- Which quests WoW tags Elite or Group (C_QuestLog.GetQuestTagInfo), for the
+-- quests tools/groupquests.py lists (QuestTagIds.lua). WoW answers nil for a
+-- quest it has not loaded yet as well as for one without a tag: those are
+-- asked to load (RequestLoadQuestByID) and asked again, three times at most.
+-- In a block of its own: the main chunk is at Lua's 200 locals.
+do
+local probeSpace = select(2, ...)
+local questTagsRunning = false
+
+function Extra.questTags()
+    local ids = probeSpace.questTagIds or {}
+    local getTag = resolve("C_QuestLog.GetQuestTagInfo")
+    local request = resolve("C_QuestLog.RequestLoadQuestByID")
+    local suggested = resolve("C_QuestLog.GetSuggestedGroupSize")
+    if type(getTag) ~= "function" then
+        store("FAIL", "questtags: C_QuestLog.GetQuestTagInfo is missing")
+        return
+    end
+    if questTagsRunning then
+        log("WARN", "questtags: already running")
+        return
+    end
+    db.questTags = db.questTags or {}
+    local queue, tries = {}, {}
+    for _, id in ipairs(ids) do
+        if db.questTags[id] == nil then
+            queue[#queue + 1] = id
+        end
+    end
+    store("INFO", "questtags: %d of %d quests to ask (RequestLoadQuestByID %s, GetSuggestedGroupSize %s)",
+        #queue, #ids, type(request) == "function" and "yes" or "no", type(suggested) == "function" and "yes" or "no")
+    questTagsRunning = true
+    local tagged, untagged, done, steps = 0, 0, 0, 0
+    local function step()
+        local retry = {}
+        for _ = 1, math.min(60, #queue) do
+            local id = table.remove(queue, 1)
+            local ok, info = pcall(getTag, id)
+            if ok and type(info) == "table" and info.tagID then
+                local size
+                if type(suggested) == "function" then
+                    local sizeOk, value = pcall(suggested, id)
+                    size = sizeOk and tonumber(value) or nil
+                end
+                db.questTags[id] = { info.tagID, info.tagName, size }
+                tagged = tagged + 1
+                done = done + 1
+            elseif (tries[id] or 0) >= 3 then
+                db.questTags[id] = false
+                untagged = untagged + 1
+                done = done + 1
+            else
+                tries[id] = (tries[id] or 0) + 1
+                if type(request) == "function" then
+                    pcall(request, id)
+                end
+                retry[#retry + 1] = id
+            end
+        end
+        for _, id in ipairs(retry) do
+            queue[#queue + 1] = id
+        end
+        steps = steps + 1
+        if steps % 20 == 0 then
+            log("INFO", "questtags: %d done, %d left", done, #queue)
+        end
+        if #queue > 0 then
+            C_Timer.After(0.5, step)
+        else
+            questTagsRunning = false
+            store("PASS", "questtags: done, %d tagged, %d without a tag. Type /reload to save.", tagged, untagged)
+        end
+    end
+    step()
+end
 end
 
 local COMMANDS = {
@@ -4572,6 +5155,12 @@ local COMMANDS = {
         function(rest) languageProbe.cmd(rest) end },
     { "listnote", "[try | remove] how a note gets on our Group Finder listing (watch WoW's window, or try)",
         cmdListNote },
+    { "notescan", "how WoW's own Group Finder passes a listing note (open the Group Finder first)",
+        Extra.listNoteScan },
+    { "notecomment", "set the note of our listing with SetLFGComment (after /fgp listnote try)",
+        Extra.listNoteComment },
+    { "questtags", "which quests WoW tags Elite or Group (for tools/groupquests.py; then /reload)",
+        Extra.questTags },
     { "channels", "[name] member count of every joined channel (with a name: join it for the check)", cmdChannels },
     { "chanlock", "<step> lock a test channel with a password or ban, with two players (no step: the steps)",
         Extra.chanLock },
@@ -4584,6 +5173,14 @@ local COMMANDS = {
         Extra.gears },
     { "questdata", "[wp [map x y] | wp off] completed quests, quest titles by id, quest-giver maps; wp: a waypoint",
         Extra.questData },
+    { "bossart", "[show <dungeon> | off] the Adventure Guide's boss portraits per dungeon; show: a test window",
+        Extra.bossArt },
+    { "font", "[off] whether the window's own font (CreateFont + FRIZQT__) shows Cyrillic names", Extra.font },
+    { "menu", "[off] how WoW's own dropdown menu can be scaled (opens a test menu)", function(rest)
+        if rest == "off" then Extra.menuOff() else Extra.menu() end
+    end },
+    { "screen", "how big UIParent, the screen and the Forever Groups / LFG Forever windows are", Extra.screen },
+    { "circle", "[off] which round mask draws a sharp edge (three test discs)", Extra.circle },
     { "log", "[n] print the last n stored log lines", cmdLog },
     { "clear", "clear the stored log", cmdClear },
 }

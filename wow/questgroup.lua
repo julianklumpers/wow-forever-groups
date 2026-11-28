@@ -13,6 +13,8 @@ local QuestGroup = {}
 
 local PREFIX = "v1|QP|"
 local SEND_DELAY = 2
+-- After someone joins, before the quest is shared: their quest log is known by then.
+local SHARE_DELAY = 3
 local JOIN_TIME = 180
 local MAX_AGE = 3 * 3600
 local MAX_REPORTED = 12
@@ -239,6 +241,51 @@ local function describe(progress)
     return "started"
 end
 
+-- A party member's last report: { [questId] = progress or { turnedIn } }, or
+-- nil when none came (no Forever Groups, or not yet).
+function QuestGroup.reportOf(name)
+    return reports[name]
+end
+
+-- WoW's objectives of a quest in the log (C_QuestLog.GetQuestObjectives), or
+-- an empty list.
+function QuestGroup.objectives(questId)
+    local ok, objectives = pcall(C_QuestLog.GetQuestObjectives, questId)
+    return ok and type(objectives) == "table" and objectives or {}
+end
+
+-- For the tracker: { { id, title, players = { { name, class, self,
+-- progress } } } } with the player first, the members with Forever Groups
+-- who have the quest after them (progress: { done, total, complete } or
+-- { turnedIn }); and the names of the members without Forever Groups.
+function QuestGroup.trackerRows()
+    local group = QuestGroup.current()
+    if not group then
+        return {}, {}
+    end
+    local members, without = {}, {}
+    for _, member in ipairs(ns.Party.members() or {}) do
+        if reports[member.name] or ns.Presence.isOnline(member.name) then
+            members[#members + 1] = member
+        else
+            without[#without + 1] = member.name
+        end
+    end
+    local rows = {}
+    for _, id in ipairs(group.quests or {}) do
+        local mine = (group.turnedIn or {})[id] and { turnedIn = true } or progressOf(id)
+        local players = { { name = ns.selfName, class = ns.Party.playerClass(), self = true, progress = mine } }
+        for _, member in ipairs(members) do
+            local report = reports[member.name]
+            if report and report[id] then
+                players[#players + 1] = { name = member.name, class = member.classToken, progress = report[id] }
+            end
+        end
+        rows[#rows + 1] = { id = id, title = ns.Quests.titleOf(id), players = players }
+    end
+    return rows, without
+end
+
 -- For the progress window: { { title, lines = { { name, text } } } }, and
 -- the names of the members without Forever Groups (left out of the lines).
 function QuestGroup.rows()
@@ -340,6 +387,15 @@ function QuestGroup.init()
         if QuestGroup.current() then
             sendSoon()
             ns.ProgressWindow.refresh()
+            -- Someone new may still need the group's quest.
+            local questId = context.core and context.core[1]
+            if questId then
+                C_Timer.After(SHARE_DELAY, function()
+                    if QuestGroup.current() then
+                        ns.QuestShare.shareForGroup(questId, true)
+                    end
+                end)
+            end
         else
             ns.ProgressWindow.hide()
         end

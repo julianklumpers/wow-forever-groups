@@ -334,14 +334,54 @@ local function onEncounterEnd(encounterId, encounterName, _, _, success)
     end
     local name = not isSecret(encounterName) and type(encounterName) == "string" and encounterName or true
     if Dungeons.isRareBoss(run.dungeon, name) then
+        run.rares = run.rares or {}
+        run.rares[tostring(encounterId)] = name
+        ns.charDb.run = run
         Log.debug("rare boss down, not counted: %s (%s)", name, Run.describe(Run.current()))
+        ns.Window.refresh()
         return
     end
     run.lastAt = GetServerTime()
     run.kills[tostring(encounterId)] = name
     ns.charDb.run = run
     Log.debug("boss down: %s (%s)", name == true and "a boss" or name, Run.describe(Run.current()))
+    -- For the bosses list's data: a kill it can't place (a boss without an
+    -- encounter id there, or a name in the client's language).
+    local single = { [tostring(encounterId)] = name }
+    local placed = false
+    for _, boss in ipairs(ns.DungeonBosses.list(run.dungeon)) do
+        placed = placed or ns.DungeonBosses.isKilled(boss, single)
+    end
+    if not placed then
+        Log.debug("boss kill not in the bosses list of %s: encounter %s, %s", Dungeons.name(run.dungeon),
+            tostring(encounterId), name == true and "name hidden" or name)
+    end
+    ns.Window.refresh()
 end
+
+local function runOf(dungeon)
+    return run and run.dungeon == dungeon and not run.ended and run or nil
+end
+
+-- The dungeon's bosses for the window, in order: { name, level, small,
+-- display (the model, for the portrait), killed }; killed from this run's kills (rare ones too).
+function Run.bosses(dungeon)
+    local current = runOf(dungeon)
+    local kills = {}
+    for id, name in pairs(current and current.kills or {}) do
+        kills[id] = name
+    end
+    for id, name in pairs(current and current.rares or {}) do
+        kills[id] = name
+    end
+    local list = {}
+    for _, boss in ipairs(ns.DungeonBosses.list(dungeon)) do
+        list[#list + 1] = { name = boss.name, level = boss.level, small = boss.small, display = boss.display,
+            killed = ns.DungeonBosses.isKilled(boss, kills) }
+    end
+    return list
+end
+
 
 
 -- Queues the party for its open roles: Forever Groups players and WoW's
@@ -410,6 +450,8 @@ function Run.endFollowing()
     end
     pcall(StaticPopup_Hide, POPUP)
     ns.GroupView.forget()
+    ns.RoleSync.forgetAll()
+    ns.charDb.leavers = nil
     Log.info("You ended the run; Forever Groups no longer follows this group.")
 end
 
@@ -422,7 +464,9 @@ function Run.startOver()
         ns.GroupView.forget()
     end
     endRun(run and "a new search for a group" or nil)
+    ns.RoleSync.forgetAll()
     lastLeaver = nil
+    ns.charDb.leavers = nil
     pcall(StaticPopup_Hide, POPUP)
 end
 
@@ -458,11 +502,81 @@ local function ask(leaver, open, info)
     pcall(StaticPopup_Show, POPUP)
 end
 
+-- Who left the followed group, for the window: { name, class, role, at,
+-- offline (disconnected when they left) }, the newest first; kept for the
+-- whole run (charDb.leavers, also over a /reload) until a new search, Leave
+-- group, or Forever Groups no longer following the group.
+local LEFT_KEEP = 3 * 3600
+local known = {}
+
+local function leaverList()
+    ns.charDb.leavers = ns.charDb.leavers or {}
+    return ns.charDb.leavers
+end
+
+local function noteLeavers(names)
+    if not ns.inWorld then
+        return
+    end
+    if not ns.GroupView.isTracking() or next(names) == nil then
+        known = {}
+        return
+    end
+    local now = GetServerTime()
+    for name, info in pairs(known) do
+        if not names[name] then
+            local list = leaverList()
+            for i = #list, 1, -1 do
+                if list[i].name == name then
+                    table.remove(list, i)
+                end
+            end
+            table.insert(list, 1, { name = name, class = info.class, role = info.role, at = now,
+                offline = info.offline or nil })
+        end
+    end
+    known = {}
+    for _, member in ipairs(ns.GroupView.members()) do
+        -- By unit: right after a /reload the player's own name is not known yet.
+        if member.unit ~= "player" and member.name ~= ns.selfName then
+            local ok, connected = false, nil
+            if member.unit and type(UnitIsConnected) == "function" then
+                ok, connected = pcall(UnitIsConnected, member.unit)
+            end
+            known[member.name] = { role = member.role, class = member.classToken, offline = ok and connected == false }
+        end
+    end
+end
+
+-- The players who left the followed group during this run and are not
+-- back in it, the newest first.
+function Run.leavers()
+    if ns.charDb and not ns.GroupView.isTracking() then
+        ns.charDb.leavers = nil
+        return {}
+    end
+    local now, list, kept = GetServerTime(), {}, {}
+    local here = partyNames() or {}
+    for _, leaver in ipairs(ns.charDb and leaverList() or {}) do
+        if now - leaver.at < LEFT_KEEP then
+            kept[#kept + 1] = leaver
+            if not here[leaver.name] and leaver.name ~= ns.selfName then
+                list[#list + 1] = leaver
+            end
+        end
+    end
+    if ns.charDb then
+        ns.charDb.leavers = kept
+    end
+    return list
+end
+
 local function onRosterUpdate()
     local names = partyNames()
     if not names then
         return
     end
+    noteLeavers(names)
     -- Who joins inside belongs to the run too: a group formed in the dungeon
     -- (the player waited there alone) is the same run after a /reload.
     if run and insideOf(run.dungeon) then

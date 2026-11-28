@@ -112,6 +112,8 @@ function Whispers.send(name, text)
     local ok, err = pcall(send, text, "WHISPER", nil, name)
     if not ok then
         table.remove(pending)
+    else
+        ns.Log.detail("Whispered %s: %s", name, text)
     end
     return ok, err
 end

@@ -140,6 +140,13 @@ function RoleSync.forget(name)
     save()
 end
 
+-- The group's roles are over: a run ended, or a new group is searched for.
+function RoleSync.forgetAll()
+    for name in pairs(RoleSync.all()) do
+        RoleSync.forget(name)
+    end
+end
+
 function RoleSync.onChange(listener)
     listeners[#listeners + 1] = listener
 end

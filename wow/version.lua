@@ -72,6 +72,12 @@ local function confirmedNewer()
     return newer[CONFIRMATIONS]
 end
 
+-- Whether this player said they run this version or a newer one.
+function Version.atLeastMine(name)
+    local report = reported[name]
+    return report ~= nil and Version.mine() ~= nil and (Version.compare(report.version, Version.mine()) or -1) >= 0
+end
+
 -- { version, protocolChanged } when a newer version is out, else nil.
 function Version.newer()
     local stored = ns.db and ns.db.newestVersion

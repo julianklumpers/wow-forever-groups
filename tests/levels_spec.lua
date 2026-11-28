@@ -7,7 +7,7 @@ local Config = require("core.config")
 
 local NOW = 1000000
 local CONNECT = 30
-local LEAD = "|TInterface\\GroupFrame\\UI-Group-LeaderIcon:16:16|t Lead a group"
+local LEAD = "Lead"
 
 local function entry(id, joinedAt, roles, level, extra)
     local e = { id = id, joinedAt = joinedAt, dungeons = { "5" },
@@ -241,7 +241,6 @@ describe("limiting levels in the window", function()
         local low = client:findText("^Dps Low$").parent
         assert.are.equal(0.4, low.alpha)
         assert.are.equal(1, client:findText("^Dps Fit$").parent.alpha)
-        assert.is_not_nil(client:findText("faded: outside your limits$"))
         assert.are.equal("Outside your level limit (18-22).", low.item.unwanted)
     end)
 end)

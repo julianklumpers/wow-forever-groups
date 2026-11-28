@@ -1,5 +1,6 @@
 local Sim = require("tests.helpers.sim")
 local Config = require("core.config")
+local Compose = require("core.compose")
 
 local GROUP = { "Dps1-R", "Dps2-R", "Dps3-R", "Heal-R", "Tank-R" }
 local ROLES = { ["Tank-R"] = "T", ["Heal-R"] = "H", ["Dps1-R"] = "D", ["Dps2-R"] = "D", ["Dps3-R"] = "D" }
@@ -143,6 +144,70 @@ describe("on a network that loses or delays messages", function()
             end
         end
         assert.are.equal(1, proposals)
+    end)
+
+    it("keeps the pause after a conflict when the heartbeat that follows changes nothing", function()
+        local sim = Sim.new()
+        for _, name in ipairs({ "Aaa-R", "Lead-R", "Heal-R", "Dps1-R", "Dps2-R" }) do
+            sim:add(name)
+        end
+        sim.blocked["Dps2-R>Lead-R"] = true
+        sim:engine("Lead-R"):setLevels("0:1:70")
+        sim:join("Aaa-R", "D", { "DM" })
+        sim:join("Lead-R", "T", { "DM" })
+        sim:join("Heal-R", "H", { "DM" })
+        sim:join("Dps1-R", "D", { "DM" })
+        sim:join("Dps2-R", "D", { "DM" })
+        sim:advance(90)
+        local proposals = 0
+        for _, msg in ipairs(sim.sent) do
+            if msg.text:find("|P|", 1, true) then
+                proposals = proposals + 1
+            end
+        end
+        assert.is_true(proposals <= 6, proposals .. " proposals")
+    end)
+
+    it("lets a leader with wishes take a player it has no entry of from a matchmaker it trusts, only then", function()
+        local function run(trusted, wishes)
+            local sim = Sim.new(nil, { trusts = function(name)
+                return trusted[name] == true
+            end })
+            for _, name in ipairs({ "Aaa-R", "Lead-R", "Heal-R", "Dps1-R", "Dps2-R" }) do
+                sim:add(name)
+            end
+            sim:drop(function(from, to, text)
+                return from == "Dps2-R" and to == "Lead-R" and text:find("^v2|Q|") ~= nil
+            end)
+            if wishes == "classes" then
+                local mage = Compose.maskOf({ "MAGE" })
+                sim:engine("Lead-R"):setCompose(Compose.encode({ untilAt = 0, masks = { 0, 0, mage, mage, mage } }))
+                for _, name in ipairs({ "Aaa-R", "Dps1-R", "Dps2-R" }) do
+                    sim:engine(name):setSpec("MAGE")
+                end
+            else
+                sim:engine("Lead-R"):setLevels("0:1:70")
+            end
+            sim:join("Aaa-R", "D", { "DM" })
+            sim:join("Lead-R", "T", { "DM" })
+            sim:join("Heal-R", "H", { "DM" })
+            sim:join("Dps1-R", "D", { "DM" })
+            sim:join("Dps2-R", "D", { "DM" })
+            for _ = 1, 60 do
+                sim:advance(1)
+                for _, name in ipairs({ "Aaa-R", "Lead-R", "Heal-R", "Dps1-R", "Dps2-R" }) do
+                    local proposal = sim:openProposal(name)
+                    if proposal and proposal.answers[name] == "R" then
+                        sim:respond(name, true)
+                    end
+                end
+            end
+            return sim:last("Lead-R", "groupFormed") ~= nil
+        end
+        assert.is_true(run({ ["Aaa-R"] = true }))
+        assert.is_false(run({}))
+        assert.is_true(run({ ["Aaa-R"] = true }, "classes"))
+        assert.is_false(run({}, "classes"))
     end)
 
     it("never leaves a player out of the queue without a group, nor two clients with different groups", function()

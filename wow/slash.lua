@@ -131,7 +131,7 @@ local function cmdStatus()
     end
     local snap = ns.engine:snapshot()
     local connection = Comm.connection()
-    Log.info("Channel: %s (%s). You are %s.", connection.text, connection.detail, ns.selfName)
+    Log.info("Channel: %s (%s). You are %s.", ns.L[connection.text], ns.L[connection.detail], ns.selfName)
     if snap.queued then
         local entry = ns.engine.myEntry
         local waited = GetServerTime() - snap.joinedAt
@@ -242,7 +242,7 @@ local COMMANDS = {
     { "bugreport", "open a report (version, self-test, errors, log) to copy and send", function()
         ns.Diagnostics.showReport()
     end },
-    { "progress", "show or hide the quest progress of your questing group", function()
+    { "progress", "show or hide the quick tracker (your search, group, bosses and quests)", function()
         ns.ProgressWindow.toggle()
     end },
     { "style", "[any | relaxed | learning | serious | expert]  your playstyle", function(rest)
@@ -272,7 +272,11 @@ local COMMANDS = {
             Log.info("Minimap button hidden.")
         end
     end },
-    { "demo", "walk through every screen with example data (for screenshots)", function() ns.Demo.toggle() end },
+    { "demo", "[joining | forming | finding | joined | group-complete | players-left | tracker] walk through every "
+        .. "screen with example data (for screenshots), or open one",
+        function(rest)
+            ns.Demo.open(trim(rest or ""))
+        end },
 }
 
 function Slash.help()

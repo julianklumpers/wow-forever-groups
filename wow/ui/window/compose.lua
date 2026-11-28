@@ -10,15 +10,19 @@ local PAD = W.PAD
 local ui = W.ui
 
 -- Choosing the classes in the party, on the Dungeons tab under "Lead a
--- group": a title and the group's five places side by side as place cards
--- (wow/ui/window/placecard.lua): the classes wished for as their round icons;
--- the player's and the party's places show who is there; a place open to any
--- class has a dashed edge, a "+" and "Any class". Each card is a dropdown
+-- group": a title and the group's five places side by side, each a round
+-- portrait on a soft shade with the place's role in a small disc at its
+-- bottom and two lines under it: the classes wished for as their round icons
+-- in it ("Mage" or "3 classes" under it); the player's and the party's places
+-- show who is there (their spec's art, a ring in their class colour, their
+-- name and spec); a place open to any class has a dashed ring, a "+" and
+-- "Any class". Each place is a dropdown
 -- like the playstyle's: WoW's own menu with "Any class" and a check per class
 -- that can play the place's role, in its class colour (our own list,
 -- wow/ui/classmenu.lua, on a client without it). Only while the player builds
 -- the group (wow/partycompose.lua).
-local CARD_GAP = W.SPACE.s
+local CARD_GAP = W.SPACE.ml
+local ARROW_SIZE, ARROW_BOTTOM = 11, 8
 local cards = {}
 W.composeCards = cards
 
@@ -47,6 +51,7 @@ end
 local function classMenu(placeOf, change)
     return function(card)
         card:SetupMenu(function(_, root)
+            W.scaleMenu(root)
             local place = placeOf(card)
             if not place then
                 return
@@ -115,7 +120,9 @@ end
 -- place, or a plain button that opens our list on a client without one.
 -- placeOf(card) names the place it chooses for (nil: none), change(place,
 -- classes) keeps the choice. Also the open places of a run (card.lua).
-function W.newClassCard(parent, placeOf, change)
+-- portrait: without the place card's parts; the party composer draws its
+-- round portrait on it.
+function W.newClassCard(parent, placeOf, change, portrait)
     local ok, card = pcall(CreateFrame, "DropdownButton", nil, parent, "BackdropTemplate")
     if not ok or not card then
         ok, card = pcall(CreateFrame, "DropdownButton", nil, parent)
@@ -139,20 +146,16 @@ function W.newClassCard(parent, placeOf, change)
         classMenu(placeOf, change)(card)
     end
     card.native = native
-    W.addPlaceParts(card)
-    -- Inside the rounded fill (its backdrop insets), as on the role tiles.
-    card.hover = card:CreateTexture(nil, "HIGHLIGHT")
-    card.hover:SetPoint("TOPLEFT", 4, -4)
-    card.hover:SetPoint("BOTTOMRIGHT", -4, 4)
-    card.hover:SetColorTexture(1, 1, 1, 0.07)
-    card.arrow = card:CreateTexture(nil, "ARTWORK")
-    card.arrow:SetSize(Widgets.DROPDOWN_ARROW, Widgets.DROPDOWN_ARROW)
-    card.arrow:SetPoint("BOTTOMRIGHT", -4, 4)
-    if Widgets.atlasExists("common-dropdown-a-button") then
-        card.arrow:SetAtlas("common-dropdown-a-button")
-    else
-        card.arrow:SetTexture("Interface\\Buttons\\Arrow-Down-Up")
+    if portrait then
+        return card
     end
+    W.addPlaceParts(card)
+    card.hover = ns.DS:HoverRound(card, "control", "large")
+    card.arrow = card:CreateTexture(nil, "ARTWORK")
+    card.arrow:SetSize(ARROW_SIZE, ARROW_SIZE)
+    card.arrow:SetPoint("BOTTOMRIGHT", -ARROW_BOTTOM, ARROW_BOTTOM)
+    card.arrow:SetTexture(ns.DS.assets.chevronDown)
+    card.arrow:SetVertexColor(ns.DS:Color("goldMuted"))
     return card
 end
 
@@ -168,25 +171,32 @@ local function changed(slot, classes)
 end
 
 function W.buildCompose()
-    ui.composeTitle = CreateFrame("Frame", nil, W.frame)
+    -- Titled as the other sections ("◆ Party"), what to do as a note beside it.
+    local DS = ns.DS
+    ui.composeTitle = DS:CreateSectionHeader(W.content, "Your party", "")
+    ui.composeTitle:SetSize(W.CONTENT, 23)
     ui.composeTitle:EnableMouse(true)
-    local title = Widgets.text(ui.composeTitle, "GameFontNormalSmall")
-    title:SetPoint("LEFT")
-    title:SetText(L["Choose the classes in my party"])
-    ui.composeTitle.label = title
-    ui.composeTitle:SetSize(title:GetStringWidth() + 4, 18)
+    local note = ui.composeTitle.subtitle
+    note:SetFontObject(DS:GetFont("caption"))
+    note:ClearAllPoints()
+    note:SetPoint("LEFT", ui.composeTitle.title, "RIGHT", DS.space.l, 0)
+    note:SetText(L["Choose the classes in my party"])
+    ui.composeTitle.label = note
     Widgets.tooltip(ui.composeTitle, "Choose the classes in my party", "Choose the classes you want for each "
         .. "open place. Forever Groups then only puts players of those classes in your group, from its queue and "
         .. "from WoW's Group Finder.")
-    ui.composeReset = Widgets.link(W.frame, "Reset", function()
+    ui.composeReset = DS:CreateButton(W.content, "Reset", "ghost", nil, DS.size.smallButton)
+    ui.composeReset.label:SetFontObject(DS:GetFont("smallBold"))
+    DS:SetTextColor(ui.composeReset.label, "goldMuted")
+    ui.composeReset:SetScript("OnClick", function()
         PartyCompose.reset()
         ns.ClassMenu.hide()
         ns.Window.refresh()
     end)
     for slot, role in ipairs(Compose.SLOT_ROLES) do
-        local card = W.newClassCard(W.frame, function()
+        local card = W.newClassCard(W.content, function()
             return slot
-        end, changed)
+        end, changed, true)
         card.slot, card.role, card.classes = slot, role, {}
         card:HookScript("OnEnter", W.showRoleInfo)
         card:HookScript("OnLeave", function()
@@ -212,25 +222,47 @@ function W.hideCompose()
     ns.ClassMenu.hide()
 end
 
--- Who is on a fixed place, or the classes wished for; an open place offers
--- "Any class". Only an open place opens the dropdown.
-local function paintCard(card, person, classes, width)
+-- Who is on a fixed place (person), or the classes wished for, or "Any
+-- class" on an open place; only an open place opens the dropdown. Returns
+-- the card's height.
+local function paintPortrait(card, person, classes, width)
     card.person, card.classes = person, classes
     card.roleName = person and person.name
     card.roleInfo = person and not person.self and W.memberRoleInfo(person.name) or nil
-    local data = { role = card.role, classes = classes }
+    local look = { role = card.role }
     if person then
-        data.name, data.self, data.classToken = person.name, person.self, person.class
-        data.specIndex = ns.Spec.indexOf(person.name)
+        look.kind = "member"
+        look.member = { name = person.name, self = person.self, classToken = person.class, role = card.role,
+            specIndex = ns.Spec.indexOf(person.name) }
+        look.title = person.self and L["You"] or person.name
+        look.titleColor = { ns.DS:ClassColor(person.class) }
+        look.titleIcon = person.class
+    else
+        look.arrow = true
+        look.sub = Widgets.roleName(card.role)
+        if #classes == 0 then
+            look.kind, look.plus = "open", true
+            look.title, look.titleColor = L["Any class"], "textMuted"
+        else
+            look.kind, look.classes = "wished", classes
+            if #classes == 1 then
+                look.title = ns.Spec.className(classes[1])
+                look.titleColor = { ns.DS:ClassColor(classes[1]) }
+            else
+                look.title = string.format(L["%d classes"], #classes)
+            end
+        end
     end
-    W.paintPlace(card, data, { width = width, editable = true })
+    local height = W.paintPortrait(card, look, width)
     Widgets.setEnabled(card, person == nil)
-    card.arrow:SetShown(person == nil)
+    return height
 end
 
 -- Places the block from y down while the player builds the group; returns
 -- the new y.
-function W.layoutCompose(y)
+-- locked: while searching; the cards and Reset show the choices but can't
+-- change them.
+function W.layoutCompose(y, locked)
     if not PartyCompose.isBuilder() then
         W.hideCompose()
         return y
@@ -238,15 +270,44 @@ function W.layoutCompose(y)
     local masks, fixed = PartyCompose.chosenMasks(), PartyCompose.fixed()
     ui.composeTitle:Show()
     W.place(ui.composeTitle, PAD, y - 2)
+    -- "3 of 4 slots chosen": the open places with classes wished for.
+    local open, chosen = 0, 0
+    for slot = 1, #cards do
+        if not fixed[slot] then
+            open = open + 1
+            if (masks[slot] or 0) ~= 0 then
+                chosen = chosen + 1
+            end
+        end
+    end
+    ui.composeTitle.label:SetText(string.format(L["%d of %d slots chosen"], chosen, open))
+    -- Only as wide as its words: it takes the mouse for its tooltip, and
+    -- Reset and the level limit lie on the same line.
+    local title = ui.composeTitle
+    title:SetWidth(math.ceil(19 + (title.title:GetStringWidth() or 0) + ns.DS.space.l
+        + (title.label:GetStringWidth() or 0)))
+    -- Reset and the level limit on the title's line, at its right.
+    local right = W.layoutLevelsInline(y)
     ui.composeReset:SetShown(hasWishes(masks) > 0)
+    Widgets.setEnabled(ui.composeReset, not locked)
     ui.composeReset:ClearAllPoints()
-    ui.composeReset:SetPoint("TOPRIGHT", W.frame, "TOPRIGHT", W.RIGHT_OFFSET, y - 3)
-    y = y - 26
-    for slot, column in ipairs(W.columns(#cards, CARD_GAP)) do
+    ui.composeReset:SetPoint("RIGHT", right, "LEFT", -11, 0)
+    y = y - 23 - W.SPACE.l
+    local columns = W.columns(#cards, CARD_GAP)
+    local height = 0
+    for slot, column in ipairs(columns) do
         local card = cards[slot]
-        paintCard(card, fixed[slot], Compose.classesOf(masks[slot] or 0), column.width)
-        W.place(card, column.x, y - 2)
+        card.sizeWidth = columns[#columns].width
+        card.portraitSize = ns.DS.size.portraitParty
+        height = math.max(height, paintPortrait(card, fixed[slot], Compose.classesOf(masks[slot] or 0), column.width))
+        if locked then
+            Widgets.setEnabled(card, false)
+            card.arrow:Hide()
+        end
+        card:SetAlpha(locked and ns.DS.alpha.locked or 1)
+        W.place(card, column.x, y)
         card:Show()
     end
-    return y - W.PLACE_HEIGHT - 10
+    y = y - height - W.SPACE.xl
+    return W.layoutLevelsWarning(y, "dungeons", W.selectedVisibleIds())
 end

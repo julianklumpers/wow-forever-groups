@@ -18,8 +18,12 @@ in the group, with roles set for you.
 ## What it does
 
 - **Dungeons** — queue for one or more dungeons that fit your level, solo or with your party.
-- **Group quests** — a Quests tab with the group and elite quests in your quest log; hover one for its
-  objectives, right-click it to open it in your quest log. Players from WoW's Group Finder are only invited
+- **Group quests** — a Quests tab with the group and elite quests in your quest log, each with its zone, how far
+  you are, its level and group size, and who is looking; fold one open for its objectives, a Waypoint and Share
+  quest, right-click it to open it in your quest log. Under them, "Not in your quest log" lists the group and
+  elite quests near your level you could still pick up, with who is looking and a Waypoint to the quest giver;
+  tick one to look for a group for it too. A group only forms with someone who has the quest, who shares it with
+  you. Players from WoW's Group Finder are only invited
   when they are within 3 levels of the quest.
 - **Battlegrounds** (beta) — a Battlegrounds tab for Warsong Gulch, Arathi Basin and Darkspear Islands
   in your level bracket: who is looking, and Find group to team up with other Forever Groups
@@ -37,7 +41,8 @@ in the group, with roles set for you.
   holds while other Group Finder addons search too: their results in other languages stay out.
 - **Uses WoW's Group Finder too** — invites solo players listed for your dungeon, asks listed
   groups to invite you (and joins when they do, as the role they still need), lists your own
-  group, and invites players who whisper a needed role (one whose spot is still held by an open
+  group, and invites players who whisper a needed role, in English, Russian, German, French, Spanish or Portuguese
+  (one whose spot is still held by an open
   invite hears so and is invited as soon as it frees; whoever was still asked for their role
   when the group fills gets a "sorry, we're full" whisper). The first 5 minutes of building a group
   it invites no second of a class for the same role and no third of a class (a setting), and after
@@ -53,14 +58,17 @@ in the group, with roles set for you.
   looks at Forever Groups players in the queue first (a place they fit stays free for one
   matchmaking round and while they are asked), then fills from the Group Finder at once.
 - **One screen** — the window looks the same while you choose, wait and play: your roles stay
-  on screen while you wait (press Stop to change them), and the group's five places show under
-  them as they fill. Stop lets go of a group that isn't complete yet; invites already sent can't
+  on screen while you wait (press Stop searching to change them), and the group's five places show under
+  them as they fill. Stop searching lets go of a group that isn't complete yet; invites already sent can't
   be taken back in WoW, so the window says how many are still open.
 - **In the group** — every member's role, spec, distance to the entrance and dungeon quests in
   the group's places; your quests for the dungeon are shared by themselves with whoever lacks
   them (or in one click); a waypoint to the entrance.
-  When someone leaves, one click (or none, a setting) finds a replacement; click the open place first
-  to choose its classes, or "End run" to stop following the group without leaving it. If your leader doesn't
+  When someone leaves, the middle shows "Your group" with how many left, each open place with
+  who left it, the run's progress (bosses killed, Share entrance waypoint for the newcomers) and who
+  left during the run with Invite back. One click (or none, a setting) finds replacements;
+  click an open place first to choose its classes, or "End run" when the run is over: no more replacements,
+  and you stay in your group. If your leader doesn't
   have Forever Groups and the group isn't full yet, "Make me leader" asks them to promote you;
   then Forever Groups fills the group.
 - **Your role in demand** — each dungeon shows how many listed groups need you, and "Tank needed"
@@ -70,8 +78,10 @@ in the group, with roles set for you.
   of its quests you can still pick up, a **?** with how many are in your quest log. Fold the row open (the arrow
   before its name, or the **!**) to see those quests: quest giver and zone (yours first), a Waypoint button for the
   arrow to the quest giver, for a chain the first quest you still have to do, and the quests in your log ("Complete" once ready to turn in).
-- **Status bar** — boss progress (e.g. 4/7 bosses) and everyone's quest progress, folded out
-  under the bar.
+- **Quick tracker** — inside a dungeon, with the main window closed, a small panel you can drag shows who is
+  not inside yet (with a waypoint for them), the bosses (ticked as they die, marked where your quests need them)
+  and your quests with their objectives, with the NPC and zone to turn in what's done. Outside it shows the
+  group's quest progress.
 - **Limit levels** — leading, set the lowest and highest level of the players who join you.
 - **Choose the classes in your party** — leading a dungeon group, pick the classes you want per
   place (a Mage for water, a Warrior to tank); only those classes join you. Every place is open to any
@@ -80,7 +90,13 @@ in the group, with roles set for you.
   same role, but it never waits for one.
 - **Who is looking** — a drawer on the side of the window with the players and groups looking
   for your dungeons or group quests, from Forever Groups and WoW's Group Finder (Quests & Zones
-  for quests); right-click to whisper, invite or request to join. Filter boxes on top show only the
+  for quests); right-click to whisper, invite or request to join. While Forever Groups asks a group
+  that fits to invite you, a box on top says so and its card glows. Forming a new group (from the
+  moment you queue, also one you lead) and the complete group show in the middle of the window: the five
+  places, the way to the entrance, and the dungeon's quests with who has them and your own progress. Once the group is complete
+  the dungeon's bosses take this column: in order, ticked off as they die, with your own
+  quests that ask for each boss; rare and optional bosses small at the bottom.
+  Filter boxes on top show only the
   players of the roles and classes you want, groups that need a role or have room for your
   class, and players or groups near your level. Open by default; the tab with the eye on the window's edge
   opens and closes it. It closes when Find group starts a search.
@@ -98,7 +114,6 @@ in the group, with roles set for you.
 
 <p align="center">
   <img src="media/screenshots/group-card.png" width="420" alt="In the group: every member with role, spec, distance to the entrance and dungeon quests, with buttons for a waypoint, sharing quests and quest progress">
-  <img src="media/screenshots/status-bar.png" width="420" alt="The status bar with the quest progress folded out under it">
 </p>
 
 Forever Groups players share one queue through a hidden addon channel. There are no
@@ -121,8 +136,8 @@ Groups says why and keeps working through WoW's Group Finder.
 | `/fg queue` | Open Who is looking |
 | `/fg settings` | Settings, with every option explained (also the gear in the window's title bar) |
 | `/fg messages` | Edit the whispers and party messages |
-| `/fg progress` | Fold the quest progress in or out |
-| `/fg demo` | Walk through every screen with example data (also under Settings → Display) |
+| `/fg progress` | Show or hide the quick tracker (also after closing it with its cross) |
+| `/fg demo` | Walk through every screen with example data (also under Settings → Display); `/fg demo finding`, `joining`, `joined`, `forming` or `group-complete` opens a search screen directly |
 | `/fg help` | All commands |
 | `/fg selftest` | Check which game features work in your client |
 | `/fg bugreport` | A report to copy when something goes wrong |
@@ -159,13 +174,22 @@ and paste the text from `/fg bugreport`.
 ## Credits
 
 Dungeon entrance positions are based on the ForeverDungeonJournal addon by Exehn; the
-directions are our own. Boss counts per dungeon (rare spawns left out) are based on its boss
+directions are our own. Boss counts per dungeon (rare spawns left out) and the bosses list of a
+complete group (names, order, levels, encounter ids, model ids for the portraits WoW draws, which quests ask
+for which boss) are based on its boss
 lists, and the dungeon quests to pick up (ids, levels, faction, quest givers and their places,
 chains) on its quest data. The names of the rare bosses, whose kills are not counted, come from
 the OneForAll addon's dungeon data.
 
 The minimap button uses LibDBIcon-1.0, LibDataBroker-1.1, CallbackHandler-1.0 and LibStub,
-bundled in `libs/` (authors and licenses in `libs/README.md`).
+bundled in `libs/` (authors and licenses in `libs/README.md`). The window's letters are
+Barlow Semi Condensed (the Barlow Project Authors) and Inter Tight (the Inter Project Authors), both under the
+SIL Open Font License (`media/fonts/OFL-BarlowSemiCondensed.txt`, `media/fonts/OFL-InterTight.txt`).
+
+The group and elite quests outside dungeons (names, levels, quest givers and their places) come from the Forever
+QuestieDB, the database of the Questie addon, by Muehe, TheCrux (BreakBB), Drejjmit, Dyaxler, Cheeq, TechnoHunter,
+Yttrium and everyone else who worked on it. That data is under the GPL-3.0, and so is the file that holds it
+(`core/groupquestdata.lua`); the rest of Forever Groups stays under the MIT license.
 
 For developers: how it works inside, tests and releases are in
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).

@@ -11,12 +11,25 @@ local Widgets = ns.Widgets
 -- without a role gets one question back.
 local WhisperInvite = {}
 
+-- English, then the languages of WoW's Group Finder filter (Russian, German,
+-- French, Spanish, Portuguese), whatever the player's own: a whisperer may
+-- write in any of them. In small letters (Locale.lower).
 local ROLE_WORDS = {
-    T = { "tank", "tanking", "prot", "protection", "bear", "guardian" },
-    H = { "heal", "healer", "healing", "heals", "resto", "restoration", "holy", "disc", "discipline" },
-    D = { "dps", "dd", "damage", "dmg", "deeps" },
+    T = { "tank", "tanking", "prot", "protection", "bear", "guardian",
+        "танк", "tanque" },
+    H = { "heal", "healer", "healing", "heals", "resto", "restoration", "holy", "disc", "discipline",
+        "хил", "хилл", "хилер", "хиллер", "лекарь",
+        "heiler", "soigneur", "soin", "sanador", "curandero", "curador", "curandeiro", "cura" },
+    D = { "dps", "dd", "damage", "dmg", "deeps",
+        "дд", "дпс", "рдд", "мдд", "дамагер",
+        "schaden", "dégâts", "degats", "daño", "dano" },
 }
-local JOIN_WORDS = { "inv", "invite", "join", "spot", "room", "lfg", "lf", "group", "grp" }
+local JOIN_WORDS = { "inv", "invite", "join", "spot", "room", "lfg", "lf", "group", "grp",
+    "инв", "инвайт", "пати", "группа", "группу", "возьми", "возьмите", "пригласи",
+    "einladen", "gruppe", "platz",
+    "groupe", "inviter",
+    "grupo", "invitar", "invitame", "invítame", "sitio", "hueco",
+    "convite", "convida", "vaga" }
 
 -- Whisperers asked which role they play: { needed, count, at }. A whisper
 -- without a role a little after the question is asked again, at most
@@ -39,9 +52,11 @@ local function readable(value)
     return not (issecretvalue ~= nil and issecretvalue(value))
 end
 
+-- Runs of letters, also non-English ones (any byte that is not a space,
+-- punctuation or a digit).
 local function words(text)
     local set = {}
-    for word in string.gmatch(string.lower(text), "[%a]+") do
+    for word in string.gmatch(ns.Locale.lower(text), "[^%s%p%d]+") do
         set[word] = true
     end
     return set
@@ -71,6 +86,31 @@ function WhisperInvite.asksToJoin(text)
     local set = words(text)
     for _, word in ipairs(JOIN_WORDS) do
         if set[word] then
+            return true
+        end
+    end
+    return false
+end
+
+-- Whether a whisper names a quest the player looks for a group for: its link
+-- (|Hquest:id|h) or its title written out.
+function WhisperInvite.namesQuest(text, keys)
+    local ids = {}
+    for _, key in ipairs(keys or {}) do
+        local id = ns.QuestMatch.parse(key)
+        if id then
+            ids[id] = key
+        end
+    end
+    for id in string.gmatch(text, "|Hquest:(%d+)") do
+        if ids[id] then
+            return true
+        end
+    end
+    local lower = string.lower(text)
+    for id in pairs(ids) do
+        local title = ns.Quests.titleOf(id)
+        if #title >= 8 and string.find(lower, string.lower(title), 1, true) then
             return true
         end
     end
@@ -247,7 +287,11 @@ function WhisperInvite.onWhisper(text, sender, ...)
     end
     local guid = select(10, ...)
     local goal = target()
-    if not goal or sender == ns.selfName or goal.excluded[sender] then
+    if not goal or sender == ns.selfName then
+        return
+    end
+    if goal.excluded[sender] and not (goal.invite == inviteForDungeon and ns.Filler.letBack(sender)) then
+        Log.debug("whisper from %s left alone: invited already in this fill", sender)
         return
     end
     -- A leader we asked to invite us is answering that, not asking to join.
@@ -257,14 +301,21 @@ function WhisperInvite.onWhisper(text, sender, ...)
     if string.find(text, "^%[Forever Groups%]") or string.find(text, "^%[DungeonQueue%]") then
         return
     end
-    local class = goal.invite == inviteForDungeon and classOf(sender, guid) or nil
+    local forQuest = goal.invite == inviteForQuest
+    -- The class's places count for a dungeon group (the class wishes); a
+    -- questing group only needs it to pick a role it plays.
+    local class = not forQuest and classOf(sender, guid) or nil
+    -- About our listing: asking to join, or naming the quest we look for.
+    local current = forQuest and ns.QuestQueue.entry()
+    local namesQuest = current ~= nil and current ~= false and WhisperInvite.namesQuest(text, current.dungeons)
+    local joining = WhisperInvite.asksToJoin(text) or namesQuest
     -- A class no open place takes (the class wishes, or what it can play):
     -- told so once when they ask to join, name a role or answer our role
     -- question, as nothing they say would get an invite; other chat is left
     -- alone.
     local needed, heldFor = openFor(goal.needed, class), openFor(goal.held, class)
     if needed == "" and heldFor == "" then
-        local aboutJoining = WhisperInvite.rolesIn(text) ~= "" or WhisperInvite.asksToJoin(text)
+        local aboutJoining = WhisperInvite.rolesIn(text) ~= "" or joining
             or (asked[sender] ~= nil and not asked[sender].silent and not asked[sender].told)
         if aboutJoining and not (asked[sender] and asked[sender].silent) then
             asked[sender] = { needed = needed, count = MAX_ASKS, at = GetTime(), silent = true }
@@ -282,7 +333,7 @@ function WhisperInvite.onWhisper(text, sender, ...)
         known[sender] = { roles = roles, class = class }
     elseif known[sender] then
         -- Chat from someone waiting ("ok", "ty") is not asked anything new.
-        if waiting[sender] and not WhisperInvite.asksToJoin(text) then
+        if waiting[sender] and not joining then
             return
         end
         roles = known[sender].roles
@@ -307,10 +358,21 @@ function WhisperInvite.onWhisper(text, sender, ...)
         return
     end
     local question = asked[sender]
+    -- Asked about our quest by name or link ("doing [Wrongly Blamed]?"): a
+    -- questing group takes any roles, so no question, an invite in a role the
+    -- class plays (DPS when the class is unknown).
+    if namesQuest then
+        local plays = classOf(sender, guid)
+        local role = pickRole(plays and ns.Classes.allowed(plays) or "D", needed, nil)
+        if role and goal.invite(sender, role, class, role) then
+            asked[sender] = nil
+        end
+        return
+    end
     -- A class that plays one role only (a Rogue: DPS) asking to join needs
     -- no question: it is invited for that role when a place takes it.
     local only = class and ns.Classes.allowed(class)
-    if only and #only == 1 and not (question and question.told) and (question or WhisperInvite.asksToJoin(text)) then
+    if only and #only == 1 and not (question and question.told) and (question or joining) then
         if string.find(needed, only, 1, true) then
             if goal.invite(sender, only, class, only) then
                 asked[sender] = nil
@@ -323,7 +385,7 @@ function WhisperInvite.onWhisper(text, sender, ...)
         end
     end
     if not question then
-        if WhisperInvite.asksToJoin(text) then
+        if joining then
             asked[sender] = { needed = needed, count = 1, at = GetTime() }
             Log.detail("%s whispered \"%s\" without a role; asked which role they play.", sender, quote(text))
             reply(sender, ns.Messages.text("whisperWhich",

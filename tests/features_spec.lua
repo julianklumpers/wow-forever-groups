@@ -33,11 +33,9 @@ describe("dungeon quests", function()
         assert.are.equal(1, #client.ns.Quests.forDungeon("13"))
         assert.are.equal(1, #client.ns.Quests.forDungeon("17"))
         client:slash("/dq")
-        assert.are.equal("|TInterface\\GossipFrame\\ActiveQuestIcon:14|t 2",
-            client:find("CheckButton", "The Deadmines").quests.text)
-        assert.are.equal("|TInterface\\GossipFrame\\ActiveQuestIcon:14|t 1",
-            client:find("CheckButton", "Wailing Caverns").quests.text)
-        assert.is_false(client:find("CheckButton", "Ruins of Lordaeron").quests.shown)
+        assert.are.equal(2, client:find("CheckButton", "The Deadmines").inLog)
+        assert.are.equal(1, client:find("CheckButton", "Wailing Caverns").inLog)
+        assert.are.equal(0, client:find("CheckButton", "Ruins of Lordaeron").inLog)
     end)
 end)
 
@@ -101,14 +99,66 @@ describe("dungeon entrances", function()
         assert.are.same({ map = 1436, x = 0.425, y = 0.717 }, leader.waypoint)
         assert.is_true(leader:said("Waypoint set to the entrance of The Deadmines%."))
         leader:slash("/dq")
+        assert.is_true(leader.ns.WindowParts.ui.groupPanel.there.shown)
         assert.is_not_nil(leader:findText("^18%d? yd$") or leader:findText("^20 yd$")
-            or leader:findText("^at entrance$"))
-        assert.is_not_nil(leader:findText("^far away$"))
-        assert.is_not_nil(leader:findText("of 5 at the entrance"))
-        assert.is_not_nil(leader:find("Button", "Waypoint to entrance"))
+            or leader:findText("^At entrance$"))
+        assert.is_not_nil(leader:findText("^Far away$"))
+        assert.is_not_nil(leader:findText("^%d of 5$"))
+        assert.is_true(leader:find("Button", "Waypoint to entrance").enabled)
         local W = leader.ns.WindowParts
-        assert.is_false(W.ui.playstyleButton.shown)
+        assert.is_true(W.ui.playstyleButton.shown)
+        assert.is_false(W.ui.playstyleButton.enabled)
         assert.is_false(W.ui.levelsToggle.shown)
+    end)
+
+    it("stops searching the Group Finder for the window once the group is complete and shows its bosses", function()
+        local world = World.new()
+        local leader = world:addClient("Tanky Mctank", { level = 20 })
+        world:list("Heal", "H", 799, 20, 300)
+        world:list("Dps A", "D", 799, 20, 300)
+        world:list("Dps B", "D", 799, 20, 300)
+        world:list("Dps C", "D", 799, 20, 300)
+        world:advance(30)
+        leader:slash("/dq join tank dm")
+        world:advance(2)
+        for _, name in ipairs({ "Heal", "Dps A", "Dps B", "Dps C" }) do
+            leader:joins(name)
+        end
+        world:advance(2)
+        leader:slash("/dq")
+        assert.is_not_nil(leader.ns.BossPanel.dungeon())
+        local searches = leader.searches
+        for _ = 1, 4 do
+            world:advance(40)
+            leader:press("W")
+        end
+        assert.are.equal(searches, leader.searches)
+    end)
+
+    it("shows the player's own distance over their portrait while the group is still forming", function()
+        local world = World.new()
+        local leader = world:addClient("Tanky Mctank", { level = 20, journalEntrances = {
+            [1436] = { { name = "The Deadmines", position = { GetXY = function()
+                return 0.425, 0.717
+            end }, journalInstanceID = 63 } },
+        } })
+        world:list("Heal", "H", 799, 20, 300)
+        world:advance(30)
+        leader.positions.player = { 1436, 0.426, 0.700 }
+        leader:slash("/dq join tank dm")
+        world:advance(2)
+        assert.is_nil(leader.ns.GroupView.trackedDungeon())
+        leader:slash("/dq")
+        local own
+        for _, card in ipairs(leader.ns.WindowParts.ui.groupPanel.cards) do
+            if card.shown and card.title.text == "You" then
+                own = card
+            end
+        end
+        assert.is_not_nil(own)
+        assert.is_true(own.status.shown)
+        local text = own.status.label.text
+        assert.is_truthy(text:find("^%d+ yd$") or text == "At entrance")
     end)
 end)
 
@@ -134,35 +184,42 @@ describe("finding a replacement", function()
         return world, leader
     end
 
-    it("keeps the group's places, its quest buttons and the status bar inside", function()
+    it("keeps the group's places and its quest buttons inside", function()
         local world, leader = inDungeon()
         leader:fire("ENCOUNTER_END", 1, "Rhahk'Zor", 1, 5, 1)
         world:advance(1)
         leader:slash("/dq")
         assert.is_nil(leader:find("Button", "Dungeons", leader:frame("ForeverGroupsFrame")))
-        assert.is_not_nil(leader:findText("^The Deadmines$"))
-        assert.is_not_nil(leader:findText("^Group complete  ·  you lead  ·  1 of 5 inside  ·  1/8 bosses$"))
+        assert.is_not_nil(leader:findText("^Your group$"))
         assert.is_not_nil(leader:find("Button", "Share my quests"))
-        assert.is_not_nil(leader:find("Button", "Quest progress"))
-        assert.is_nil(leader:find("Button", "Waypoint to entrance"))
+        assert.is_not_nil(leader:find("Button", "Ask for quests"))
+        assert.is_false(leader:find("Button", "Waypoint to entrance").enabled)
         assert.is_nil(leader:findText("^Your party is complete"))
     end)
 
-    it("shows the group's places and its actions in place of the roles and the dungeon list", function()
+    it("shows the group in the middle with its bosses beside it, and the roles locked", function()
         local _, leader = inDungeon()
         leader:slash("/dq")
         local W = leader.ns.WindowParts
-        local slot = W.slots[1]
-        assert.is_false(W.roleToggles.T.shown)
-        assert.is_true(slot.shown)
-        assert.are.equal("Tanky Mctank", slot.name.text)
-        local share = leader:find("Button", "Share my quests")
-        assert.is_true(share.point[5] < slot.point[5] - slot.height)
-        assert.is_nil(leader:findText("^Dungeons for level"))
-        assert.is_false(W.ui.dungeonHeader.shown)
-        assert.is_nil(leader:find("Button", "Find group"))
+        assert.is_true(W.ui.groupPanel.header.shown)
+        assert.is_true(leader:frame("ForeverGroupsBossFrame").shown)
+        assert.is_false(leader:frame("ForeverGroupsQueueFrame").shown)
+        assert.is_not_nil(leader:findText("^You$"))
+        assert.is_not_nil(leader:findName("Dps A"))
+        assert.is_true(W.roleToggles.T.shown)
+        assert.is_false(W.roleToggles.T.enabled)
+        assert.is_true(W.ui.lockNote.shown)
+        assert.is_truthy(W.ui.lockNote.text.text:find("while you are in a group", 1, true))
+        assert.is_false(W.slots[1].shown == true)
+        assert.is_nil(leader:findText("^%d+ selected$"))
+        assert.is_nil(leader:find("Button", "FIND GROUP"))
+        assert.is_not_nil(leader:find("Button", "End run"))
+        assert.are.equal("Group complete  ·  5/5  ·  ready to go", W.ui.searchLine.text)
+        local before = #leader.whispers
+        leader:click("Button", "Ask for quests")
+        local asked = leader.whispers[before + 1]
+        assert.are.equal("PARTY", asked and asked.chatType)
         leader.ns.Window.refresh()
-        assert.is_true(slot.shown)
         assert.is_false(W.composeCards[1].shown)
     end)
 
@@ -439,10 +496,10 @@ describe("finding a replacement", function()
         leader:leaves("Dps A")
         world:advance(1)
         leader:slash("/dq")
-        assert.is_false(leader.ns.WindowParts.roleToggles.T.shown)
-        assert.is_nil(leader:findText("^Dungeons for level"))
-        assert.is_not_nil(leader:findText("^DPS  ·  1 open$"))
-        leader:click("Button", "Find replacement")
+        assert.is_false(leader.ns.WindowParts.roleToggles.T.enabled)
+        assert.is_nil(leader:findText("^%d+ selected$"))
+        assert.are.equal("1 open  ·  DPS  ·  run in progress", leader.ns.WindowParts.ui.searchLine.text)
+        leader:click("Button", "FIND REPLACEMENT")
         local searched = {}
         for id in pairs(leader.searchFilter or {}) do
             searched[#searched + 1] = id
@@ -451,7 +508,7 @@ describe("finding a replacement", function()
         world:advance(2)
         assert.is_true(leader.ns.Filler.isActive())
         assert.are.equal("Dps D", leader.invites[#leader.invites])
-        assert.is_not_nil(leader:find("Button", "Stop"))
+        assert.is_not_nil(leader:find("Button", "STOP SEARCHING"))
     end)
 
     it("tells a replacement how far the run is in the invite whisper", function()
@@ -463,7 +520,7 @@ describe("finding a replacement", function()
         leader:leaves("Dps A")
         world:advance(1)
         leader:slash("/dq")
-        leader:click("Button", "Find replacement")
+        leader:click("Button", "FIND REPLACEMENT")
         world:advance(3)
         local text
         for _, w in ipairs(leader.whispers) do
@@ -502,7 +559,7 @@ describe("finding a replacement", function()
         leader:leaves("Dps A")
         world:advance(1)
         leader:slash("/dq")
-        leader:click("Button", "Find replacement")
+        leader:click("Button", "FIND REPLACEMENT")
         world:advance(3)
         local text
         for _, w in ipairs(leader.whispers) do
@@ -520,9 +577,9 @@ describe("finding a replacement", function()
         world:advance(1)
         leader:slash("/dq")
         local open
-        for _, slot in ipairs(leader.ns.WindowParts.slots) do
-            if slot.shown and slot.wishSlot then
-                open = slot
+        for _, card in ipairs(leader.ns.WindowParts.ui.groupPanel.cards) do
+            if card.shown and card.wishSlot then
+                open = card
             end
         end
         assert.is_not_nil(open)
@@ -537,7 +594,7 @@ describe("finding a replacement", function()
         local PartyCompose = leader.ns.PartyCompose
         assert.are.same({ "MAGE" }, leader.ns.Compose.classesOf(PartyCompose.settings().masks[open.wishSlot]))
         assert.are.equal(16, PartyCompose.settings().masks[2])
-        leader:click("Button", "Find replacement")
+        leader:click("Button", "FIND REPLACEMENT")
         world:advance(1)
         assert.is_not_nil(leader.ns.engine.myEntry.compose)
     end)
@@ -548,16 +605,16 @@ describe("finding a replacement", function()
         leader:leaves("Dps A")
         world:advance(1)
         leader:slash("/dq")
-        leader:click("Button", "Find replacement")
+        leader:click("Button", "FIND REPLACEMENT")
         world:advance(1)
         local invites = #leader.invites
-        leader:click("Button", "Stop")
+        leader:click("Button", "STOP SEARCHING")
         world:advance(60)
         assert.is_nil(leader.ns.engine.myEntry)
         assert.is_false(leader.ns.Filler.isActive())
         assert.are.equal(invites, #leader.invites)
-        assert.is_not_nil(leader:find("Button", "Find replacement"))
-        assert.is_not_nil(leader:findText("^DPS  ·  1 open$"))
+        assert.is_not_nil(leader:find("Button", "FIND REPLACEMENT"))
+        assert.is_not_nil(leader:findText("^1 player left$"))
     end)
 
     local function stoppedWhileInviting()
@@ -572,7 +629,7 @@ describe("finding a replacement", function()
         world:advance(10)
         assert.are.equal(4, #leader.invites)
         leader:slash("/dq")
-        leader:click("Button", "Stop")
+        leader:click("Button", "STOP SEARCHING")
         return world, leader
     end
 
@@ -582,7 +639,7 @@ describe("finding a replacement", function()
         leader:joins("Heal")
         leader:joins("Dps A")
         world:advance(2)
-        assert.is_nil(leader:find("Button", "Find replacement"))
+        assert.is_nil(leader:find("Button", "FIND REPLACEMENT"))
         assert.is_nil(leader.ns.engine.myEntry)
         leader:joins("Dps B")
         leader:joins("Dps C")
@@ -615,7 +672,7 @@ describe("finding a replacement", function()
     it("takes a new search after a run of the same dungeon for a new group, not a replacement", function()
         local world, leader = outAfterRun()
         local sent = #leader.whispers
-        leader:click("Button", "Find group")
+        leader:click("Button", "CREATE GROUP")
         world:advance(3)
         for i = sent + 1, #leader.whispers do
             assert.is_nil(leader.whispers[i].text:find("bosses down", 1, true))
@@ -623,10 +680,10 @@ describe("finding a replacement", function()
         assert.is_true(leader:logged("run ended: a new search for a group"))
         leader:joins("Heal Two")
         world:advance(2)
-        leader:click("Button", "Stop")
+        leader:click("Button", "STOP SEARCHING")
         world:advance(2)
         assert.is_false(leader.ns.GroupView.isTracking())
-        assert.is_nil(leader:find("Button", "Find replacement"))
+        assert.is_nil(leader:find("Button", "FIND REPLACEMENT"))
         assert.is_false(leader:said("Looking for a replacement"))
     end)
 
@@ -666,12 +723,12 @@ describe("finding a replacement", function()
         leader:leaves("Dps A")
         world:advance(1)
         leader:slash("/dq")
-        leader:click("Button", "Find replacement")
+        leader:click("Button", "FIND REPLACEMENT")
         world:advance(1)
-        leader:click("Button", "Stop")
+        leader:click("Button", "STOP SEARCHING")
         world:advance(1)
         assert.is_true(leader.ns.GroupView.isTracking())
-        assert.is_not_nil(leader:find("Button", "Find replacement"))
+        assert.is_not_nil(leader:find("Button", "FIND REPLACEMENT"))
     end)
 
     it("ends the run on request: the choices come back in the group and nobody is asked for again", function()
@@ -680,11 +737,11 @@ describe("finding a replacement", function()
         leader:leaves("Dps A")
         world:advance(1)
         leader:slash("/dq")
-        assert.is_not_nil(leader:find("Button", "Find replacement"))
+        assert.is_not_nil(leader:find("Button", "FIND REPLACEMENT"))
         leader:click("Button", "End run")
         assert.is_false(leader.ns.GroupView.isActive())
         assert.is_nil(leader:find("Button", "End run"))
-        assert.is_nil(leader:find("Button", "Find replacement"))
+        assert.is_nil(leader:find("Button", "FIND REPLACEMENT"))
         assert.is_true(leader.ns.WindowParts.roleToggles.T.shown)
         local popups = #leader.popups
         leader:joins("Dps D")
@@ -851,7 +908,9 @@ describe("sharing dungeon quests in a new group", function()
             leader.ns.Window.refresh()
         end
         local card = leader.ns.WindowParts.slots[1]
-        assert.are.equal(8, card.lines[2].fontSize)
+        local _, nameSize = leader.ns.DS:GetFont("body"):GetFont()
+        assert.is_true(card.shown)
+        assert.are.equal(nameSize - 1, card.lines[2].fontSize)
         assert.is_nil(card.lines[1].fontSize)
     end)
 
@@ -883,9 +942,9 @@ describe("sharing dungeon quests in a new group", function()
         assert.is_true(leader.ns.Window.isShown())
     end)
 
-    it("shares from the status bar's quest icon and folds the progress out under the bar", function()
+    it("shares from the window and folds the quest progress out in its own panel", function()
         local world, leader = party()
-        assert.is_false(leader.ns.Window.isShown())
+        leader:slash("/dq")
         leader:click("Button", "Share my quests")
         world:advance(5)
         assert.are.same({ 101, 102 }, leader.pushed)
@@ -1122,7 +1181,7 @@ describe("the group card", function()
         world:advance(5)
         assert.are.same({ "Vaielia Poisonblade", "Far Mage" }, leader.inspects)
         leader:slash("/dq")
-        assert.is_not_nil(leader:findText("|cffe6c273Combat/Assassination|r$"))
+        assert.is_not_nil(leader:findText("Combat/Assassination$"))
         assert.is_true(leader:logged("inspected Vaielia Poisonblade: ROGUE2 %(%d+ trees, %d+ nodes, 12 ranks%)"))
         assert.are.same({ "Fire" }, leader.ns.Spec.treesOf("Far Mage"))
         world:advance(30)
@@ -1178,30 +1237,27 @@ describe("the group card", function()
         leader:fire("PLAYER_ENTERING_WORLD")
         world:advance(10)
         leader:slash("/dq")
-        assert.is_not_nil(leader:findText("^inside$"))
+        assert.is_not_nil(leader:findText("^Inside$"))
         assert.is_not_nil(leader:findText("^%d+ yd$"))
         assert.is_nil(leader:findText("^no addon$"))
         assert.is_nil(leader:findText("^unknown$"))
-        assert.is_not_nil(leader:findText("1 of 3 inside"))
 
         member.inInstance, member.instanceName = true, "The Deadmines"
         member:fire("PLAYER_ENTERING_WORLD")
         world:advance(10)
-        assert.is_not_nil(leader:findText("2 of 3 inside"))
         assert.is_nil(leader:findText("^%d+ yd$"))
-        assert.is_not_nil(leader:findText("^inside$"))
+        assert.is_not_nil(leader:findText("^Inside$"))
 
         leader.visible.party2 = true
         world:advance(1)
-        assert.is_not_nil(leader:findText("3 of 3 inside"))
-        assert.is_nil(leader:findText("^inside$"))
+        assert.is_nil(leader:findText("^Inside$"))
         leader.visible.party2 = nil
         leader.positions.player, leader.positions.party2 = { 310, 0.5, 0.5 }, { 310, 0.6, 0.4 }
         world:advance(1)
-        assert.is_not_nil(leader:findText("3 of 3 inside"))
+        assert.is_nil(leader:findText("^Inside$"))
     end)
 
-    it("has equal places, the group's line after its dungeon, and the actions in place of the list", function()
+    it("shows the group with the leader's crown and its actions", function()
         local world = World.new()
         local leader = world:addClient("Tanky Mctank", { level = 20, class = "WARRIOR",
             talents = { { 9500, 5 } } })
@@ -1219,31 +1275,19 @@ describe("the group card", function()
         leader:slash("/dq")
         assert.is_nil(leader:find("Button", "Dungeons", leader:frame("ForeverGroupsFrame")))
         assert.is_nil(leader:find("Button", "Quests", leader:frame("ForeverGroupsFrame")))
-        assert.is_false(leader.ns.WindowParts.roleToggles.T.shown)
-        assert.is_nil(leader:findText("^Dungeons for level"))
+        assert.is_false(leader.ns.WindowParts.roleToggles.T.enabled)
         assert.are.equal("connected", leader.ns.WindowParts.ui.connectionBar.info.state)
-        assert.are.equal("Online", leader.ns.WindowParts.ui.connectionBar.label.text)
-        assert.is_not_nil(leader:findText("^The Deadmines$"))
-        assert.is_not_nil(leader:findText("^Group complete  ·  you lead  ·  %d of 5 at the entrance$"))
-        assert.is_truthy(leader.ns.WindowParts.slots[1].lines[2].text:find("Protection", 1, true))
-        local W = leader.ns.WindowParts
-        assert.are.equal(W.PLACE_HEIGHT, W.slots[1].height)
-        assert.is_true(W.slots[1].distance.shown)
-        assert.are.equal("BOTTOMLEFT", W.slots[1].distance.point[1])
-        local heights = {}
-        for _, slot in ipairs(leader.ns.WindowParts.slots) do
-            heights[slot.height] = true
+        assert.is_truthy(leader.ns.WindowParts.ui.connectionBar.label.text:find("^%d+ looking$"))
+        assert.is_not_nil(leader:findText("^Your group$"))
+        local panel = leader.ns.WindowParts.ui.groupPanel
+        local crowns = 0
+        for _, card in ipairs(panel.cards) do
+            crowns = crowns + (card.leaderCrown and card.leaderCrown.shown and 1 or 0)
         end
-        assert.are.equal(1, #(function()
-            local list = {}
-            for h in pairs(heights) do
-                list[#list + 1] = h
-            end
-            return list
-        end)())
+        assert.are.equal(1, crowns)
         assert.is_true(leader:find("Button", "Waypoint to entrance").enabled)
         assert.is_false(leader:find("Button", "Share my quests").enabled)
-        assert.is_false(leader:find("Button", "Quest progress").enabled)
+        assert.is_true(leader:find("Button", "Ask for quests").enabled)
     end)
 end)
 

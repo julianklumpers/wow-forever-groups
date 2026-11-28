@@ -126,6 +126,8 @@ describe("Filling from WoW's Group Finder", function()
         for _, name in ipairs({ "Dps A", "Dps B", "Dps C" }) do
             tank:joins(name)
         end
+        tank:system("Away Heal declines your group invitation.")
+        tank.heldInvites["Menu Friend"] = world.time
         world:list("Late Heal", "H", 799, 20, 10)
         world:advance(70)
         tank:press("W")
@@ -384,7 +386,7 @@ describe("Filling from WoW's Group Finder", function()
         assert.are.equal("declined", tank.ns.Filler.saved().outcomes["Dps 1"].kind)
     end)
 
-    it("shows the invited players in the open places, with the time left until the invite expires", function()
+    it("shows the invited players in their places until the invite expires", function()
         local world = World.new()
         local tank = world:addClient("Tanky Mctank", { level = 20 })
         world:list("Listed Heal", "H", 799, 20, 300)
@@ -398,22 +400,20 @@ describe("Filling from WoW's Group Finder", function()
         world:advance(2)
         tank:joins("Listed Heal")
         world:advance(1)
-        local function slotOf(name)
-            for _, slot in ipairs(tank.ns.WindowParts.slots) do
-                if slot.shown and slot.name.text == name then
-                    return slot
+        local function placed(name)
+            for _, place in ipairs(tank.ns.SeekStatus.current().places) do
+                if place.name == name then
+                    return true
                 end
             end
+            return false
         end
-        local slot = slotOf("Dps A")
-        assert.is_not_nil(slot)
-        assert.is_truthy(slot.lines[2].text:match("^invited 1:0%d$"))
-        world:advance(30)
-        assert.is_truthy(slotOf("Dps A").lines[2].text:match("^invited 0:3%d$"))
-        world:advance(27)
-        assert.is_truthy(slotOf("Dps A").lines[2].text:match("^invited 0:0%d$"))
+        assert.is_true(placed("Dps A"))
+        assert.is_true(placed("Listed Heal"))
+        world:advance(57)
+        assert.is_true(placed("Dps A"))
         world:advance(3)
-        assert.is_nil(slotOf("Dps A"))
+        assert.is_false(placed("Dps A"))
     end)
 
     local function fullAfterInvites()
@@ -466,6 +466,216 @@ describe("Filling from WoW's Group Finder", function()
         assert.are.equal(invites, #tank.invites)
         world:advance(10)
         assert.is_true(#tank.invites > invites)
+    end)
+
+    it("keeps the place of an invite WoW sends no decline for until WoW lets it go, then invites the next", function()
+        local world = World.new()
+        local tank = world:addClient("Tanky Mctank", { level = 20, class = "WARRIOR" })
+        tank.inviteLifetime, tank.silentExpiry = 120, true
+        for name, class in pairs({ Heal = "PRIEST", ["Dps Mage"] = "MAGE", ["Dps Hunter"] = "HUNTER",
+            ["Dps Rogue"] = "ROGUE" }) do
+            world:list(name, name == "Heal" and "H" or "D", 799, 20, 300)
+            world.listings[#world.listings].class = class
+        end
+        world:advance(CONNECT)
+        tank:slash("/dq join tank dm")
+        tank:slash("/dq fill")
+        world:advance(2)
+        for name, class in pairs({ Heal = "PRIEST", ["Dps Mage"] = "MAGE", ["Dps Hunter"] = "HUNTER" }) do
+            tank.partyClasses[name] = class
+            tank:joins(name)
+        end
+        world:advance(20)
+        world:list("Dps Lock", "D", 799, 20, 10)
+        world.listings[#world.listings].class = "WARLOCK"
+        tank.inClick, tank.clickSearched = true, false
+        tank.ns.Filler.searchAgain()
+        tank.inClick = false
+        world:advance(50)
+        assert.is_true(tank:logged("Dps Rogue did not answer the invite"))
+        assert.are.same({}, tank.refusedInvites)
+        assert.is_false(tank:logged("WoW says the party is full"))
+        local held = tank.ns.Filler.invites()[1]
+        assert.are.equal("Dps Rogue", held.name)
+        assert.is_true(held.held)
+        assert.is_true(held.left > 40)
+        local saved = tank.ns.Filler.saved()
+        local invites = #tank.invites
+        world:advance(40)
+        assert.are.equal(invites, #tank.invites)
+        world:advance(15)
+        assert.are.equal(invites + 1, #tank.invites)
+        assert.are.same({}, tank.refusedInvites)
+        local Filler = tank.ns.Filler
+        Filler.stop(true)
+        assert.is_true(Filler.restore(saved, 5))
+        local restored = Filler.invites()[1]
+        assert.are.equal("Dps Rogue", restored.name)
+        assert.is_true(math.abs(restored.left - (held.left - 5)) < 1)
+    end)
+
+    it("keeps the place of an invite that runs out during a /reload's loading screen", function()
+        local world = World.new()
+        local tank = world:addClient("Tanky Mctank", { level = 20, class = "WARRIOR" })
+        tank.inviteLifetime, tank.silentExpiry = 120, true
+        for name, class in pairs({ Heal = "PRIEST", ["Dps Mage"] = "MAGE", ["Dps Hunter"] = "HUNTER",
+            ["Dps Rogue"] = "ROGUE" }) do
+            world:list(name, name == "Heal" and "H" or "D", 799, 20, 300)
+            world.listings[#world.listings].class = class
+        end
+        world:advance(CONNECT)
+        tank:slash("/dq join tank dm")
+        tank:slash("/dq fill")
+        world:advance(2)
+        for name, class in pairs({ Heal = "PRIEST", ["Dps Mage"] = "MAGE", ["Dps Hunter"] = "HUNTER" }) do
+            tank.partyClasses[name] = class
+            tank:joins(name)
+        end
+        world:advance(53)
+        local Filler = tank.ns.Filler
+        assert.are.equal("Dps Rogue", Filler.invites()[1].name)
+        local saved = Filler.saved()
+        Filler.stop(true)
+        world:advance(10)
+        assert.is_true(Filler.restore(saved, 10))
+        local held = Filler.invites()[1]
+        assert.are.equal("Dps Rogue", held and held.name)
+        assert.are.equal(0, Filler.room())
+    end)
+
+    it("invites again once a silent invite of another part that filled the party has lapsed", function()
+        local world = World.new()
+        local tank = world:addClient("Tanky Mctank", { level = 20, class = "WARRIOR" })
+        tank.inviteLifetime, tank.silentExpiry = 120, true
+        for name, class in pairs({ Heal = "PRIEST", ["Dps Mage"] = "MAGE", ["Dps Hunter"] = "HUNTER" }) do
+            world:list(name, name == "Heal" and "H" or "D", 799, 20, 300)
+            world.listings[#world.listings].class = class
+        end
+        world:advance(CONNECT)
+        tank:slash("/dq join tank dm")
+        tank:slash("/dq fill")
+        world:advance(2)
+        for name, class in pairs({ Heal = "PRIEST", ["Dps Mage"] = "MAGE", ["Dps Hunter"] = "HUNTER" }) do
+            tank.partyClasses[name] = class
+            tank:joins(name)
+        end
+        world:advance(2)
+        tank.ns.Invites.send("Some Stranger", "group")
+        world:advance(65)
+        world:list("Dps Rogue", "D", 799, 20, 10)
+        world.listings[#world.listings].class = "ROGUE"
+        tank.inClick, tank.clickSearched = true, false
+        tank.ns.Filler.searchAgain()
+        tank.inClick = false
+        world:advance(5)
+        assert.is_true(tank:logged("WoW says the party is full"))
+        local before = #tank.invites
+        world:advance(200)
+        tank.inClick, tank.clickSearched = true, false
+        tank.ns.Filler.searchAgain()
+        tank.inClick = false
+        world:advance(30)
+        assert.is_true(#tank.invites > before)
+    end)
+
+    it("never invites into the place of its own invite turning silent, and goes on once it is free", function()
+        local world = World.new()
+        local tank = world:addClient("Tanky Mctank", { level = 20, class = "WARRIOR" })
+        tank.inviteLifetime, tank.silentExpiry = 120, true
+        world:list("Heal One", "H", 799, 20, 500)
+        world:list("Heal Two", "H", 799, 20, 100)
+        world:list("Dps A", "D", 799, 20, 900)
+        world:list("Dps B", "D", 799, 20, 800)
+        world:list("Dps One", "D", 799, 20, 700)
+        world:list("Dps Two", "D", 799, 20, 100)
+        world:advance(CONNECT)
+        tank:slash("/dq join tank dm")
+        tank:slash("/dq fill")
+        world:advance(3)
+        tank:joins("Dps A")
+        tank:joins("Dps B")
+        world:advance(5)
+        tank:system("Dps One declines your group invitation.")
+        world:advance(203)
+        assert.are.same({}, tank.refusedInvites)
+        local invitedHealTwo = false
+        for _, name in ipairs(tank.invites) do
+            invitedHealTwo = invitedHealTwo or name == "Heal Two"
+        end
+        assert.is_true(invitedHealTwo)
+    end)
+
+    it("queues and fills on after a /reload in whose loading screen an invited player joined", function()
+        local world = World.new()
+        local tank = world:addClient("Tanky Mctank", { level = 20 })
+        world:list("Listed Heal", "H", 799, 20, 300)
+        world:list("Dps A", "D", 799, 20, 200)
+        world:advance(CONNECT)
+        tank:slash("/dq join tank dm")
+        tank:slash("/dq fill")
+        world:advance(3)
+        local again = world:addClient("Tanky Mctank", { level = 20, saved = tank:logout(), loading = true })
+        again.party, again.isLeader = { "Listed Heal" }, true
+        again:fire("PLAYER_ENTERING_WORLD")
+        again:fire("GROUP_ROSTER_UPDATE")
+        world:advance(CONNECT + 5)
+        assert.is_true(again.ns.Filler.isActive())
+        assert.are.equal(2, #again.ns.engine.myEntry.members)
+    end)
+
+    it("fills on after a /reload when it filled without the queue", function()
+        local world = World.new()
+        local tank = world:addClient("Tanky Mctank", { level = 20 })
+        world:list("Listed Heal", "H", 799, 20, 300)
+        world:list("Dps A", "D", 799, 20, 200)
+        world:advance(CONNECT)
+        tank:slash("/dq")
+        tank:click("CheckButton", "Tank")
+        tank:click("Button", "None")
+        tank:click("CheckButton", "The Deadmines")
+        tank:slash("/dq fill")
+        world:advance(3)
+        assert.is_nil(tank.ns.engine.myEntry)
+        local again = world:addClient("Tanky Mctank", { level = 20, saved = tank:logout() })
+        world:advance(CONNECT + 3)
+        assert.is_true(again.ns.Filler.isActive())
+        assert.are.equal("H", again.ns.Filler.roleOf("Listed Heal"))
+    end)
+
+    it("invites a player after a /reload who was picked just before it but not invited yet", function()
+        local world = World.new()
+        local tank = world:addClient("Tanky Mctank", { level = 20 })
+        world:list("Listed Heal", "H", 799, 20, 300)
+        world:advance(CONNECT)
+        tank:slash("/dq join tank dm")
+        tank:slash("/dq fill")
+        world:advance(0.5)
+        assert.are.same({}, tank.invites)
+        local again = world:addClient("Tanky Mctank", { level = 20, saved = tank:logout() })
+        world:advance(CONNECT + 5)
+        assert.is_true(again.ns.Filler.isActive())
+        assert.is_nil(again.ns.Filler.excluded()["Listed Heal"])
+        again.inClick, again.clickSearched = true, false
+        again.ns.Filler.searchAgain()
+        again.inClick = false
+        world:advance(5)
+        assert.are.same({ "Listed Heal" }, again.invites)
+    end)
+
+    it("names the role in the player's language when a late invitee finds their place taken", function()
+        local world = World.new()
+        local tank = world:addClient("Tanky Mctank", { level = 20, locale = "deDE" })
+        tank.inviteLifetime, tank.silentExpiry = 120, true
+        world:list("Heal One", "H", 799, 20, 500)
+        world:advance(CONNECT)
+        tank:slash("/dq join tank dm")
+        tank:slash("/dq fill")
+        world:advance(65)
+        tank:joins("Heal Two")
+        world:advance(2)
+        tank:joins("Heal One")
+        world:advance(2)
+        assert.is_true(tank:said("der Platz als Heiler ging an jemand anderen"))
     end)
 
     it("after WoW says the party is full, invites again when an invite holding a place expires", function()
@@ -590,7 +800,7 @@ describe("Filling from WoW's Group Finder", function()
         tank:click("Button", "None")
         tank:click("CheckButton", "The Deadmines")
         tank:click("CheckButton", "Wailing Caverns")
-        tank:click("Button", "Find group")
+        tank:click("Button", "FIND GROUP")
         local joinedAt = tank.ns.engine.myEntry.joinedAt
         tank:slash("/dq fill")
         world:advance(2)
@@ -701,7 +911,7 @@ describe("A group filled to five", function()
             leader:joins(name)
         end
         world:advance(1)
-        assert.is_not_nil(leader:findText("4/5  ·  open: DPS"))
+        assert.are.equal(4, leader.ns.SeekStatus.current().found)
         leader:joins("Dps C")
         world:advance(1)
         assert.are.same({ "Group complete! The Deadmines" }, leader.notices)
@@ -713,10 +923,10 @@ describe("A group filled to five", function()
         end
         assert.are.same({ "[Forever Groups] Group complete for The Deadmines! Meet at the entrance." }, said)
         assert.is_true(leader:logged("Said in party chat: %[Forever Groups%] Group complete"))
-        assert.is_not_nil(leader:findText("^Group complete  ·  you lead"))
-        assert.is_not_nil(leader:findText("^The Deadmines$"))
-        for _, name in ipairs({ "Tanky Mctank", "Heal", "Dps A", "Dps B", "Dps C" }) do
-            assert.is_not_nil(leader:findText("^" .. name .. "$"), name)
+        assert.is_not_nil(leader:findText("^Your group$"))
+        assert.is_not_nil(leader:findText("^5 of 5$"))
+        for _, name in ipairs({ "You", "Heal", "Dps A", "Dps B", "Dps C" }) do
+            assert.is_not_nil(leader:findName(name), name)
         end
         assert.is_nil(leader:findText("^open$"))
         assert.is_true(leader:said("still listed in WoW's Group Finder"))
@@ -958,6 +1168,26 @@ describe("A player who switches roles after joining", function()
 end)
 
 describe("A member's own role", function()
+    it("keeps the roles /fg fill agreed for the party", function()
+        local world = World.new()
+        world:list("Listed Dps", "D", 799, 20, 300)
+        local client = world:addClient("Lead Player", { level = 20, class = "WARRIOR" })
+        world:advance(CONNECT)
+        client.party = { "Flex Druid" }
+        client.partyClasses["Flex Druid"] = "DRUID"
+        client.isLeader = true
+        client:fire("GROUP_ROSTER_UPDATE")
+        world:advance(1)
+        client:slash("/dq")
+        client:click("CheckButton", "Tank")
+        client:click("CheckButton", "The Deadmines")
+        client:slash("/dq fill")
+        world:advance(1)
+        assert.is_true(client.ns.Filler.isActive())
+        assert.are.equal("T", client.ns.RoleSync.expected("Lead Player"))
+        assert.are.equal("H", client.ns.RoleSync.expected("Flex Druid"))
+    end)
+
     it("follows what the party leader sets in WoW, not what their boss mod sets", function()
         local world = World.new()
         world:addClient("Tanky Mctank", { level = 20 }).isLeader = true
@@ -1501,7 +1731,7 @@ describe("Filling with classes the group lacks first", function()
             listClass(world, entry[1], "D", entry[2], entry[3])
         end
         world:advance(1)
-        client:click("Button", "Find replacement")
+        client:click("Button", "FIND REPLACEMENT")
         world:advance(2)
         client:press("W")
         world:advance(5)
@@ -1614,9 +1844,10 @@ describe("A player who did not join", function()
         world:advance(10)
         tank:slash("/dq fill")
         world:advance(2)
-        tank.ns.QueueWindow.refresh()
+        tank.ns.QueueWindow.showTab("players")
         assert.is_false(shown(tank))
-        assert.is_not_nil(tank:findText("^Good Heal %+1$"))
+        tank.ns.QueueWindow.showTab("groups")
+        assert.are.equal("+1", tank:findText("^Good Heal$").parent.extra.text.text)
         assert.are.equal(1, invites(tank, "Good Heal"))
     end)
 
@@ -1729,6 +1960,36 @@ describe("Players closer to the dungeon", function()
         assert.is_true(invited(tank, "Mid Dps"))
         world:advance(40)
         assert.is_false(invited(tank, "Far Dps"))
+    end)
+
+    it("shows who waits for being far away, on the open places and in Who is looking", function()
+        local world = World.new()
+        local tank = world:addClient("Solo Tank", { level = 20 })
+        tank.ns.db.noListing = true
+        zoneMap(tank)
+        listIn(world, "Heal", "H", "Westfall", 300)
+        listIn(world, "Far Dps", "D", "Swamp of Sorrows", 900)
+        world:advance(30)
+        tank:slash("/dq join tank dm")
+        world:advance(3)
+        assert.is_false(invited(tank, "Far Dps"))
+        local held = tank.ns.Filler.held()["Far Dps"]
+        assert.are.equal("D", held.role)
+        assert.are.equal(3, held.steps)
+        assert.is_true(held.left > 0)
+        tank:slash("/dq")
+        tank.ns.QueueWindow.showTab("players")
+        tank.ns.Window.refresh()
+        assert.is_not_nil(tank:findText("^Far · 0:%d%d$"))
+        assert.is_not_nil(tank:findText("^1 fits, far away\ninviting in 0:%d%d$"))
+        local row = tank:findText("^Far Dps$").parent
+        row.scripts.OnEnter(row)
+        local tip = table.concat(tank.env.GameTooltip.lines, "\n")
+        assert.is_truthy(tip:find("3 zones from The Deadmines: Forever Groups waits", 1, true))
+        world:advance(40)
+        assert.is_true(invited(tank, "Far Dps"))
+        tank.ns.Window.refresh()
+        assert.is_nil(tank:findText("^Far · "))
     end)
 
     it("invites a player further away once nobody closer came, and one on another continent last", function()
@@ -1888,7 +2149,7 @@ describe("Players closer to the dungeon", function()
             world:advance(30)
             tank:slash("/dq")
             tank:click("CheckButton", "Tank")
-            tank:click("Button", "Find group")
+            tank:click("Button", "CREATE GROUP")
             world:advance(3)
             assert.are.equal("6", tank.ns.Filler.dungeon())
             assert.is_true(tank:logged("Chose Shadowfang Keep: 3 of 3 places filled now, the furthest player 2 zones "

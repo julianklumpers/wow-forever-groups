@@ -21,6 +21,11 @@ local context
 -- Called when Forever Groups starts building a group for this dungeon.
 -- Saved per character so the tracked group survives a /reload.
 local function setContext(value)
+    -- No group followed, or a new one (not a run going on with a
+    -- replacement): who left before was in another group.
+    if ns.charDb and not (value and (value.complete or value.entered)) then
+        ns.charDb.leavers = nil
+    end
     context = value
     if ns.charDb then
         ns.charDb.groupContext = value
@@ -32,7 +37,12 @@ function GroupView.track(dungeon, playstyles)
     if not context or context.dungeon ~= dungeon or context.entered then
         -- A replacement for a run: the group was complete before.
         local complete = context and context.dungeon == dungeon and (context.complete or context.entered) or nil
-        setContext({ dungeon = dungeon, announced = false, startedAt = GetServerTime(), complete = complete })
+        -- Whether the player led the search: a party's leader always does,
+        -- alone only with Lead chosen.
+        local state = Party.state()
+        local led = state == "leader" or (state == "solo" and ns.charDb.wantsLead == true)
+        setContext({ dungeon = dungeon, announced = false, startedAt = GetServerTime(), complete = complete,
+            led = led })
         ns.Entrances.request(dungeon)
         ns.QuestGroup.startDungeon(dungeon)
     end
@@ -58,6 +68,12 @@ function GroupView.dungeon()
 end
 
 -- The dungeon of the group being followed, inside it as well; else nil.
+-- Whether the player led the search for the group followed (nil when not
+-- known: a group followed before this was kept).
+function GroupView.ledSearch()
+    return context and context.led
+end
+
 function GroupView.trackedDungeon()
     return context and Party.inGroup() and context.dungeon or nil
 end
@@ -85,14 +101,36 @@ function GroupView.partySize()
     return #GroupView.composition().members
 end
 
+-- Whether the followed group was complete once (or went in): an open place
+-- now is someone who left.
+function GroupView.wasComplete()
+    return context ~= nil and (context.complete == true or context.entered == true)
+end
+
+-- Whether the followed group was ever full (not only gone in).
+function GroupView.wasFull()
+    return context ~= nil and context.complete == true
+end
+
 function GroupView.isTracking()
     return context ~= nil
 end
 
+-- Dead or a ghost: after a wipe the player runs back from the graveyard,
+-- outside the dungeon, and the run goes on.
+local function deadOrGhost()
+    if type(UnitIsDeadOrGhost) ~= "function" then
+        return false
+    end
+    local ok, dead = pcall(UnitIsDeadOrGhost, "player")
+    return ok and dead == true
+end
+
 -- In the followed group and its run still ahead or going on: not once the
--- group came back out of the dungeon.
+-- group came back out of the dungeon alive.
 function GroupView.isActive()
-    return context ~= nil and Party.inGroup() and (not context.entered or IsInInstance() == true)
+    return context ~= nil and Party.inGroup()
+        and (not context.entered or IsInInstance() == true or (deadOrGhost() and not context.cameOut))
 end
 
 -- Stops following the group (another kind of group took its place).
@@ -291,7 +329,9 @@ function GroupView.check()
         return
     end
     if not IsInGroup() then
-        if not ns.inWorld then
+        -- WoW makes a party of the first invite and breaks it up again when
+        -- it is declined: the group being built is not gone.
+        if not ns.inWorld or ns.Filler.isActive() then
             return
         end
         if context.joined or GetServerTime() - context.startedAt > JOIN_TIMEOUT then
@@ -299,8 +339,10 @@ function GroupView.check()
         end
         return
     end
-    context.joined = true
     local count = #GroupView.composition().members
+    if count >= 2 then
+        context.joined = true
+    end
     local wasComplete = context.complete
     if count >= 5 then
         context.complete = true
@@ -339,9 +381,13 @@ function GroupView.removeListing()
     end
 end
 
+-- cameOut: the player left the dungeon alive; dying outside after that is
+-- no wipe of the run.
 local function onEnteringWorld()
     if context and IsInInstance() then
-        context.entered = true
+        context.entered, context.cameOut = true, nil
+    elseif context and context.entered and not deadOrGhost() then
+        context.cameOut = true
     end
 end
 

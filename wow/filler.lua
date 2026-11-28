@@ -27,6 +27,11 @@ local Filler = {}
 -- DND) comes first and they are passed over.
 local INVITE_LIFETIME = 60
 local INVITE_TIMEOUT = INVITE_LIFETIME + 2
+-- An invite WoW sends no decline for at INVITE_LIFETIME s still holds its
+-- place: "Your party is full" came 62-108 s after one (2026-11-18), and
+-- 70-107 s after one with the next invite going through at 120 s
+-- (2026-11-26). So it keeps its place this long unless WoW tells otherwise.
+local SILENT_HOLD = 122
 local AWAY_CHECK = 1.5
 local PARTY_SIZE = 5
 -- Results stay usable this long: delisted players drop out of them as WoW
@@ -82,14 +87,21 @@ function Filler.zoneSteps(listing, dungeon)
     return ns.Zones.rank(steps, most)
 end
 
-function Filler.zoneHeld(listing, dungeon)
+-- Seconds a listed player further from the dungeon still waits for someone
+-- closer, and the zones between them; nil for a zone not on the map.
+local function zoneWait(listing, dungeon)
     local steps, most = ns.ZoneMap.areaDistance(dungeon, listing.area)
     if most == nil or not state then
-        return false
+        return nil
     end
     local now = GetServerTime()
     local shownAt = now - (listing.age or 0) - (GetTime() - (listing.seenAt or GetTime()))
-    return ns.Zones.waitLeft(steps, most, shownAt, state.startedAt, now) > 0
+    return ns.Zones.waitLeft(steps, most, shownAt, state.startedAt, now), steps
+end
+
+function Filler.zoneHeld(listing, dungeon)
+    local left = zoneWait(listing, dungeon)
+    return left ~= nil and left > 0
 end
 
 -- Zones between the dungeon and the furthest of the player and their party
@@ -148,17 +160,27 @@ end
 -- For the log: why each open role still has nobody although players are
 -- listed for it ("Tank: 3 listed (2 outside the dungeon's levels, 1 of another
 -- playstyle)"); empty when nobody is listed at all.
-local function whyNobody(open, all, listings)
+-- The checks a listed player goes through for an open place (Fill.reason),
+-- or nil while no dungeon is chosen.
+local function skipOpts()
     local dungeons = state.dungeon and { state.dungeon } or state.dungeons
-    if open == "" or not dungeons or #dungeons == 0 then
-        return ""
+    if not dungeons or #dungeons == 0 then
+        return nil
     end
     local ranges = {}
     for _, id in ipairs(dungeons) do
         ranges[id] = rangeOf(id)
     end
-    local opts = { dungeons = dungeons, ranges = ranges, exclude = state.exclude, places = Filler.freePlaces(),
+    return { dungeons = dungeons, ranges = ranges, exclude = state.exclude, places = Filler.freePlaces(),
         levels = ns.PartyLevels.rules("dungeons"), avoid = Filler.avoidClasses(), held = Filler.zoneHeld }
+end
+
+local function whyNobody(open, all, listings)
+    local opts = open ~= "" and skipOpts()
+    if not opts then
+        return ""
+    end
+    local dungeons = opts.dungeons
     local lines, seen = {}, {}
     for letter in string.gmatch(open, ".") do
         if not seen[letter] then
@@ -224,14 +246,22 @@ end
 
 -- Places left in the party for new invites: the members, the invites
 -- about to go out and those still open in WoW (any part's) take theirs; none
--- after WoW said it is full, until a place frees (placeFreed).
+-- after WoW said it is full, until a place frees (placeFreed) or whatever
+-- held it must have lapsed (SILENT_HOLD).
 local function freePlaces()
-    if state.fullAt then
+    local now = GetTime()
+    if state.fullAt and now - state.fullAt < SILENT_HOLD then
         return 0
     end
     local taken = IsInGroup() and math.max(1, GetNumGroupMembers() or 1) or 1
     for _, pending in pairs(state.pending) do
-        if not pending.sentAt then
+        -- Ours past Invites.HOLD: no longer counted there, not in state.late yet.
+        if not pending.sentAt or now - pending.sentAt >= ns.Invites.HOLD then
+            taken = taken + 1
+        end
+    end
+    for _, late in pairs(state.late) do
+        if late.silent and now - late.at < SILENT_HOLD then
             taken = taken + 1
         end
     end
@@ -457,6 +487,7 @@ function Filler.step()
     if #picks > 0 then
         changed()
     end
+    state.unfilled, state.lastListings = open, listings
     setMessage(open ~= "" and ("Nobody listed for: " .. describeLetters(open) .. ". Searching again soon."
         .. whyNobody(open, all or {}, listings)) or leaving)
     state.needSearch = open ~= ""
@@ -508,6 +539,28 @@ function Filler.isActive()
     return state ~= nil
 end
 
+-- The listed players who would fit a place still open but wait, being
+-- further from the dungeon, for someone closer (after the filler's last
+-- look): { [name] = { role, left (seconds), steps (zones away, nil for
+-- another continent) } }.
+function Filler.held()
+    local found = {}
+    local opts = state and state.unfilled and state.unfilled ~= "" and skipOpts()
+    if not opts then
+        return found
+    end
+    for letter in string.gmatch(state.unfilled, ".") do
+        for _, listing in ipairs(state.lastListings or {}) do
+            local reason, dungeon = Fill.reason(listing, opts, letter)
+            if reason == "held" and not found[listing.name] then
+                local left, steps = zoneWait(listing, dungeon)
+                found[listing.name] = { role = letter, left = left or 0, steps = steps, dungeon = dungeon }
+            end
+        end
+    end
+    return found
+end
+
 -- Party places free for one more invite right now; 0 when not filling.
 function Filler.room()
     return state and freePlaces() or 0
@@ -524,13 +577,14 @@ function Filler.invites()
     end
     local now = GetTime()
     for name, pending in pairs(state.pending) do
-        list[#list + 1] = { name = name, role = pending.role, at = pending.at,
+        list[#list + 1] = { name = name, role = pending.role, at = pending.at, class = pending.class,
             left = math.max(0, INVITE_TIMEOUT - (now - (pending.sentAt or pending.at))) }
     end
     for name, late in pairs(state.late) do
-        local left = ns.Invites.HOLD - (now - late.at)
+        local left = (late.silent and SILENT_HOLD or ns.Invites.HOLD) - (now - late.at)
         if left > 0 then
-            list[#list + 1] = { name = name, role = late.role, at = late.at, held = true, left = left }
+            list[#list + 1] = { name = name, role = late.role, at = late.at, class = late.class, held = true,
+                left = left }
         end
     end
     table.sort(list, function(a, b)
@@ -554,6 +608,21 @@ end
 
 function Filler.excluded()
     return state and state.exclude or {}
+end
+
+-- A player whose invite ran out or was declined whispers again ("didnt get
+-- inv"): they may be invited once more, as when they list again (reopen).
+-- Returns whether they are let back in.
+function Filler.letBack(name)
+    local out = state and state.outcomes[name]
+    if not out or out.again or state.pending[name] or not state.exclude[name]
+        or (out.kind ~= "noanswer" and out.kind ~= "away" and out.kind ~= "declined") then
+        return false
+    end
+    state.exclude[name], state.late[name] = nil, nil
+    state.outcomes[name] = { kind = "back", at = GetTime(), again = true }
+    Log.detail("%s is looking again; they may be invited again.", name)
+    return true
 end
 
 -- Whether Who is looking leaves a listed player out: one who is not
@@ -800,16 +869,36 @@ function Filler.saved()
             pending[name] = { role = out.role, class = out.class, age = now - out.at, sent = now - out.sentAt }
         end
     end
-    for name in pairs(state.exclude) do
-        exclude[#exclude + 1] = name
+    -- Not yet invited: free to be picked again after the reload.
+    local unsent = {}
+    for name, out in pairs(state.pending) do
+        unsent[name] = not out.sentAt or nil
     end
-    local outcomes = {}
+    for name in pairs(state.exclude) do
+        if not unsent[name] then
+            exclude[#exclude + 1] = name
+        end
+    end
+    local outcomes, invited = {}, {}
     for name, out in pairs(state.outcomes) do
-        outcomes[name] = { kind = out.kind, age = now - out.at, again = out.again }
+        if not unsent[name] then
+            outcomes[name] = { kind = out.kind, age = now - out.at, again = out.again }
+        end
+    end
+    for name, role in pairs(state.invited) do
+        if not unsent[name] then
+            invited[name] = role
+        end
+    end
+    local held = {}
+    for name, late in pairs(state.late) do
+        if late.silent and now - late.at < SILENT_HOLD then
+            held[name] = { role = late.role, class = late.class, sent = now - late.at }
+        end
     end
     return { open = state.open, dungeon = state.dungeon, dungeons = state.dungeons, pending = pending,
-        exclude = exclude, invited = state.invited, startedAt = state.startedAt, variety = state.variety,
-        outcomes = outcomes }
+        exclude = exclude, invited = invited, startedAt = state.startedAt, variety = state.variety,
+        outcomes = outcomes, held = held }
 end
 
 -- Fills on after a /reload from Filler.saved(), `away` seconds later; the
@@ -842,9 +931,24 @@ function Filler.restore(saved, away)
             ns.RoleSync.expect(name, out.role)
         end
     end
+    local late = {}
+    -- Ran out during the loading screen: whether WoW declined it then is
+    -- unknown, so its place counts as held, as for a silent one.
+    for name, out in pairs(type(saved.pending) == "table" and saved.pending or {}) do
+        local sent = (tonumber(out.sent) or SILENT_HOLD) + away
+        if Widgets.ROLE_NAMES[out.role] and sent >= INVITE_LIFETIME and sent < SILENT_HOLD then
+            late[name] = { role = out.role, class = out.class, at = now - sent, silent = true }
+        end
+    end
+    for name, out in pairs(type(saved.held) == "table" and saved.held or {}) do
+        local sent = (tonumber(out.sent) or SILENT_HOLD) + away
+        if Widgets.ROLE_NAMES[out.role] and sent < SILENT_HOLD then
+            late[name] = { role = out.role, class = out.class, at = now - sent, silent = true }
+        end
+    end
     state = {
         open = saved.open, dungeon = saved.dungeon, dungeons = saved.dungeons,
-        pending = pending, late = {}, exclude = exclude, invited = invited, outcomes = outcomes,
+        pending = pending, late = late, exclude = exclude, invited = invited, outcomes = outcomes,
         startedAt = tonumber(saved.startedAt) or GetServerTime(), variety = saved.variety == true or nil,
     }
     if state.dungeon then
@@ -943,7 +1047,7 @@ local function checkJoins()
                 Log.detail("%s joined after all, as %s.", name, Widgets.ROLE_NAMES[role])
             else
                 Log.warn("%s joined after all, but the %s spot was given to someone else.", name,
-                    Widgets.ROLE_NAMES[role])
+                    Widgets.roleName(role))
             end
         end
     end
@@ -1081,7 +1185,7 @@ local function onAway(_, sender)
     setOutcome(name, "away")
     ns.RoleSync.forget(name)
     if pending.sentAt then
-        state.late[name] = { role = pending.role, at = pending.sentAt }
+        state.late[name] = { role = pending.role, at = pending.sentAt, class = pending.class }
     end
     Log.detail("%s is away; inviting someone else.", name)
     changed()
@@ -1109,11 +1213,14 @@ function Filler.tick()
     for name, pending in pairs(state.pending) do
         if now - (pending.sentAt or pending.at) > INVITE_TIMEOUT then
             state.pending[name] = nil
-            state.late[name] = { role = pending.role, at = pending.sentAt or pending.at }
+            state.late[name] = { role = pending.role, at = pending.sentAt or pending.at, class = pending.class,
+                silent = true }
             setOutcome(name, "noanswer")
             ns.RoleSync.forget(name)
             expired = true
             Log.detail("%s did not answer the invite; trying someone else.", name)
+            Log.debug("no decline from WoW for %s's invite: its place counts as held for %d s more", name,
+                SILENT_HOLD - INVITE_TIMEOUT)
         end
     end
     if expired then
@@ -1127,19 +1234,44 @@ function Filler.tick()
     end
 end
 
+-- The player among these members who ticked more than one role, and the
+-- one to take: building the group, the fastest to complete it
+-- (PartyCompose.ownRole); joining, the one "needed most" now (the fewest
+-- looking per place, as the window shows it).
+local function neededSelf(members)
+    for i, member in ipairs(members) do
+        if member.name == ns.selfName and #(member.roles or "") > 1 then
+            local role
+            if ns.PartyCompose.isBuilder() then
+                role = ns.PartyCompose.ownRole(member.roles)
+            else
+                role = ns.WindowParts and ns.WindowParts.neededRole and ns.WindowParts.neededRole()
+            end
+            if role and Roles.has(member.roles, role) then
+                return { index = i, role = role }
+            end
+            return nil
+        end
+    end
+    return nil
+end
+
 -- The open roles a party could still need, leaving DPS open rather than a
--- tank or healer when its flexible players allow either. Also returns the
--- role each member then plays.
+-- tank or healer when its flexible players allow either; the player who can
+-- play several roles takes the one neededSelf picks when the group allows.
+-- Also returns the role each member then plays.
 function Filler.missingFor(members)
     local best
+    local prefer = neededSelf(members)
     for _, option in ipairs(Roles.options(members, ns.Config.SLOTS)) do
         local open = {
             T = ns.Config.SLOTS.T - option.counts.T, H = ns.Config.SLOTS.H - option.counts.H,
             D = ns.Config.SLOTS.D - option.counts.D,
         }
         local score = open.T * 100 + open.H * 10 + open.D
-        if not best or score < best.score then
-            best = { score = score, letters = Roles.fromCounts(open), assignment = option.assignment }
+        local off = prefer and option.assignment[prefer.index] ~= prefer.role and 1 or 0
+        if not best or off < best.off or (off == best.off and score < best.score) then
+            best = { score = score, off = off, letters = Roles.fromCounts(open), assignment = option.assignment }
         end
     end
     if best then

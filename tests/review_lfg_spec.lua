@@ -122,7 +122,7 @@ describe("Group Finder flows after review", function()
 end)
 
 describe("Who is looking", function()
-    it("puts a crown before a group's leader, its classes in a column, a player's class before them", function()
+    it("puts a crown before a group's leader, its classes on its card, a player's class before them", function()
         local world = World.new()
         world:listGroup("Group Lead", 799, { T = 0, H = 0, D = 2 })
         world.listings[#world.listings].memberList = { { class = "MAGE", role = "DAMAGER", level = 19 },
@@ -137,9 +137,9 @@ describe("Who is looking", function()
         client:click("CheckButton", "Healer")
         client:press("W")
         world:advance(1)
-        client.ns.QueueWindow.refresh()
-        local group = client:findText("^Group Lead %+").parent
-        assert.is_true(group.badge.shown)
+        client.ns.QueueWindow.showTab("groups")
+        local group = client:groupCard("Group Lead")
+        assert.is_true(group.crown.shown)
         client.ns.QueueWindow.showRowTooltip(group, group.item)
         assert.are.same({
             "Paladin   |TInterface\\GroupFrame\\UI-Group-LeaderIcon:12:12|t Group Lead | Tank  ·  Lvl 20",
@@ -149,21 +149,19 @@ describe("Who is looking", function()
         for _, line in ipairs(client.env.GameTooltip.lines) do
             assert.is_nil(line:find("^Has:"))
         end
-        assert.are.equal("Interface\\GroupFrame\\UI-Group-LeaderIcon", group.badge.texture)
-        assert.is_true(group.name.point[2] > group.badge.point[2])
-        assert.are.same({ true, true, false },
-            { group.classIcons[1].shown, group.classIcons[2].shown, group.classIcons[3].shown })
+        assert.are.equal("Interface\\GroupFrame\\UI-Group-LeaderIcon", group.crown.texture)
+        assert.are.same({ "Paladin", "Shaman", "Mage" },
+            { group.hasItems[1].text.text, group.hasItems[2].text.text, group.hasItems[3].text.text })
         assert.are.same({ "classicon-shaman", "classicon-mage" },
-            { group.classIcons[1].atlas, group.classIcons[2].atlas })
-        client:click("Button", "|TInterface\\GroupFrame\\UI-Group-LeaderIcon:16:16|t Lead a group")
-        client.ns.QueueWindow.refresh()
+            { group.hasItems[2].icon.icon.atlas, group.hasItems[3].icon.icon.atlas })
+        client:click("Button", "Lead")
+        client.ns.QueueWindow.showTab("players")
         local mage = client:findText("^Solo Mage$").parent
         local unknown = client:findText("^Solo Unknown$").parent
-        assert.is_true(mage.badge.shown)
-        assert.are.equal("classicon-mage", mage.badge.atlas)
-        assert.is_false(mage.classIcons[1].shown)
-        assert.is_false(unknown.badge.shown)
-        assert.is_true(mage.name.point[2] > unknown.name.point[2])
+        assert.is_true(mage.classIcon.shown)
+        assert.are.equal("classicon-mage", mage.classIcon.icon.atlas)
+        assert.are.equal("Mage", mage.sub.text)
+        assert.are.equal("Paladin", unknown.sub.text)
     end)
 
     it("shows a listed player only in the roles their class can play", function()
@@ -176,7 +174,7 @@ describe("Who is looking", function()
         world:advance(30)
         client:slash("/dq")
         client:click("CheckButton", "Tank")
-        client:click("Button", "|TInterface\\GroupFrame\\UI-Group-LeaderIcon:16:16|t Lead a group")
+        client:click("Button", "Lead")
         client:press("W")
         world:advance(1)
         local roles = {}
@@ -210,7 +208,7 @@ describe("Who is looking", function()
         assert.are.same({ "Both Player addon", "Listed Only finder" }, rows)
     end)
 
-    it("shows a party's wished classes in the Needs column, its other places by role", function()
+    it("shows a party's wished classes under Needs on its card, its other places by role", function()
         local world = World.new()
         local client = world:addClient("Look Player", { level = 20, atlases = { ["classicon-mage"] = true } })
         world:advance(30)
@@ -221,14 +219,12 @@ describe("Who is looking", function()
             compose = "0:0.0.64.0.0", members = {
                 { name = "Party Lead", roles = "H", level = 20 }, { name = "Friend One", roles = "T", level = 20 },
             } }, engine:now())
-        client.ns.QueueWindow.refresh()
-        local row = client:findText("^Party Lead %+1$").parent
-        assert.is_false(row.needs[1].shown == true)
-        assert.are.same({ true, false, false },
-            { row.wishIcons[1].shown, row.wishIcons[2].shown, row.wishIcons[3].shown })
-        assert.are.same({ false, true, false },
-            { row.wishRoles[1].shown, row.wishRoles[2].shown, row.wishRoles[3].shown })
-        assert.are.equal("classicon-mage", row.wishIcons[1].atlas)
+        client.ns.QueueWindow.showTab("groups")
+        local row = client:groupCard("Party Lead", "+1")
+        assert.are.equal("Mage", row.needItems[1].text.text)
+        assert.are.equal("classicon-mage", row.needItems[1].icon.atlas)
+        assert.are.equal("DPS ×2", row.needItems[2].text.text)
+        assert.is_false(row.needItems[3] ~= nil and row.needItems[3].shown == true)
         client.ns.QueueWindow.showRowTooltip(row, row.item)
         local tip = table.concat(client.env.GameTooltip.lines, "\n")
         assert.is_truthy(tip:find("Wants: DPS: Mage", 1, true))
@@ -252,13 +248,14 @@ describe("Who is looking", function()
             members = {
                 { name = "Other Lead", roles = "D", level = 20 }, { name = "Other Tank", roles = "T", level = 20 },
             } }, engine:now())
-        client.ns.QueueWindow.refresh()
-        local row = client:findText("^Party Lead %+2$").parent
+        client.ns.QueueWindow.showTab("groups")
+        local row = client:groupCard("Party Lead", "+2")
         assert.are.same({ "classicon-warrior", "classicon-priest", "classicon-mage" },
-            { row.classIcons[1].atlas, row.classIcons[2].atlas, row.classIcons[3].atlas })
-        local other = client:findText("^Other Lead %+1$").parent
-        assert.are.same({ true, false }, { other.classIcons[1].shown, other.classIcons[2].shown == true })
-        assert.are.equal("classicon-mage", other.classIcons[1].atlas)
+            { row.hasItems[1].icon.icon.atlas, row.hasItems[2].icon.icon.atlas, row.hasItems[3].icon.icon.atlas })
+        local other = client:groupCard("Other Lead", "+1")
+        assert.are.same({ true, false }, { other.hasItems[1].shown, other.hasItems[2] ~= nil
+            and other.hasItems[2].shown == true })
+        assert.are.equal("classicon-mage", other.hasItems[1].icon.icon.atlas)
     end)
 end)
 

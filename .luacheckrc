@@ -1,7 +1,7 @@
 std = "lua51"
 max_line_length = 120
 codes = true
-exclude_files = { ".lua51/", "dist/", ".lua/", ".luarocks/", ".install/", "libs/" }
+exclude_files = { ".lua51/", "dist/", ".lua/", ".luarocks/", ".install/", "libs/", "new-design/" }
 
 local wow_read_globals = {
     "HideUIPanel",
@@ -55,6 +55,7 @@ local wow_read_globals = {
     "UnitSex",
     "UnitExists",
     "UnitIsConnected",
+    "UnitIsDeadOrGhost",
     "UnitIsUnit",
     "UnitGUID",
     "UnitIsPlayer",
@@ -77,6 +78,7 @@ local wow_read_globals = {
     "GetNumGroupMembers",
     "GetServerTime",
     "GetTime",
+    "GetPhysicalScreenSize",
     "InCombatLockdown",
     "InviteUnit",
     "IsInGroup",
@@ -103,6 +105,12 @@ local wow_read_globals = {
     "StaticPopup_Hide",
     "AcceptGroup",
     "CreateColor",
+    "CreateFont",
+    "GameFontNormalLarge",
+    "Mixin",
+    "BackdropTemplateMixin",
+    "CLASS_ICON_TCOORDS",
+    "STANDARD_TEXT_FONT",
     "StaticPopup_Visible",
     "StaticPopup_Show",
     "ReloadUI",
@@ -117,7 +125,7 @@ local wow_read_globals = {
     "UnitName",
     "UnitSetRole",
     "date",
-    "issecretvalue", "canaccessvalue", "GameFontNormalSmall", "GameFontHighlightSmall", "GameFontNormal", "GameFontDisableSmall", "UnitFactionGroup", "geterrorhandler", "C_QuestLog", "QuestLogPushQuest", "QuestMapFrame_OpenToQuestDetails", "ToggleQuestLog", "WorldMapFrame", "C_EncounterJournal", "EJ_GetEncounterInfoByIndex", "EJ_GetInstanceForMap", "GetNumQuestLogEntries", "GetQuestLogTitle", "C_Map", "UiMapPoint", "C_SuperTrack", "UnitPosition", "CreateVector2D", "GetInstanceInfo",
+    "issecretvalue", "canaccessvalue", "GameFontNormalSmall", "GameFontHighlightSmall", "GameFontNormal", "GameFontDisableSmall", "UnitFactionGroup", "geterrorhandler", "C_QuestLog", "QuestLogPushQuest", "QuestMapFrame_OpenToQuestDetails", "ToggleQuestLog", "WorldMapFrame", "C_EncounterJournal", "EJ_GetEncounterInfoByIndex", "EJ_GetInstanceForMap", "EJ_GetCreatureInfo", "EJ_GetInstanceByIndex", "EJ_GetNumTiers", "EJ_SelectInstance", "EJ_SelectTier", "GetNumQuestLogEntries", "GetQuestLogTitle", "C_Map", "UiMapPoint", "C_SuperTrack", "UnitPosition", "CreateVector2D", "GetInstanceInfo",
     "strsplit",
     "time",
 }
@@ -141,7 +149,7 @@ files["wow/"] = {
     },
 }
 
-local probe_read_globals = { "GetFileIDFromPath", "GetQuestsCompleted", "GetLFGRoles", "LFGInvitePopupAccept_OnClick", "LFGInvitePopup_Show", "SetLFGRoles",
+local probe_read_globals = { "GetCVar", "SetLFGComment", "GetFileIDFromPath", "GetQuestsCompleted", "GetLFGRoles", "LFGInvitePopupAccept_OnClick", "LFGInvitePopup_Show", "SetLFGRoles",
     "ChannelBan", "ChannelUnban", "DisplayChannelOwner", "GetChannelDisplayInfo", "GetChannelRosterInfo",
     "GetNumChannelMembers", "GetNumDisplayChannels", "SetChannelOwner", "SetChannelPassword",
     "SetSelectedDisplayChannel", "C_Club", "DEFAULT_CHAT_FRAME", "ChannelModerator",
@@ -171,4 +179,10 @@ files["tools/random_low.lua"] = { globals = { "math" } }
 
 files["locales/"] = {
     max_line_length = false,
+}
+
+-- The design system's constructors (DS:CreateX) give their frames methods
+-- that take the frame as self.
+files["wow/ui/ds/"] = {
+    ignore = { "432/self", "212/self" },
 }

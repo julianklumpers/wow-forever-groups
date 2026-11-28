@@ -43,6 +43,13 @@ describe("reading a leader's answer", function()
         assert.is_true(Replies.isQuestion("quel niveau ?"))
     end)
 
+    it("reads a Spanish refusal with \"ya\" (already) as one", function()
+        for _, text in ipairs({ "lo siento, ya estamos completos", "ya tenemos dps", "ya esta lleno, perdona",
+            "No, ya tenemos healer" }) do
+            assert.are.equal("no", Replies.classify(text), text)
+        end
+    end)
+
     it("knows a question about the player", function()
         for _, text in ipairs({ "lvl?", "what spec?", "class?", "you tank?", "ilvl" }) do
             assert.is_true(Replies.isQuestion(text), text)

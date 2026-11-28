@@ -29,8 +29,12 @@ local lastRefusal
 local LANGUAGE_DROPPED = "Your languages do not fit in the queue message with this many dungeons; you queue "
     .. "without them and are grouped with players of any language."
 
+-- Not connected yet: the saved queue is not restored yet either, so it stays.
 local function persistQueue()
-    local entry = ns.engine and ns.engine.myEntry
+    if not ns.engine then
+        return
+    end
+    local entry = ns.engine.myEntry
     if entry then
         ns.charDb.queue = {
             members = copyMembers(entry.members),
@@ -47,6 +51,9 @@ local function persistQueue()
             filler = Filler.saved(),
             savedAt = GetServerTime(),
         }
+    elseif Filler.isActive() then
+        -- Filling without the queue (/fg fill, a formed group's last places).
+        ns.charDb.queue = { fillOnly = true, filler = Filler.saved(), savedAt = GetServerTime() }
     else
         ns.charDb.queue = nil
     end
@@ -97,20 +104,25 @@ function ns.join(members, dungeons, joinedAt)
     return ok, err
 end
 
-local function partyMatchesEntry(entry)
+-- invited: players the filler invited (name -> role), who may have joined
+-- during a /reload's loading screen.
+local function partyMatchesEntry(entry, invited)
     local party = Party.members()
     if party == nil then
         return true
     end
-    if #party ~= #entry.members - 1 then
-        return false
-    end
-    local names = {}
+    local names, known = {}, {}
     for _, member in ipairs(party) do
         names[member.name] = true
     end
     for i = 2, #entry.members do
         if not names[entry.members[i].name] then
+            return false
+        end
+        known[entry.members[i].name] = true
+    end
+    for name in pairs(names) do
+        if not known[name] and not (invited and invited[name]) then
             return false
         end
     end
@@ -124,6 +136,14 @@ end
 -- who joined from the Group Finder get the role they were invited for, and
 -- players still on their way from a formed group stay in. nil when a
 -- stranger joined or names are still loading.
+-- During PLAYER_LEVEL_UP, UnitLevel still gives the old level; the event
+-- brings the new one.
+local reachedLevel = 0
+
+local function ownLevel()
+    return math.max(tonumber(Party.playerLevel()) or 0, reachedLevel)
+end
+
 local function queuedParty(entry)
     local party = Party.members()
     if party == nil then
@@ -133,7 +153,11 @@ local function queuedParty(entry)
     for _, member in ipairs(party) do
         inParty[member.name] = member
     end
-    local members, known = { entry.members[1] }, {}
+    local me = entry.members[1]
+    if ownLevel() > 0 and me.level ~= ownLevel() then
+        me = { name = me.name, roles = me.roles, level = ownLevel(), class = me.class }
+    end
+    local members, known = { me }, {}
     for i = 2, #entry.members do
         local member = entry.members[i]
         known[member.name] = true
@@ -217,6 +241,10 @@ local function syncEntry()
         return
     end
     local state = Party.state()
+    if state == "member" and ns.Queues.joining(engine) then
+        syncPending = true
+        return
+    end
     if state == "member" or state == "raid" then
         if #entry.members == 1 then
             leaveQueue("You joined a group, so you left the queue.")
@@ -397,6 +425,13 @@ local function restoreQueue()
         restoreParked(saved, away)
         return
     end
+    if saved.fillOnly then
+        local state = Party.state()
+        if state == "solo" or state == "leader" then
+            Filler.restore(saved.filler, away)
+        end
+        return
+    end
     if not saved.members or not saved.members[1].roles then
         return
     end
@@ -407,7 +442,8 @@ local function restoreQueue()
         return
     end
     local state = Party.state()
-    if state == "member" or state == "raid" or not partyMatchesEntry(saved) then
+    local invited = type(saved.filler) == "table" and type(saved.filler.invited) == "table" and saved.filler.invited
+    if state == "member" or state == "raid" or not partyMatchesEntry(saved, invited or nil) then
         return
     end
     if not keepPlace then
@@ -439,6 +475,8 @@ local function onReady(selfName)
         lead = ns.charDb.wantsLead,
         language = ns.MatchLanguages.wireText(),
         lastSent = Comm.lastSent,
+        canSend = Comm.canSend,
+        trusts = ns.Version.atLeastMine,
     })
     ns.engine:setZone(ns.ZoneMap.myZone())
     ns.engine:start(false)
@@ -603,6 +641,10 @@ ns.on("ADDON_LOADED", function(name)
     PartyStatus.init()
     ns.GroupView.init()
     ns.on("GROUP_ROSTER_UPDATE", onRosterUpdate)
+    ns.on("PLAYER_LEVEL_UP", function(level)
+        reachedLevel = tonumber(level) or reachedLevel
+        syncEntry()
+    end)
     ns.Apply.init()
     ns.Listing.init()
     ns.WhisperInvite.init()

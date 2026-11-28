@@ -79,7 +79,7 @@ local function line(entry)
     local progress = entry.status == "log" and ns.QuestGroup.progressOf(quest.id)
     return { entry = entry, id = quest.id, name = QuestPrep.title(quest.id, quest.name), status = entry.status,
         complete = progress and progress.complete or false,
-        giver = place.giver or place.starter, zone = zone,
+        giver = place.giver or place.starter, zone = zone, fromItem = place.giver == nil and place.starter ~= nil,
         stepName = step and QuestPrep.title(entry.step, step.name) or nil,
         map = toGet and place.map or nil, giverMap = place.map, x = place.x, y = place.y,
         inside = place.inside == true }

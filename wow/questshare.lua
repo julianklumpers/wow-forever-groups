@@ -97,7 +97,8 @@ local function titleOf(questId)
             return title
         end
     end
-    return "quest " .. questId
+    local known = ns.DungeonQuests.quest(questId)
+    return known and known.name or ("quest " .. questId)
 end
 
 local function count(set)
@@ -131,7 +132,7 @@ function QuestShare.summary(dungeon)
             end
         end
     end
-    return { mine = #mine, members = members, theyHave = theyHave }
+    return { mine = #mine, mineIds = have, members = members, theyHave = theyHave }
 end
 
 local function isPushable(questId)
@@ -340,6 +341,101 @@ function QuestShare.askParty(dungeon, party, known)
             ns.Whispers.sayParty(text)
         end
     end)
+    return true
+end
+
+-- A questing group's quest (wow/questgroup.lua): the first by name of the
+-- Forever Groups players who have it (by their reports) shares it with those
+-- who don't, once each, as they join. Waits once (patient) for a Forever
+-- Groups member whose report has not come in yet. Returns whether it was
+-- shared.
+local groupShared = {}
+
+function QuestShare.shareForGroup(questId, patient)
+    local party = ns.Party.members()
+    if ns.db.noAutoShareQuests or not ns.selfName or not party or #party == 0 or not ns.Quests.has(questId)
+        or not isPushable(questId) then
+        return false
+    end
+    for _, member in ipairs(party) do
+        local report = ns.QuestGroup.reportOf(member.name)
+        if not report and patient and ns.Presence.isOnline(member.name) then
+            C_Timer.After(AUTO_DELAY, function()
+                if ns.QuestGroup.current() then
+                    QuestShare.shareForGroup(questId, false)
+                end
+            end)
+            return false
+        end
+        local has = report and report[questId]
+        if has and not has.turnedIn and member.name < ns.selfName then
+            return false
+        end
+    end
+    groupShared[questId] = groupShared[questId] or {}
+    local names = {}
+    for _, member in ipairs(party) do
+        local report = ns.QuestGroup.reportOf(member.name)
+        local has
+        if report then
+            has = report[questId] ~= nil
+        else
+            has = unitOnQuest(member.unit, questId)
+        end
+        if not has and not groupShared[questId][member.name] then
+            groupShared[questId][member.name] = true
+            names[#names + 1] = member.name
+        end
+    end
+    if #names == 0 then
+        return false
+    end
+    push(questId)
+    Log.info("Sharing %s with %s.", titleOf(questId), table.concat(names, ", "))
+    return true
+end
+
+-- Whether this quest can be shared with the party now, and shares it.
+function QuestShare.canShare(questId)
+    return ns.Party.inGroup() and isPushable(questId)
+end
+
+function QuestShare.share(questId)
+    if QuestShare.canShare(questId) then
+        push(questId)
+        return true
+    end
+    return false
+end
+
+-- The window's Quests panel: a quest's title, and the player's own quests
+-- for a dungeon as a set (also without a party).
+function QuestShare.titleOf(questId)
+    return titleOf(questId)
+end
+
+function QuestShare.mineFor(dungeon)
+    local set = {}
+    for _, id in ipairs(myQuestIds(dungeon)) do
+        set[id] = true
+    end
+    return set
+end
+
+-- Ask quests in the window: asks the party to share their quests for the
+-- dungeon now, as askParty does once by itself. False when it can't.
+function QuestShare.askNow(dungeon)
+    if not dungeon or not IsInGroup() or ns.Demo.isOn()
+        or (C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown()) then
+        return false
+    end
+    local text = ns.Messages.text("partyAskQuests", { dungeon = Dungeons.englishName(dungeon) })
+    if not text then
+        return false
+    end
+    memory(dungeon).askedParty = true
+    ns.Comm.sendParty(ASK .. dungeon)
+    ns.Whispers.sayParty(text)
     return true
 end
 

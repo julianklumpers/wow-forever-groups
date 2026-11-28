@@ -126,7 +126,7 @@ describe("party changes while filling", function()
         leader.roles["Friend Person"] = "DAMAGER"
         leader:slash("/dq")
         leader:click("CheckButton", "Tank")
-        leader:click("Button", "Find group")
+        leader:click("Button", "CREATE GROUP")
         assert.is_not_nil(leader.ns.engine.myEntry)
         leader.isLeader = false
         leader:fire("GROUP_ROSTER_UPDATE")
@@ -138,6 +138,8 @@ describe("party changes while filling", function()
 
     it("keeps Group Finder invitees after a /reload", function()
         local world, tank = fillingTank({ { "Listed Heal", "H" } })
+        world:advance(2)
+        assert.are.same({ "Listed Heal" }, tank.invites)
         local saved = tank:logout()
         local again = world:addClient("Tanky Mctank", { level = 20, saved = saved })
         world:advance(8)
