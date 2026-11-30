@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.34.0 (2026-11-30)
 
 - A player from WoW's Group Finder who declined your invite, or did not answer it, and then whispers you a
   refusal ("no thanks, sorry") is no longer invited again. A whisper like "didnt get inv" still gets them one

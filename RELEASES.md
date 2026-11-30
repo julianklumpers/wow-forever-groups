@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## 0.34.0 (2026-11-30)
 
 ### New
 
