@@ -79,7 +79,9 @@ describe("WoW layer", function()
         local world, clients = fullWorld()
         for _, client in ipairs(clients) do
             assert.is_true(client:proposalShown(), client.name)
-            local tankRow = client:findText("^Tanky Mctank").parent
+            local popup = client.env.ForeverGroupsProposalFrame
+            local tankRow = client:find("FontString", client.name == "Tanky Mctank" and "You" or "Tanky Mctank", popup)
+                .parent
             assert.is_not_nil(client:find("Texture", "Leader", tankRow), client.name)
         end
         for _, client in ipairs(clients) do
@@ -422,8 +424,8 @@ describe("WoW UI", function()
             client:slash("/dq join " .. client.role .. " auto")
         end
         world:advance(MATCH)
-        assert.is_not_nil(flex:findText("you play Tank$"))
-        assert.is_not_nil(others[2]:findText("you play DPS$"))
+        assert.are.equal("Tank", select(3, flex.ns.Popup.parts()).youRole.text)
+        assert.are.equal("DPS", select(3, others[2].ns.Popup.parts()).youRole.text)
     end)
 
     it("accepts several roles on the command line", function()
@@ -515,7 +517,7 @@ describe("WoW UI", function()
         assert.is_true(join.bodyParts[1].shown)
     end)
 
-    it("writes the main button in the bundled Barlow Semi Condensed, and in Friz on a Russian client", function()
+    it("writes the main button in the bundled Barlow Semi Condensed, and in Inter Tight on a Russian client", function()
         local _, client = connected("Solo Player", { level = 20 })
         client:slash("/dq")
         local join = client.ns.WindowParts.ui.join
@@ -527,7 +529,8 @@ describe("WoW UI", function()
         bundled:close()
         local _, russian = connected("Solo Heal", { level = 20, locale = "ruRU" })
         russian:slash("/dq")
-        assert.are.equal("Fonts\\FRIZQT__.TTF", russian.ns.WindowParts.ui.join.label:GetFontObject():GetFont())
+        assert.are.equal("Interface\\AddOns\\ForeverGroups\\media\\fonts\\InterTight-Bold.ttf",
+            russian.ns.WindowParts.ui.join.label:GetFontObject():GetFont())
         assert.are.equal(russian.ns.Locale.upper(russian.ns.L["Find group"]), russian.ns.WindowParts.ui.join.text)
     end)
 
@@ -748,7 +751,7 @@ describe("WoW UI", function()
         for _, client in ipairs(clients) do
             assert.is_true(client:proposalShown(), client.name)
             local popup = client.env.ForeverGroupsProposalFrame
-            local row = client:find("FontString", client == dps and "Dps One (you)" or "Dps One", popup).parent
+            local row = client:find("FontString", client == dps and "You" or "Dps One", popup).parent
             assert.is_not_nil(client:find("Texture", "Leader", row), client.name)
         end
         for _, client in ipairs(clients) do
@@ -857,12 +860,40 @@ describe("WoW UI", function()
         clients[1]:acceptPopup()
         world:advance(1)
         local heal = clients[2]
-        local tankRow = heal:find("FontString", "Tanky Mctank").parent
-        local healRow = heal:find("FontString", "Heally Mcheal (you)").parent
-        assert.are.equal("Interface\\RaidFrame\\ReadyCheck-Ready", tankRow.status.texture)
-        assert.are.equal("Interface\\RaidFrame\\ReadyCheck-Waiting", healRow.status.texture)
+        local popup = heal.env.ForeverGroupsProposalFrame
+        local tankRow = heal:find("FontString", "Tanky Mctank", popup).parent
+        local healRow = heal:find("FontString", "You", popup).parent
+        assert.is_true(tankRow.status.check.shown)
+        assert.is_false(tankRow.status.mark.shown)
+        assert.is_true(healRow.status.mark.shown)
+        assert.is_false(healRow.status.check.shown)
         assert.is_nil(clients[1]:find("Button", "Accept"))
         assert.is_not_nil(clients[1]:find("FontString", "Accepted. Waiting for the others..."))
+    end)
+
+    it("shows the proposal popup as big as the main window", function()
+        local world = World.new()
+        local clients = {}
+        for i, p in ipairs(PLAYERS) do
+            clients[i] = world:addClient(p[1], { level = 20, class = p[3] })
+        end
+        world:advance(CONNECT)
+        clients[1].env.UIParent.GetWidth = function()
+            return 1920
+        end
+        clients[1].env.UIParent.GetHeight = function()
+            return 1080
+        end
+        clients[1]:slash("/dq")
+        clients[1].ns.WindowParts.setWindowSize(0.8)
+        for i, p in ipairs(PLAYERS) do
+            clients[i]:slash("/dq join " .. p[2] .. " dm")
+        end
+        world:advance(MATCH)
+        assert.is_true(clients[1]:proposalShown())
+        local main = clients[1]:frame("ForeverGroupsFrame")
+        assert.are.equal(0.8, main.scale)
+        assert.are.equal(0.8, clients[1].env.ForeverGroupsProposalFrame.scale)
     end)
 end)
 
@@ -913,11 +944,12 @@ describe("WoW test tools", function()
         local names = addFakes(client, 4)
         world:advance(MATCH)
         assert.is_true(client:proposalShown())
-        assert.is_not_nil(client:find("FontString", names[1]).parent.detail.text:find("  ·  fake$"))
-        assert.is_not_nil(client:find("FontString", "Solo Player (you)"))
+        local popup = client.env.ForeverGroupsProposalFrame
+        assert.is_not_nil(plain(client:find("FontString", names[1]).parent.detail.text):find("  ·  fake$"))
+        assert.is_not_nil(client:find("FontString", "You", popup))
         world:advance(4)
         local row = client:find("FontString", names[2]).parent
-        assert.are.equal("Interface\\RaidFrame\\ReadyCheck-Ready", row.status.texture)
+        assert.is_true(row.status.check.shown)
         client:acceptPopup()
         world:advance(1)
         assert.is_true(client:said("Its leader is a fake player"))
@@ -986,10 +1018,10 @@ describe("WoW test tools", function()
         world:advance(MATCH)
         assert.is_true(client:proposalShown())
         local function rowY(name)
-            return client:find("FontString", name).parent.point[3]
+            return client:find("FontString", name, client.env.ForeverGroupsProposalFrame).parent.point[3]
         end
         assert.is_true(rowY(tank) > rowY(healer))
-        assert.is_true(rowY(healer) > rowY("Solo Player (you)"))
+        assert.is_true(rowY(healer) > rowY("You"))
         assert.is_true(rowY(healer) > rowY(dps[1]))
         assert.is_true(rowY(healer) > rowY(dps[2]))
         assert.is_not_nil(client:find("Texture", "Leader", client:find("FontString", tank).parent))
@@ -1004,7 +1036,7 @@ describe("WoW test tools", function()
         client:slash("/dq join dps Ragefire Chasm")
         world:advance(MATCH)
         assert.is_true(client:proposalShown())
-        assert.is_not_nil(client:find("FontString", "Roos Bieff (you)"))
+        assert.is_not_nil(client:find("FontString", "You", client.env.ForeverGroupsProposalFrame))
     end)
 
     it("makes the next fake decline", function()

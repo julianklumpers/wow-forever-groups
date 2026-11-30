@@ -193,7 +193,8 @@ The addon by part, with its main files. `/bugscan` scans a part by it, so it nam
   from Google Fonts). Render it with headless Chrome (`--screenshot --default-background-color=00000000`), scale
   down with `sips -z`, and write the icon as an uncompressed TGA (`sips -s format tga` gives RLE): a short Python
   script that decodes the PNG with zlib and writes the pixels as BGRA does it. `banner.png` (1600×1000, for the
-  download sites, not packaged) comes from `media/source/banner/banner.html` with its three screenshots:
+  download sites, not packaged) comes from `media/source/banner/banner.html` with its three screenshots (`main.png` the window in the middle,
+  `group.png` a complete group on the left, `found.png` the Group found popup on the right):
   `"Google Chrome" --headless=new --hide-scrollbars --window-size=1600,1000 --virtual-time-budget=5000
   --screenshot=banner.png file://…/banner.html`; swap a screenshot by replacing its PNG there and rendering again
 - `probe/ForeverGroupsProbe/` – API probe addon for in-game checks (`/fgp help`)
@@ -432,7 +433,14 @@ takes over the old `db.minimapAngle`); `db.minimapHidden` hides it. The logo pul
 
 `/fg join <tank|healer|dps> [auto | dungeon, ...]`, `/fg leave`, `/fg status`, `/fg dungeons`,
 `/fg accept`, `/fg decline`, `/fg invite`, `/fg debug`, `/fg log [n]`,
-`/fg style <relaxed | learning | serious | expert>`, `/fg progress`, `/fg demo`.
+`/fg style <relaxed | learning | serious | expert>`, `/fg progress`, `/fg demo`, `/fg changelog`.
+
+What's new (`wow/ui/whatsnew.lua`): once per version, 6 s after logging in, a window with this version's top three
+new and top three improved points (`WhatsNew.NOTES`, English only; its fixed words are translated), the number of
+points in its `RELEASES.md` section, and the CurseForge files page in a box to copy (WoW can't open a web page). It
+waits while in a fight, the demo or a group proposal, and counts as seen once shown (`db.whatsNewSeen`, the
+version). A fresh install gets the version as seen (the demo welcomes a new player). Escape closes it; `/fg
+changelog` opens it again. At the main window's scale, like the proposal popup.
 
 ### Playstyle
 
@@ -448,6 +456,17 @@ are (`core/playstyles.lua`). The playstyle travels in the queue entry, the match
 and a client turns down a proposal that mixes them. The proposal popup, the status and the party message name the
 group's playstyles, the one most players picked first (on a tie the calmer one). While the popup asks, the main window
 steps aside (`Window.stepAside`) and comes back once the proposal ends, if it was open (`Window.comeBack`).
+
+The proposal popup (`wow/ui/proposal.lua`) follows the design: 336 wide at the main window's scale (its size from the grip and its shrinking to fit), the dungeon's picture as a banner with round
+top corners (`DS:CreateRoundedArt` with square bottom corners and `CoverFile` for a texture and its crop from
+`Dungeons.art`; a questing or battleground group has no picture and a shorter banner), a green "GROUP FOUND" pill,
+the playstyles in a tag, the name, the level range in the dungeon list's level colours and "You play" with your
+role. Then a row per place (44 high): a round portrait (spec art in a ring of the class colour, the role icon on
+its bottom edge; a dashed ring for an open place), crown, class icon and name in the class colour ("You" for
+yourself, your row lit in your class colour with an accent on its left edge), spec in the text colour and class
+muted, and the answer in a circle (green check, gold "?", red cross). Under them "3/5 accepted", the time left with
+a clock (`media/ui/icon-clock.tga` from `tools/uitextures.py`), a segment per player (green once they accepted) and
+a thin gold bar for the time, then Decline and Accept (WoW's own `DECLINE` / `ACCEPT` words).
 
 The Group Finder side uses WoW's own field (`generalPlaystyle` of a search result, Enum.LFGEntryGeneralPlaystyle):
 groups are only asked and players only invited when their playstyle fits (a listing without a readable one is kept),
@@ -1563,9 +1582,10 @@ place in window order.
   for `mainButton`, Inter Tight Regular and SemiBold for `body` and `bodyBold` (all other text), Inter Tight Bold
   for `bodyHeavy` (pills and tags, the `tiny` style). Inter Tight's
   weights are static instances of Google Fonts' variable InterTight[wght].ttf (fontTools varLib.instancer, wght 400,
-  600 and 700): WoW can't pick a weight from a variable font. Barlow has no Cyrillic letters, so a ruRU client keeps
-  WoW's Friz Quadrata for `display` and `mainButton`, and Russian chosen in the settings on another client takes
-  Inter Tight SemiBold there (`DS:FontFile`); Inter Tight has them. The older helpers (`Widgets.text`, `check`, `button`, `link`, tabs) still name
+  600 and 700): WoW can't pick a weight from a variable font. Barlow has no Cyrillic letters, so Russian (the client's
+  or chosen in the settings) takes Inter Tight SemiBold for `display` and Inter Tight Bold for `mainButton`
+  (`DS:FontFile`); Inter Tight has them. Not WoW's `Fonts\FRIZQT__.TTF`: that is the Latin-only Friz (Russian
+  clients use `FRIZQT___CYR.TTF`), and in 0.34.0 Russian titles showed as blocks in it. The older helpers (`Widgets.text`, `check`, `button`, `link`, tabs) still name
   WoW's font objects (GameFontNormal, ...) but get `DS:FontLike(template)`: a copy of that object (size, colour,
   shadow) in Inter Tight, SemiBold for the gold GameFontNormal* ones; `Widgets.font(template)` returns it, or WoW's own
   object where the client can't copy one. Tooltips and WoW's menus keep WoW's letter. A new font file needs a
@@ -1741,20 +1761,26 @@ place in window order.
 ### Demo
 
 `/fg demo` (`wow/demo.lua`) walks through every screen with fixed example data, for screenshots: choosing alone with
-Who is looking open, leading a party with class wishes and a level limit, joining a group that fits and forming a
+Who is looking open, leading a party with class wishes and a level limit, leading a group of ten for Upper Blackrock
+Spire (ten places, the healer-or-DPS place on both roles, its own list title), joining a group that fits and forming a
 new group (Who is looking's banner from `world.seek`; `/fg demo joining` and `/fg demo forming` open these two
 screens directly, `/fg demo finding` and `group-complete` (also `complete`) the other states (not steps of the tour), without the bar and the darkening so they can be looked at as they are, `Demo.open`), the group-found
-popup, in the group (the group in the middle: places, distances, getting there, dungeon quests), the Quests tab, a questing group with its
-progress, and the Battlegrounds tab. A bar (`FULLSCREEN_DIALOG`) sits on top of the main window, or of the
+popup, in the group as its leader (the group in the middle: places, distances, getting there, dungeon quests; the
+bosses on the right; End run and Next dungeon), the Quests tab, leading on it (the quest places, `W.questComposeCards`),
+a questing group (its panel on the Quests tab), the Battlegrounds tab, and leading on it (the places per role,
+`W.bgComposeCards`). A bar (`FULLSCREEN_DIALOG`) sits on top of the main window, or of the
 group popup while the window steps aside, at the window's scale; under it when the window is too close to the top of
 the screen, and at the top of the screen when neither shows. It carries an "Example" tag, the screen's number and
 title, "Step n of m" and the step's explanation (wrapped; the bar grows with it). It opens with a welcome ("Show me
 around" / "Skip", every window darkened). Each screen has `STEPS`: a text and a `target()` that returns the first
-and last frame of the part it explains; steps whose part is not on screen are left out. The part gets a pulsing gold
+and last frame of the part it explains; steps whose part is not on screen are left out, and a test checks that every
+screen outlines a part (`Demo.outlined`), so a screen whose parts moved shows up. The part gets a pulsing gold
 outline and the main window, Who is looking and the popup are darkened around it (four bands per window, placed
 from screen-pixel edges). Next/Previous go through the steps, then to the next screen or back to the last step of
 the one before; back from the first step is the welcome, Done on the last ends it. Bar and darkening follow the
-window five times a second. `/fg demo` again or Settings → Display → "Show the demo" end or start it too. The player
+window five times a second. In the developer copy only (`Comm.isDevCopy`) the bar has an Overlay check box: off, no
+darkening and no outline, and the bar sits at the top of the screen, for screenshots of the screens as they are.
+`/fg demo` again or Settings → Display → "Show the demo" end or start it too. The player
 is always "Aldric Dawnmere", a level 20 Protection Paladin; the others have made-up names.
 
 - **A new player's introduction** (it replaced the old tour of the window): `ns.db.tourSeen` is false on a fresh
@@ -1796,8 +1822,10 @@ Releases go to CurseForge, Wago and WoWInterface through the BigWigs packager
 
 1. Set the new version in `ForeverGroups.toc` (`## Version: 1.2.3`), rename `## Unreleased` to
    `## 1.2.3 (date)` in both `CHANGELOG.md` and `RELEASES.md`, and commit. `CHANGELOG.md` has every change in
-   full; `RELEASES.md` has the short notes for players (New / Better / Fixed, one or two lines a point, a link to
-   the full changelog), and only those go to the sites as the release notes.
+   full; `RELEASES.md` has the short notes for players (New / Improved / Fixed, one or two lines a point, a link to
+   the full changelog), and only those go to the sites as the release notes. Also set `WhatsNew.NOTES` in
+   `wow/ui/whatsnew.lua`: the version, its date, how many points its `RELEASES.md` section has, and the top three
+   new and top three improved points in English (`tests/whatsnew_spec.lua` fails until they match).
 2. Tag it with the same version and a `v` in front, annotated, and push the tag:
    `git tag -a v1.2.3 -m "v1.2.3" && git push origin v1.2.3`.
 3. The workflow runs luacheck and busted, checks that the tag matches the .toc

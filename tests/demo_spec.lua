@@ -35,7 +35,7 @@ local function outgoing(client)
 end
 
 local function screenLabel(client)
-    local label = client:findText("^%d/9  ·  ")
+    local label = client:findText("^%d+/%d+  ·  ")
     return label and label.text
 end
 
@@ -84,7 +84,7 @@ describe("/fg demo", function()
         assert.is_nil(client:find("Button", "Previous"))
         client:click("Button", "Show me around")
 
-        assert.is_not_nil(client:findText("^1/9  ·  Choosing a dungeon$"))
+        assert.is_not_nil(client:findText("^1/12  ·  Choosing a dungeon$"))
         assert.is_not_nil(client:findText("^Step 1 of 7$"))
         assert.is_not_nil(client:findText("^Example$"))
         assert.is_not_nil(client:findText("^Tick every role you can play%."))
@@ -114,7 +114,7 @@ describe("/fg demo", function()
         ns.QueueWindow.showTab("players")
 
         nextScreen(client)
-        assert.is_not_nil(client:findText("^2/9  ·  Leading your party$"))
+        assert.is_not_nil(client:findText("^2/12  ·  Leading your party$"))
         assert.is_nil(client:findText("^Your party: 2/5$"))
         assert.is_true(ns.WindowParts.ui.composeTitle.shown)
         assert.is_true(client:find("CheckButton", "Limit levels").checked)
@@ -124,7 +124,19 @@ describe("/fg demo", function()
         assert.are.equal("24", ns.WindowParts.ui.levelsMax.text)
 
         nextScreen(client)
-        assert.is_not_nil(client:findText("^3/9  ·  Joining a group$"))
+        assert.is_not_nil(client:findText("^3/12  ·  Upper Blackrock Spire$"))
+        assert.is_not_nil(client:findText("^Upper Blackrock Spire is a group of ten"))
+        local cards = 0
+        for _, card in ipairs(ns.WindowParts.composeCards) do
+            cards = cards + (card.shown and 1 or 0)
+        end
+        assert.are.equal(10, cards)
+        assert.is_true(ns.WindowParts.ui.raidTitle.shown)
+        client:click("Button", "Next")
+        assert.is_not_nil(client:findText("^It is searched on its own, under its own title"))
+
+        nextScreen(client)
+        assert.is_not_nil(client:findText("^4/12  ·  Joining a group$"))
         assert.is_not_nil(client:findText("^Step 1 of 3$"))
         assert.is_not_nil(client:findText("^A listed group fits"))
         assert.is_true(ns.QueueWindow.banner().shown)
@@ -143,7 +155,7 @@ describe("/fg demo", function()
         assert.is_not_nil(client:findText("^While you wait, just keep playing"))
 
         nextScreen(client)
-        assert.is_not_nil(client:findText("^4/9  ·  Forming a new group$"))
+        assert.is_not_nil(client:findText("^5/12  ·  Forming a new group$"))
         assert.is_not_nil(client:findText("^No open group fits, so Forever Groups puts one together"))
         assert.is_not_nil(client:findText("^Your new group$"))
         assert.is_not_nil(client:findText("^4 of 5$"))
@@ -153,10 +165,11 @@ describe("/fg demo", function()
         assert.is_not_nil(client:findText("^The footer tells how long you have searched"))
 
         nextScreen(client)
-        assert.is_not_nil(client:findText("^5/9  ·  Group found$"))
+        assert.is_not_nil(client:findText("^6/12  ·  Group found$"))
         assert.is_not_nil(client:findText("^Who was found: everyone's role and spec"))
         assert.is_true(client:proposalShown())
-        assert.is_not_nil(client:findText("^Aldric Dawnmere %(you%)$"))
+        assert.is_not_nil(client:findText("^You$"))
+        assert.is_not_nil(client:findText("^Morwen Valecrest$"))
         assert.is_not_nil(client:findText("^Restoration Shaman$"))
         assert.is_not_nil(client:findText("^3/5 accepted$"))
         assert.is_truthy(ns.Status.current().text:find("^Group found! %d+ s to accept$"))
@@ -167,8 +180,8 @@ describe("/fg demo", function()
 
         nextScreen(client)
         assert.is_false(client:proposalShown())
-        assert.is_not_nil(client:findText("^6/9  ·  In your group$"))
-        assert.is_not_nil(client:findText("^Step 1 of 2$"))
+        assert.is_not_nil(client:findText("^7/12  ·  In your group$"))
+        assert.is_not_nil(client:findText("^Step 1 of 4$"))
         assert.is_not_nil(client:findText("^Your group is complete: its places show where everyone is"))
         assert.is_true(ns.WindowParts.ui.groupPanel.header.shown)
         assert.is_not_nil(client:findText("^Your group$"))
@@ -178,9 +191,16 @@ describe("/fg demo", function()
         assert.is_false(ns.WindowParts.roleToggles.T.enabled)
         assert.is_not_nil(client:findText("^120 yd$"))
         assert.is_true(client:find("Button", "Share my quests").enabled)
+        assert.is_true(ns.BossPanel.frame().shown)
+        assert.is_true(ns.WindowParts.ui.nextDungeon.shown)
+        client:click("Button", "Next")
+        client:click("Button", "Next")
+        assert.is_not_nil(client:findText("^The dungeon's bosses take the right column"))
+        client:click("Button", "Next")
+        assert.is_not_nil(client:findText("^After the run, Next dungeon keeps your group together"))
 
         nextScreen(client)
-        assert.is_not_nil(client:findText("^7/9  ·  Group quests$"))
+        assert.is_not_nil(client:findText("^8/12  ·  Group quests$"))
         assert.is_not_nil(client:findText("^4 selected$"))
         assert.is_not_nil(client:findText("^Wanted: Gath'Ilzogg$"))
         assert.is_true(client:frame("ForeverGroupsQueueFrame").shown)
@@ -190,28 +210,39 @@ describe("/fg demo", function()
         ns.QueueWindow.showTab("players")
 
         nextScreen(client)
-        assert.is_not_nil(client:findText("^8/9  ·  Questing group$"))
+        assert.is_not_nil(client:findText("^9/12  ·  Leading a questing group$"))
+        assert.is_not_nil(client:findText("^Leading a questing group, you get five places"))
+        assert.is_true(ns.WindowParts.ui.questComposeTitle.shown)
+        assert.is_true(ns.WindowParts.questComposeCards[1].shown)
+
+        nextScreen(client)
+        assert.is_not_nil(client:findText("^10/12  ·  Questing group$"))
+        assert.is_not_nil(client:findText("^Your questing group: who has the quest"))
         assert.is_not_nil(client:findText("^Your group$"))
         assert.is_truthy(ns.Status.current().text:find("^Questing: Wanted: Gath'Ilzogg"))
         assert.is_not_nil(client:findText("^READY TO TURN IN$"))
 
         nextScreen(client)
-        assert.is_not_nil(client:findText("^9/9  ·  Battlegrounds$"))
+        assert.is_not_nil(client:findText("^11/12  ·  Battlegrounds$"))
         assert.is_not_nil(client:findText("^Level 20%-29 bracket  ·  2 selected$"))
         ns.QueueWindow.showTab("groups")
         assert.is_not_nil(client:findText("^Zephyra Duskwhisper$"))
-        client:click("Button", "Next")
+
+        nextScreen(client)
+        assert.is_not_nil(client:findText("^12/12  ·  Leading a battleground group$"))
+        assert.is_not_nil(client:findText("^Leading a battleground group, you choose each place"))
+        assert.is_true(ns.WindowParts.ui.bgComposeTitle.shown)
         client:click("Button", "Next")
         assert.is_not_nil(client:findText("^That's all"))
         assert.is_false(client:find("Button", "Next").enabled)
         assert.is_not_nil(client:find("Button", "Done"))
 
-        for _ = 1, 3 do
+        for _ = 1, 4 do
             client:click("Button", "Previous")
         end
-        assert.is_not_nil(client:findText("^8/9  ·  Questing group$"))
+        assert.is_not_nil(client:findText("^10/12  ·  Questing group$"))
         world:advance(5)
-        assert.is_not_nil(client:findText("^8/9  ·  Questing group$"))
+        assert.is_not_nil(client:findText("^10/12  ·  Questing group$"))
         assert.is_nil(client:findText("Fake"))
         assert.is_nil(client:findText("Sample"))
         assert.is_nil(client:findText("fake"))
@@ -222,26 +253,26 @@ describe("/fg demo", function()
         client:slash("/fg")
         local before = outgoing(client)
         startDemo(client)
-        for scene = 1, 9 do
+        for scene = 1, 12 do
             assert.is_nil(anyTextWith(client, "Real Person"), "scene " .. scene)
             if scene == 1 then
                 client:click("CheckButton", "Healer")
                 client:click("CheckButton", "Shadowfang Keep")
                 client:click("Button", "Refresh")
                 client:click("Button", "FIND GROUP")
-            elseif scene == 5 then
+            elseif scene == 3 or scene == 9 or scene == 12 then
+                client:click("Button", "CREATE GROUP")
+            elseif scene == 6 then
                 client:acceptPopup()
                 client:slash("/fg decline")
                 assert.is_false(client:proposalShown())
-            elseif scene == 6 then
-                client:click("Button", "Share my quests")
             elseif scene == 7 then
-                client:click("Button", "FIND GROUP")
-            elseif scene == 9 then
+                client:click("Button", "Share my quests")
+            elseif scene == 8 or scene == 11 then
                 client:click("Button", "FIND GROUP")
             end
             world:advance(3)
-            if scene < 9 then
+            if scene < 12 then
                 nextScreen(client)
             end
         end
@@ -336,15 +367,38 @@ describe("/fg demo", function()
         assert.are.same(before, saved.charDb)
     end)
 
+    it("outlines a part of every screen", function()
+        local _, client = connected()
+        startDemo(client)
+        for scene = 1, 12 do
+            assert.is_true(client.ns.Demo.outlined(), screenLabel(client))
+            if scene < 12 then
+                nextScreen(client)
+            end
+        end
+    end)
+
+    it("leaves the window as it is with Overlay off, in the developer copy", function()
+        local _, client = connected()
+        startDemo(client)
+        local ns = client.ns
+        assert.is_true(ns.Demo.outlined())
+        client:click("CheckButton", "Overlay")
+        assert.is_false(ns.Demo.outlined())
+        nextScreen(client)
+        assert.is_not_nil(client:findText("^2/12  ·  Leading your party$"))
+        assert.is_false(ns.Demo.outlined())
+        client:click("CheckButton", "Overlay")
+        assert.is_true(ns.Demo.outlined())
+    end)
+
     it("ends with Done on the last step, or Skip at the welcome", function()
         local _, client = connected()
         startDemo(client)
-        for _ = 1, 8 do
+        for _ = 1, 11 do
             nextScreen(client)
         end
-        for _ = 1, 2 do
-            client:click("Button", "Next")
-        end
+        client:click("Button", "Next")
         client:click("Button", "Done")
         assert.is_false(client.ns.Demo.isOn())
         assert.are.equal("Real Person", client.ns.selfName)
@@ -360,7 +414,7 @@ describe("/fg demo", function()
         client.ns.Popup.show = function()
             error("broken popup")
         end
-        for _ = 1, 4 do
+        for _ = 1, 5 do
             nextScreen(client)
         end
         assert.is_false(client.ns.Demo.isOn())

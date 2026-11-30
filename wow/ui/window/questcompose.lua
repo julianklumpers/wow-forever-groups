@@ -17,6 +17,7 @@ local ui = W.ui
 local CARD_GAP = W.SPACE.ml
 local PLACES = 5
 local cards = {}
+W.questComposeCards = cards
 
 local SOURCE = {
     masks = function()

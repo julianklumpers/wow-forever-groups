@@ -9,10 +9,10 @@ When a group is found, everyone gets a short popup to accept; once all have acce
 in the group, with roles set for you.
 
 <p align="center">
-  <img src="media/screenshots/main-window.png" width="420" alt="The Forever Groups window: roles, playstyle and dungeons, with the Find group button">
-  <img src="media/screenshots/in-queue.png" width="420" alt="In the queue: your slot in the group, the open roles, how many players are looking now and the dungeon being searched">
-  <img src="media/screenshots/group-found.png" width="320" alt="Group found: the five players as tank, healer and DPS with their specs, who accepted, and a timer">
-  <img src="media/screenshots/who-is-looking.png" width="420" alt="Who is looking: a table of players in the Forever Groups queue and solo players and groups in WoW's Group Finder">
+  <img src="media/screenshots/main-window.png" width="420" alt="The Forever Groups window: your roles, Join or Lead and playstyle on the left, the dungeons with their levels, quests and who is looking per role in the middle, Who is looking on the right, and Find group">
+  <img src="media/screenshots/in-queue.png" width="420" alt="Joining a group: your new group with you and the places still searched, getting there and quests, and on the right the listed group Forever Groups asks for your invite">
+  <img src="media/screenshots/group-found.png" width="320" alt="Group found: the dungeon picture, the five players with round portraits, role, spec and their answer, who accepted and the time left">
+  <img src="media/screenshots/who-is-looking.png" width="420" alt="Who is looking: the tanks, healers and DPS looking, and a card per listed group with who it has, what it needs and Needs you">
 </p>
 
 ## What it does
@@ -118,13 +118,14 @@ in the group, with roles set for you.
   Whispers to other players stay English, so everyone can read them.
 
 <p align="center">
-  <img src="media/screenshots/lead-party.png" width="420" alt="Leading a party: the classes chosen per place, levels limited to 18-24, and the dungeons to queue for">
-  <img src="media/screenshots/quests-tab.png" width="420" alt="The Quests tab: the group and elite quests in your quest log, with how many players and groups are looking for each">
-  <img src="media/screenshots/battlegrounds-tab.png" width="420" alt="The Battlegrounds tab: Warsong Gulch and Arathi Basin for your bracket, a party of five or a premade of ten">
+  <img src="media/screenshots/lead-party.png" width="420" alt="Leading a party: round portraits for you and your party, the classes chosen for each open place, levels limited to 18-24, and the dungeons to look for">
+  <img src="media/screenshots/quests-tab.png" width="420" alt="The Quests tab: the group quests in your quest log with zone, progress, group size, the groups that need you and who is looking">
+  <img src="media/screenshots/battlegrounds-tab.png" width="420" alt="The Battlegrounds tab: Warsong Gulch and Arathi Basin for your bracket, how busy they are, and a party of five or a premade of ten">
 </p>
 
 <p align="center">
-  <img src="media/screenshots/group-card.png" width="420" alt="In the group: every member with role, spec, distance to the entrance and dungeon quests, with buttons for a waypoint, sharing quests and quest progress">
+  <img src="media/screenshots/group-card.png" width="420" alt="In the group: every member with where they are and their dungeon quests, getting there and quests, the dungeon's bosses on the right, End run and Next dungeon">
+  <img src="media/screenshots/ubrs-group.png" width="420" alt="Upper Blackrock Spire: ten places in two rows, the healer-or-DPS place for either role, and the dungeon under its own title">
 </p>
 
 Forever Groups players share one queue through a hidden addon channel. There are no
@@ -148,6 +149,7 @@ Groups says why and keeps working through WoW's Group Finder.
 | `/fg settings` | Settings, with every option explained (also the gear in the window's title bar) |
 | `/fg messages` | Edit the whispers and party messages |
 | `/fg progress` | Show or hide the quick tracker (also after closing it with its cross) |
+| `/fg changelog` | What's new in this version (shown once after each update) |
 | `/fg demo` | Walk through every screen with example data (also under Settings → Display); `/fg demo finding`, `joining`, `joined`, `forming` or `group-complete` opens a search screen directly |
 | `/fg help` | All commands |
 | `/fg selftest` | Check which game features work in your client |

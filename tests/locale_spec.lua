@@ -62,6 +62,7 @@ describe("translations", function()
     end)
 
     it("Russian titles use a letter with Cyrillic, also when chosen in the settings on another client", function()
+        local INTER_SEMIBOLD = "Interface\\AddOns\\ForeverGroups\\media\\fonts\\InterTight-SemiBold.ttf"
         local world = World.new()
         local chosen = world:addClient("Solo Player", { level = 20 })
         chosen.ns.db.language = "ruRU"
@@ -70,7 +71,8 @@ describe("translations", function()
         world:advance(30)
         assert.is_nil(chosen.ns.DS:GetFont("sectionTitle").fontFile:find("Barlow"))
         assert.is_nil(chosen.ns.DS:GetFont("mainButton").fontFile:find("Barlow"))
-        assert.are.equal("Fonts\\FRIZQT__.TTF", russian.ns.DS:GetFont("sectionTitle").fontFile)
+        assert.are.equal(INTER_SEMIBOLD, russian.ns.DS:GetFont("sectionTitle").fontFile)
+        assert.are.equal(INTER_SEMIBOLD, chosen.ns.DS:GetFont("sectionTitle").fontFile)
         assert.is_truthy(english.ns.DS:GetFont("sectionTitle").fontFile:find("Barlow"))
     end)
 

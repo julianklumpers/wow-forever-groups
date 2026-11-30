@@ -629,10 +629,12 @@ end
 
 -- A picture cut to a box with round corners (WoW has no rounded mask): a
 -- middle band, a strip above and below it, and four corners each under a
--- round mask. inset: from the frame's edge; radius: the corners'. Returns
--- { Cover(atlas, width, height), SetShown, SetDesaturated, SetVertexColor,
--- Fade(color, leftAlpha, rightAlpha) }.
-function DS:CreateRoundedArt(frame, inset, radius, sublevel)
+-- round mask. inset: from the frame's edge; radius: the corners'; square:
+-- corners left square ({ BOTTOMLEFT = true, ... }). Returns
+-- { Cover(atlas, width, height), CoverFile(file, crop, width, height),
+-- SetShown, SetDesaturated, SetVertexColor, Fade(color, leftAlpha,
+-- rightAlpha) }.
+function DS:CreateRoundedArt(frame, inset, radius, sublevel, square)
     local art = { pieces = {}, shades = {} }
     local function piece(level)
         local texture = frame:CreateTexture(nil, "BACKGROUND", nil, level)
@@ -644,7 +646,7 @@ function DS:CreateRoundedArt(frame, inset, radius, sublevel)
     local corners = { TOPLEFT = { 0, 0 }, TOPRIGHT = { 1, 0 }, BOTTOMLEFT = { 0, 1 }, BOTTOMRIGHT = { 1, 1 } }
     for _, name in ipairs({ "middle", "top", "bottom", "TOPLEFT", "TOPRIGHT", "BOTTOMLEFT", "BOTTOMRIGHT" }) do
         local entry = { name = name, art = piece(sublevel), shade = piece(sublevel + 1) }
-        if corners[name] and frame.CreateMaskTexture then
+        if corners[name] and frame.CreateMaskTexture and not (square and square[name]) then
             local area = CreateFrame("Frame", nil, frame)
             area:SetSize(2 * radius, 2 * radius)
             area:SetPoint(name, frame, name, (corners[name][1] == 0 and inset or -inset),
@@ -700,6 +702,15 @@ function DS:CreateRoundedArt(frame, inset, radius, sublevel)
             l = l + ((r - l) - part) / 2
             r = l + part
         end
+        art.place(info.file, l, r, t, b, width, height)
+        return true
+    end
+    -- A texture (a path or file id) cut to crop ({ left, right, top, bottom }).
+    function art.CoverFile(_, file, crop, width, height)
+        art.atlas = nil
+        art.place(file, crop[1], crop[2], crop[3], crop[4], width, height)
+    end
+    function art.place(file, l, r, t, b, width, height)
         for _, entry in ipairs(parts) do
             local x, y, w, h = rect(entry.name, width, height)
             for _, texture in ipairs({ entry.art, entry.shade }) do
@@ -707,12 +718,11 @@ function DS:CreateRoundedArt(frame, inset, radius, sublevel)
                 texture:SetPoint("TOPLEFT", frame, "TOPLEFT", inset + x, -(inset + y))
                 texture:SetSize(w, h)
             end
-            entry.art:SetTexture(info.file)
+            entry.art:SetTexture(file)
             entry.art:SetTexCoord(l + (r - l) * x / width, l + (r - l) * (x + w) / width,
                 t + (b - t) * y / height, t + (b - t) * (y + h) / height)
             entry.x, entry.w, entry.width, entry.single = x, w, width, nil
         end
-        return true
     end
     -- A dark gradient over the picture, left to right.
     function art.Fade(_, color, leftAlpha, rightAlpha)

@@ -24,10 +24,12 @@ local RELAXED = 2
 local FALLBACK_DUNGEONS = { "4", "5", "6", "7" }
 
 local TITLES = ns.Locale.mark({
-    "Choosing a dungeon", "Leading your party", "Joining a group", "Forming a new group", "Group found",
-    "In your group",
-    "Group quests", "Questing group", "Battlegrounds",
+    "Choosing a dungeon", "Leading your party", "Upper Blackrock Spire", "Joining a group", "Forming a new group",
+    "Group found", "In your group",
+    "Group quests", "Leading a questing group", "Questing group", "Battlegrounds", "Leading a battleground group",
 })
+
+local UBRS = "29"
 
 local function shown(frame)
     return frame ~= nil and frame:IsVisible() and frame or nil
@@ -105,8 +107,9 @@ local STEPS = ns.Locale.mark({
             end,
         },
         {
-            text = "Each row shows the dungeon's level range, your quests there, the listed groups with room for "
-                .. "you, and how many players look per role. Hover a row to see those groups.",
+            text = "Each row shows the dungeon's level range, your quests there (a ! for quests still to pick up: "
+                .. "click it for where to get them), the listed groups with room for you, and how many players "
+                .. "look per role. Hover a row to see those groups.",
             target = function()
                 local cell = span(ns.WindowParts.dungeonCells)
                 return cell, cell
@@ -143,6 +146,30 @@ local STEPS = ns.Locale.mark({
             target = function()
                 local _, ui = parts()
                 return span({ ui.levelsToggle, ui.levelsMax })
+            end,
+        },
+    },
+    {
+        {
+            text = "Upper Blackrock Spire is a group of ten: two tanks, two healers, five DPS and one place for a "
+                .. "healer or a DPS. Tick Healer, DPS or both in that place's menu; with both, Forever Groups takes "
+                .. "the role it can fill soonest.",
+            target = function()
+                return span(ns.WindowParts.composeCards)
+            end,
+        },
+        {
+            text = "It is searched on its own, under its own title: ticking it unticks the other dungeons. Forever "
+                .. "Groups invites up to ten and turns your party into a raid.",
+            target = function()
+                local W, ui = parts()
+                local list = { ui.raidTitle }
+                for _, cell in ipairs(W.dungeonCells) do
+                    if cell.dungeon and cell.dungeon.id == UBRS then
+                        list[#list + 1] = cell
+                    end
+                end
+                return span(list)
             end,
         },
     },
@@ -216,6 +243,22 @@ local STEPS = ns.Locale.mark({
                 return span(ui.groupPanel and { ui.groupPanel.there, ui.groupPanel.quests } or {})
             end,
         },
+        {
+            text = "The dungeon's bosses take the right column, ticked off as you kill them, with the bosses your "
+                .. "quests need marked.",
+            target = function()
+                local frame = ns.BossPanel.frame()
+                return shown(frame), frame
+            end,
+        },
+        {
+            text = "After the run, Next dungeon keeps your group together: pick another dungeon, or the same one "
+                .. "again. End run ends the run; you stay in the group.",
+            target = function()
+                local _, ui = parts()
+                return span({ ui.endRun, ui.nextDungeon })
+            end,
+        },
     },
     {
         {
@@ -237,11 +280,36 @@ local STEPS = ns.Locale.mark({
     },
     {
         {
-            text = "Everyone's progress on the group's quests shows in a small panel you can drag. Once they are "
-                .. "turned in, Forever Groups asks whether you want to leave the group.",
+            text = "Leading a questing group, you get five places like a dungeon group: as many open as your "
+                .. "quests suggest. Click a place to add it or set it to Not needed, and choose the classes for "
+                .. "each open one.",
             target = function()
-                local panel = ns.ProgressWindow.panel()
-                return shown(panel), panel
+                local W, ui = parts()
+                local list = { ui.questComposeTitle }
+                for _, card in ipairs(W.questComposeCards) do
+                    list[#list + 1] = card
+                end
+                return span(list)
+            end,
+        },
+    },
+    {
+        {
+            text = "Your questing group: who has the quest, how far everyone is and who is in its zone. Share quest "
+                .. "gives it to whoever lacks it. Once the quests are turned in, Forever Groups asks whether you "
+                .. "want to leave the group.",
+            target = function()
+                local _, ui = parts()
+                local panel = ui.groupPanel
+                if not panel then
+                    return nil
+                end
+                local list = {}
+                for _, card in ipairs(panel.cards or {}) do
+                    list[#list + 1] = card
+                end
+                list[#list + 1] = panel.lacking
+                return span(list)
             end,
         },
     },
@@ -260,6 +328,21 @@ local STEPS = ns.Locale.mark({
                 local _, ui = parts()
                 local sizes = ui.battlegroundSizes or {}
                 return span({ ui.battlegroundSizeLabel, sizes[5], sizes[10] })
+            end,
+        },
+    },
+    {
+        {
+            text = "Leading a battleground group, you choose each place: Tank, Healer or DPS, and the classes. "
+                .. "Every place is a DPS for any class until you pick, so you decide how many tanks and healers "
+                .. "come.",
+            target = function()
+                local W, ui = parts()
+                local list = { ui.bgComposeTitle }
+                for _, card in ipairs(W.bgComposeCards) do
+                    list[#list + 1] = card
+                end
+                return span(list)
             end,
         },
         {
@@ -508,8 +591,27 @@ SCENES[2] = function(now)
     return w
 end
 
--- A listed group fits: its leader is asked for the player's invite.
+-- Leading a group of ten for Upper Blackrock Spire, a tank and a healer in
+-- the party; the healer-or-DPS place takes either.
 SCENES[3] = function(now)
+    local Compose = ns.Compose
+    local masks = {}
+    for place = 1, ns.GroupSize.RAID.size do
+        masks[place] = 0
+    end
+    masks[7], masks[8] = Compose.maskOf({ "MAGE" }), Compose.maskOf({ "ROGUE", "WARRIOR" })
+    local w = baseWorld(now, "leader", "dungeons", {
+        lastRoles = "T", lastDungeons = { [UBRS] = true }, composeRaid = { masks = masks, flex = "HD" },
+    })
+    w.members = {
+        member("Haldor Stormbanner", "WARRIOR", "T", 22, "WARRIOR3"),
+        member("Brynna Coldbrook", "PRIEST", "H", 21, "PRIEST2"),
+    }
+    return w
+end
+
+-- A listed group fits: its leader is asked for the player's invite.
+SCENES[4] = function(now)
     local w = queued(now)
     w.drawer = true
     w.seek = { kind = "joining", leader = "Nyssa Juniperfall", role = "T", dungeon = "6", found = 1, total = 5,
@@ -522,7 +624,7 @@ SCENES[3] = function(now)
 end
 
 -- No group fits: Forever Groups puts one together around the player.
-SCENES[4] = function(now)
+SCENES[5] = function(now)
     local w = queued(now)
     w.drawer = true
     local places = {
@@ -537,7 +639,7 @@ SCENES[4] = function(now)
     return w
 end
 
-SCENES[5] = function(now)
+SCENES[6] = function(now)
     local w = queued(now)
     local players = {
         { NAME, "T", SPEC_CODE }, { "Morwen Valecrest", "H", "SHAMAN3", "Y" }, { "Corvin Ashvale", "D", "MAGE3", "Y" },
@@ -565,8 +667,8 @@ SCENES[5] = function(now)
     return w
 end
 
-SCENES[6] = function(now)
-    local w = baseWorld(now, "member", "dungeons")
+SCENES[7] = function(now)
+    local w = baseWorld(now, "leader", "dungeons")
     w.members = {
         member("Brynna Coldbrook", "PRIEST", "H", 21, "PRIEST2"),
         member("Corvin Ashvale", "MAGE", "D", 20, "MAGE3"),
@@ -592,16 +694,17 @@ SCENES[6] = function(now)
             { name = "Corvin Ashvale", text = "1/2" }, { name = "Dagny Ironveil", text = "1/2" } } },
     }
     w.without = { "Jorund Deepforge" }
-    local places = { { role = "T", name = NAME, class = CLASS, self = true, status = "you" } }
-    for i, item in ipairs(w.members) do
-        places[#places + 1] = { role = item.wowRole, name = item.name, class = item.classToken, status = "joined",
-            leader = i == 1 }
+    local places = { { role = "T", name = NAME, class = CLASS, self = true, status = "you", leader = true } }
+    for _, item in ipairs(w.members) do
+        places[#places + 1] = { role = item.wowRole, name = item.name, class = item.classToken, status = "joined" }
     end
+    w.drawer = true
+    w.bossKills = { ["Rhahk'Zor"] = true }
     w.seek = { kind = "complete", places = places, found = #places, total = #places, dungeon = "5" }
     return w
 end
 
-SCENES[7] = function(now)
+SCENES[8] = function(now)
     local w = baseWorld(now, "solo", "quests")
     local quests = w.questEngine
     enqueue(quests, now, { { "Haldor Stormbanner", "T", 22, "WARRIOR3" } }, { questKey(1) }, 120)
@@ -618,7 +721,16 @@ SCENES[7] = function(now)
     return w
 end
 
-SCENES[8] = function(now)
+-- Leading on the Quests tab: as many places open as the quests suggest,
+-- one with class wishes.
+SCENES[9] = function(now)
+    local w = SCENES[8](now)
+    w.charDb.wantsLeadQuests = true
+    w.charDb.questCompose = { masks = { 0, ns.Compose.maskOf({ "PRIEST", "DRUID", "SHAMAN" }) } }
+    return w
+end
+
+SCENES[10] = function(now)
     local w = baseWorld(now, "leader", "quests")
     w.members = {
         member("Haldor Stormbanner", "WARRIOR", "T", 22, "WARRIOR3"),
@@ -637,7 +749,7 @@ SCENES[8] = function(now)
     return w
 end
 
-SCENES[9] = function(now)
+SCENES[11] = function(now)
     local w = baseWorld(now, "solo", "battlegrounds")
     local bg = w.bgEngine
     enqueue(bg, now, { { "Brom Kettleborn", "D", 24, "WARRIOR2" } }, { bgKey("wsg") }, 140)
@@ -650,6 +762,16 @@ SCENES[9] = function(now)
     zephyra.open = 7
     w.bgListings = { wren, zephyra }
     w.drawer = true
+    return w
+end
+
+-- Leading a premade of ten: a tank and two healers chosen, the rest DPS.
+SCENES[12] = function(now)
+    local w = SCENES[11](now)
+    local Compose = ns.Compose
+    w.charDb.wantsLeadBattlegrounds = true
+    w.charDb.bgCompose = { roles = { [2] = "T", [3] = "H", [4] = "H" },
+        masks = { [2] = Compose.maskOf({ "WARRIOR", "DRUID" }), [3] = Compose.maskOf({ "PRIEST" }) } }
     return w
 end
 
@@ -686,12 +808,7 @@ end
 
 -- Only for /fg demo group-complete: the group is complete; its bosses take
 -- the right column, the first one down.
-SCENES.complete = function(now)
-    local w = SCENES[6](now)
-    w.drawer = true
-    w.bossKills = { ["Rhahk'Zor"] = true }
-    return w
-end
+SCENES.complete = SCENES[7]
 
 -- Only for /fg demo players-left: three players left the group the player
 -- leads in Wailing Caverns, three bosses down.
@@ -949,6 +1066,10 @@ local welcoming = false
 -- the darkening.
 local preview = false
 local highlight
+-- Developer copy only (the Overlay check box): off, nothing darkens or
+-- outlines the window and the bar sits at the top of the screen, so the
+-- screens can be captured as they are.
+local overlay = true
 local dims = {}
 
 local function scaleOf(frame)
@@ -1027,7 +1148,7 @@ local function placeOverlay()
     for i = 1, 3 do
         dims[i] = dims[i] or newDim()
         local host = hosts[i]
-        if host and host:IsVisible() and (welcoming or outlined) then
+        if overlay and host and host:IsVisible() and (welcoming or outlined) then
             dims[i]:Show()
             placeDim(dims[i], host, not welcoming and spot or nil)
         else
@@ -1044,7 +1165,7 @@ local function placeBar()
     local popup = ns.Popup.parts()
     local host = (window and window:IsVisible() and window) or (popup and popup:IsVisible() and popup) or nil
     bar:ClearAllPoints()
-    if not host then
+    if not host or not overlay then
         bar:SetScale(1)
         bar:SetPoint("TOP", UIParent, "TOP", 0, -12)
         return
@@ -1112,7 +1233,7 @@ local function showStep()
     if step and step.target then
         first, last = step.target()
     end
-    if first then
+    if first and overlay then
         highlight:ClearAllPoints()
         highlight:SetPoint("TOPLEFT", first, "TOPLEFT", -5, 5)
         highlight:SetPoint("BOTTOMRIGHT", last or first, "BOTTOMRIGHT", 5, -5)
@@ -1218,6 +1339,11 @@ function Demo.show(index)
     end
 end
 
+-- Whether the step shown outlines its part of the screen.
+function Demo.outlined()
+    return highlight ~= nil and highlight:IsShown()
+end
+
 function Demo.step(delta)
     if on then
         guarded(move, delta)
@@ -1289,6 +1415,16 @@ local function buildBar()
     bar.next:SetPoint("RIGHT", bar.close, "LEFT", -6, 0)
     bar.count = Widgets.text(bar, "GameFontDisableSmall", "RIGHT")
     bar.count:SetPoint("RIGHT", bar.next, "LEFT", -6, 0)
+    if ns.Comm.isDevCopy() then
+        bar.overlay = Widgets.check(bar, nil, function(self)
+            overlay = self:GetChecked() == true
+            showStep()
+        end)
+        bar.overlay.label:SetText("Overlay")
+        bar.overlay:SetChecked(overlay)
+        bar.overlay:SetPoint("RIGHT", bar.next, "LEFT", -(10 + math.ceil(bar.overlay.label:GetStringWidth() or 45)), 0)
+        bar.count:SetPoint("RIGHT", bar.overlay, "LEFT", -6, 0)
+    end
     bar.label = Widgets.text(bar, "GameFontNormal", "CENTER")
     bar.label:SetPoint("LEFT", bar.prev, "RIGHT", 6, 0)
     bar.label:SetPoint("RIGHT", bar.count, "LEFT", -6, 0)
@@ -1430,7 +1566,7 @@ end
 
 -- /fg demo [screen]: without one it starts or ends the demo; "joining" or
 -- "forming" opens that screen (starting the demo when it is off).
-local NAMED = { joining = 3, forming = 4, finding = "finding", joined = "joined", complete = "complete",
+local NAMED = { joining = 4, forming = 5, finding = "finding", joined = "joined", complete = "complete",
     ["group-complete"] = "complete", ["players-left"] = "left", tracker = "tracker" }
 
 function Demo.open(name)

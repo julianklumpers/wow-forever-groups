@@ -11,6 +11,7 @@
 - Works with everyone in WoW's Group Finder, so other players don't need the addon.
 - Players close to the dungeon are invited first, so nobody waits for someone across the world.
 - Dungeons, group quests and battlegrounds, even all three at once.
+- Each dungeon shows its level, the quests you can still pick up (with a waypoint to the quest giver) and who is looking per role.
 
 ## Lead your own group
 
@@ -19,6 +20,21 @@
 - **Lead a group** and it's built around you.
 - **Choose the classes** you want: a Mage for water, a Warrior to tank.
 - **Limit levels** to players close to yours.
+
+## Upper Blackrock Spire with ten
+
+![Upper Blackrock Spire: ten places](https://raw.githubusercontent.com/julianklumpers/wow-forever-groups/main/media/screenshots/ubrs-group.png)
+
+- Upper Blackrock Spire is searched on its own, as the group of ten it is on Forever.
+- Two tanks, two healers, five DPS, and one place you set to healer, DPS or either.
+- Your party turns into a raid by itself once it is full, and keeps filling until all ten are there.
+- Just did Lower Blackrock Spire? Take the same group on to Upper in one click.
+
+## Group quests and battlegrounds
+
+- **Group quests**: tick the elite and group quests in your log, or ones nearby you could still pick up. Whoever has the quest shares it.
+- Leading a questing group: up to five places, as many as your quest needs, with the classes you want.
+- **Battlegrounds**: a party of five or a premade of ten (fifteen for the big ones). As the leader you pick tank, healer or DPS and the classes for every place.
 
 ## See who is looking
 
@@ -33,8 +49,10 @@
 
 - Everyone's role, spec and distance to the entrance, plus a waypoint.
 - Your dungeon quests are shared with whoever is missing them.
-- Boss progress and everyone's quest progress at a glance.
+- The dungeon's bosses, ticked off as you kill them, with the ones your quests need marked.
+- A small tracker inside the dungeon: who is in, the bosses and your quests.
 - Someone left? A replacement is found in one click.
+- Done? **Next dungeon** keeps the group together for another run.
 
 ## And more
 

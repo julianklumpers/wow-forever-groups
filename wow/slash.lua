@@ -243,6 +243,9 @@ local COMMANDS = {
     { "bugreport", "open a report (version, self-test, errors, log) to copy and send", function()
         ns.Diagnostics.showReport()
     end },
+    { "changelog", "show what's new in this version", function()
+        ns.WhatsNew.show()
+    end },
     { "progress", "show or hide the quick tracker (your search, group, bosses and quests)", function()
         ns.ProgressWindow.toggle()
     end },

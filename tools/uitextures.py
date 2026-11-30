@@ -8,6 +8,8 @@ design itself; this does not touch them.
   the round corner of a box's 1 px edge.
 - glow-soft.tga: a white, blurred oval, the soft halo behind titles.
 - icon-check.tga: a check mark (shown 10-20 px), on a killed boss's badge.
+- icon-clock.tga: a clock face with two hands (shown about 12 px), before
+  the time left to accept a group.
 - circle-ring.tga, circle-fill.tga: a solid ring (shown about 26 px wide,
   1 px line) and a disc, a boss's number in the bosses list.
 - glow-corner.tga, glow-edge.tga: a soft glow outside a box with round
@@ -216,6 +218,26 @@ def icon_check():
     return lambda col, row: coverage(col, row, inside)
 
 
+def icon_clock():
+    centre = SIZE / 2
+    width = 0.085 * SIZE
+    radius = SIZE / 2 - width
+    hands = [(0.5, 0.5, 0.5, 0.27), (0.5, 0.5, 0.66, 0.6)]
+
+    def near_segment(x, y, ax, ay, bx, by):
+        ax, ay, bx, by = ax * SIZE, ay * SIZE, bx * SIZE, by * SIZE
+        dx, dy = bx - ax, by - ay
+        t = max(0.0, min(1.0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)))
+        return math.hypot(x - (ax + t * dx), y - (ay + t * dy)) <= width * 0.9
+
+    def inside(x, y):
+        d = math.hypot(x - centre, y - centre)
+        if abs(d - radius) <= width:
+            return True
+        return any(near_segment(x, y, *hand) for hand in hands)
+    return lambda col, row: coverage(col, row, inside)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     write_tga(os.path.join(OUT, "corner-fill.tga"), SIZE, corner_fill())
@@ -225,6 +247,7 @@ def main():
     write_tga(os.path.join(OUT, "circle-ring.tga"), SIZE, circle_ring())
     write_tga(os.path.join(OUT, "circle-fill.tga"), SIZE, circle_fill())
     write_tga(os.path.join(OUT, "icon-check.tga"), SIZE, icon_check())
+    write_tga(os.path.join(OUT, "icon-clock.tga"), SIZE, icon_clock())
     write_tga(os.path.join(OUT, "glow-corner.tga"), SIZE, glow_corner())
     write_tga(os.path.join(OUT, "glow-edge.tga"), SIZE, glow_edge())
     write_tga(os.path.join(OUT, "glow-round.tga"), BIG, glow_round())

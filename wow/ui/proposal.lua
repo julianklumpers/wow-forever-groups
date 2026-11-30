@@ -6,12 +6,6 @@ local Widgets = ns.Widgets
 
 local Popup = {}
 
-local STATUS_TEXTURES = {
-    waiting = "Interface\\RaidFrame\\ReadyCheck-Waiting",
-    yes = "Interface\\RaidFrame\\ReadyCheck-Ready",
-    no = "Interface\\RaidFrame\\ReadyCheck-NotReady",
-}
-
 local frame
 local ui = {}
 local rows = {}
@@ -36,19 +30,29 @@ local function myAnswer(view)
     end
 end
 
-local WIDTH = 320
--- Rows span the banner's width; icons, notes and checks share its 10 px
--- inner margin, so everything lines up under the picture.
-local ROW_HEIGHT = 32
-local ROWS_TOP = 80
--- The dungeon's picture as a banner under the title bar (Dungeons.art gives
--- the texture and its crop).
-local BANNER_TOP, BANNER_HEIGHT, BANNER_INSET = 24, 112, 8
-local ROW_WIDTH = WIDTH - 2 * BANNER_INSET
-local MARGIN = 10
-local CONTENT_LEFT = BANNER_INSET + MARGIN
-local NAME_X = MARGIN + 28
+-- The design's popup: the dungeon's picture as a banner (round at the top)
+-- with "Group found", the playstyle, the dungeon's name, its levels and
+-- your role; a row per place (round portrait with the role on it, crown,
+-- class icon and name, spec and class, the answer in a circle on the
+-- right); who accepted and the time left, then Decline and Accept.
+local WIDTH = 336
+local BANNER_HEIGHT, PLAIN_HEIGHT = 136, 96
+local BANNER_PAD = 12
+local ROW_GAP_TOP, ROW_HEIGHT, ROW_INSET = 5, 44, 8
+local PORTRAIT, PORTRAIT_LEFT, RING, BADGE = 34, 8, 2, 14
+local RING_DIM = 0.55
+local TEXT_LEFT = 52
+local ICON, CROWN, ICON_GAP = 15, 12, 4
+local STATUS, STATUS_RIGHT = 20, 10
+local SIDE = 16
+local SEGMENT_GAP, SEGMENT_HEIGHT, TIME_HEIGHT = 4, 3, 2
+local BUTTON_HEIGHT, BUTTON_GAP, BOTTOM = 32, 8, 14
 local ROLE_ORDER = { T = 1, H = 2, D = 3 }
+local LOOKS = {
+    yes = { ring = "success", fill = "success" },
+    no = { ring = "danger", fill = "danger" },
+    waiting = { fill = "gold" },
+}
 
 -- Tank, healer, then DPS; within a role the order of the proposal.
 local function ordered(members)
@@ -79,104 +83,213 @@ local function classOf(member)
     return (ns.Specs.decode(member.spec))
 end
 
+-- "Restoration Druid": the spec in the text's colour, the class muted.
+local function specText(label)
+    local DS = ns.DS
+    local spec, class = string.match(label, "^(.*) (%S+)$")
+    if not spec then
+        return DS:Colored("textMuted", label)
+    end
+    return DS:Colored("text", spec) .. " " .. DS:Colored("textMuted", class)
+end
+
+local function paintPortrait(row, member, class, role)
+    local DS = ns.DS
+    local portrait = row.portrait
+    Widgets.setRoleIcon(portrait.badge, role)
+    portrait.badge:SetAlpha(member and 1 or 0.5)
+    portrait.ring:SetShown(member ~= nil)
+    portrait.edge:SetShown(member ~= nil)
+    portrait.vignette:SetShown(member ~= nil)
+    portrait.dashed:SetShown(member == nil)
+    if not member then
+        Widgets.hideArt(portrait)
+        return
+    end
+    -- The class colour, darker at the bottom, as the party's places; the
+    -- circle texture stays (a colour texture would make it square).
+    local r, g, b = DS:ClassColor(class)
+    portrait.ring:SetVertexColor(1, 1, 1, 1)
+    if not (CreateColor and portrait.ring.SetGradient and pcall(portrait.ring.SetGradient, portrait.ring, "VERTICAL",
+        CreateColor(r * RING_DIM, g * RING_DIM, b * RING_DIM, 1), CreateColor(r, g, b, 1))) then
+        portrait.ring:SetVertexColor(r, g, b, 1)
+    end
+    local token, index = ns.Specs.decode(member.spec or (member.name == ns.selfName and ns.Spec.code()) or nil)
+    Widgets.paintArt(portrait, { name = member.name, classToken = class, role = role,
+        specIndex = token == class and index or nil }, PORTRAIT, PORTRAIT)
+end
+
+local function paintStatus(row, state)
+    local DS = ns.DS
+    local look = LOOKS[state]
+    local status = row.status
+    status.fill:SetVertexColor(DS:Color(look.fill, state == "waiting" and 0.16 or 0.12))
+    status.ring:SetShown(look.ring ~= nil)
+    if look.ring then
+        status.ring:SetVertexColor(DS:Color(look.ring, 0.75))
+    end
+    status.check:SetShown(state == "yes")
+    status.check:SetVertexColor(DS:Color("success"))
+    status.cross:SetShown(state == "no")
+    status.cross:SetVertexColor(DS:Color("dangerText"))
+    status.mark:SetShown(state == "waiting")
+end
+
+-- The crown, the class icon and the name side by side.
+local function placeName(row, crown, class)
+    local x = TEXT_LEFT
+    row.crown:SetShown(crown)
+    if crown then
+        row.crown:ClearAllPoints()
+        row.crown:SetPoint("LEFT", row, "LEFT", x, 8)
+        x = x + CROWN + ICON_GAP
+    end
+    row.classIcon:SetShown(class ~= nil)
+    if class then
+        row.classIcon:SetClass(class)
+        row.classIcon:ClearAllPoints()
+        row.classIcon:SetPoint("LEFT", row, "LEFT", x, 8)
+        x = x + ICON + ICON_GAP
+    end
+    row.name:ClearAllPoints()
+    row.name:SetPoint("LEFT", row, "LEFT", x, 8)
+end
+
 -- A place the leader fills from WoW's Group Finder after everyone accepted.
 local function paintOpenRow(row, role)
+    local DS = ns.DS
     row.openRole = role
-    Widgets.setRoleIcon(row.icon, role)
-    row.icon:SetAlpha(0.4)
+    paintPortrait(row, nil, nil, role)
     row.name:SetText(L["Open"])
-    row.name:SetTextColor(0.6, 0.6, 0.6)
-    row.detail:SetText(L["from the Group Finder"])
-    row.name:ClearAllPoints()
-    row.name:SetPoint("TOPLEFT", NAME_X, -2)
-    row.crown:Hide()
-    row.highlight:Hide()
-    row.status:SetTexture(nil)
+    DS:SetTextColor(row.name, "textMuted")
+    row.detail:SetText(DS:Colored("textDim", L["from the Group Finder"]))
+    placeName(row, false, nil)
+    row.you:Hide()
+    row.status:Hide()
 end
 
 local function paintRow(row, member, leader)
+    local DS = ns.DS
     local mine = member.name == ns.selfName
+    local class = classOf(member)
     row.openRole = nil
-    Widgets.setRoleIcon(row.icon, member.role)
-    row.icon:SetAlpha(1)
-    row.name:SetText(member.name .. (mine and (" (" .. L["you"] .. ")") or ""))
-    row.name:SetTextColor(Widgets.classColor(classOf(member)))
+    paintPortrait(row, member, class, member.role)
+    row.name:SetText(mine and L["You"] or member.name)
+    if class then
+        row.name:SetTextColor(DS:ClassColor(class))
+    else
+        DS:SetTextColor(row.name, "text")
+    end
     local spec = ns.Spec.labelInRole(member.spec or (mine and ns.Spec.code()) or nil, member.role)
         or (mine and ns.Spec.myLabel(member.role)) or nil
-    local detail = member.fake and (spec and (spec .. "  ·  " .. L["fake"]) or L["fake"]) or spec or ""
-    row.detail:SetText(detail)
-    row.name:ClearAllPoints()
-    if detail ~= "" then
-        row.name:SetPoint("TOPLEFT", NAME_X, -2)
-    else
-        row.name:SetPoint("LEFT", NAME_X, 0)
+    local detail = spec and specText(spec) or ""
+    if member.fake then
+        detail = (detail ~= "" and (detail .. DS:Colored("textDim", "  ·  ")) or "") .. DS:Colored("textDim", L["fake"])
     end
-    row.crown:ClearAllPoints()
-    row.crown:SetPoint("LEFT", row.name, "LEFT", (row.name:GetStringWidth() or 0) + 4, 1)
-    row.crown:SetShown(member.name == leader)
-    row.highlight:SetShown(mine)
-    row.status:SetTexture(STATUS_TEXTURES[statusOf(member.answer)])
+    row.detail:SetText(detail)
+    placeName(row, member.name == leader, class)
+    row.you:SetShown(mine)
+    if mine then
+        local r, g, b = DS:Color("success")
+        if class then
+            r, g, b = DS:ClassColor(class)
+        end
+        row.you.accent:SetColorTexture(r, g, b, 0.9)
+        row.you.fill:SetColorTexture(1, 1, 1, 1)
+        local painted = CreateColor and row.you.fill.SetGradient and pcall(row.you.fill.SetGradient, row.you.fill,
+            "HORIZONTAL", CreateColor(r, g, b, 0.12), CreateColor(r, g, b, 0))
+        if not painted then
+            row.you.fill:SetColorTexture(r, g, b, 0.06)
+        end
+    end
+    row.status:Show()
+    paintStatus(row, statusOf(member.answer))
 end
 
--- With a picture the popup takes ForeverDungeonJournal's card look: the
--- picture at full strength, the name in a dark band on top, small notes in
--- its lower corners and a bronze edge. Without one it looks as before.
--- info: { styles, role, levels }. Returns where the member rows start.
-local function layoutTop(art, crop, info)
-    local pictured = art ~= nil
-    for _, part in ipairs({ ui.banner, ui.bannerTop, ui.bannerBottom, ui.bannerEdge, ui.bannerStyle,
-        ui.bannerLevels, ui.bannerRole }) do
-        part:SetShown(pictured)
+-- The picture with its shade, or none (a questing or battleground group):
+-- then the banner is shorter and only the window's own fill shows.
+local function paintBanner(view, role)
+    local DS = ns.DS
+    local art, crop
+    if view.queue == nil then
+        art, crop = ns.Dungeons.art(view.dungeon)
     end
-    ui.line:SetShown(not pictured)
-    ui.subtitle:SetShown(not pictured)
+    local height = art and BANNER_HEIGHT or PLAIN_HEIGHT
+    ui.art:SetShown(art ~= nil)
+    ui.shade:SetShown(art ~= nil)
+    if art then
+        ui.art:CoverFile(art, crop, WIDTH - 2, BANNER_HEIGHT - 1)
+    end
+    ui.line:ClearAllPoints()
+    ui.line:SetPoint("TOPLEFT", frame, "TOPLEFT", 1, -height)
+    ui.line:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -1, -height)
+    local styles = ns.Playstyle.describe(view.playstyles)
+    ui.style:SetShown(styles ~= nil)
+    ui.style:SetText(styles or "")
+    ui.dungeon:SetText(ns.Quests.nameOf(view.dungeon))
+    local dungeon = view.queue == nil and ns.Dungeons.get(view.dungeon) or nil
+    local range = dungeon and dungeon.min and ns.Dungeons.rangeText(dungeon)
+    ui.level:SetShown(range ~= nil)
+    ui.youPlay:ClearAllPoints()
+    if range then
+        ui.level:SetText(string.format(L["Lvl %s"], range))
+        ui.level:SetStyle(DS:LevelColorName(ns.Party.playerLevel() or 1, dungeon.min, dungeon.max))
+        ui.level:ClearAllPoints()
+        ui.level:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", BANNER_PAD + 2, -(height - BANNER_PAD))
+        ui.youPlay:SetPoint("LEFT", ui.level, "RIGHT", 12, 0)
+    else
+        ui.youPlay:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", BANNER_PAD + 2, -(height - BANNER_PAD) + 2)
+    end
     ui.dungeon:ClearAllPoints()
-    if not pictured then
-        ui.dungeon:SetJustifyH("CENTER")
-        ui.dungeon:SetWidth(WIDTH - 20)
-        ui.dungeon:SetPoint("TOP", 0, -32)
-        ui.subtitle:ClearAllPoints()
-        ui.subtitle:SetPoint("TOP", 0, -54)
-        return ROWS_TOP
+    ui.dungeon:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", BANNER_PAD + 2, -(height - BANNER_PAD - 26))
+    ui.youPlay:SetShown(role ~= nil)
+    ui.youIcon:SetShown(role ~= nil)
+    ui.youRole:SetShown(role ~= nil)
+    if role then
+        Widgets.setRoleIcon(ui.youIcon, role)
+        ui.youRole:SetText(Widgets.roleName(role))
     end
-    ui.banner:SetTexture(art)
-    ui.banner:SetTexCoord(unpack(crop))
-    ui.dungeon:SetJustifyH("LEFT")
-    ui.dungeon:SetWidth(WIDTH - 2 * BANNER_INSET - 90)
-    ui.dungeon:SetPoint("TOPLEFT", ui.banner, "TOPLEFT", 10, -8)
-    ui.bannerStyle:SetText(info.styles or "")
-    ui.bannerLevels:SetText(info.levels and ("LV " .. info.levels) or "")
-    ui.bannerRole:SetText(info.role or "")
-    return BANNER_TOP + BANNER_HEIGHT + 8
+    return height
+end
+
+-- Who answered: a segment per player, green once they accepted.
+local function paintSegments(places, top)
+    local DS = ns.DS
+    local players = {}
+    for _, member in ipairs(places) do
+        if not member.open then
+            players[#players + 1] = member
+        end
+    end
+    local width = (WIDTH - 2 * SIDE - (#players - 1) * SEGMENT_GAP) / math.max(1, #players)
+    for i, segment in ipairs(ui.segments) do
+        local member = players[i]
+        segment:SetShown(member ~= nil)
+        if member then
+            local state = statusOf(member.answer)
+            local color = state == "yes" and "success" or state == "no" and "danger" or "goldMuted"
+            segment:SetColorTexture(DS:Color(color, state == "waiting" and 0.35 or 0.85))
+            segment:ClearAllPoints()
+            segment:SetPoint("TOPLEFT", frame, "TOPLEFT", SIDE + (i - 1) * (width + SEGMENT_GAP), -top)
+            segment:SetSize(width, SEGMENT_HEIGHT)
+        end
+    end
 end
 
 local function render(view)
-    ui.dungeon:SetText(ns.Quests.nameOf(view.dungeon))
+    local DS = ns.DS
     local members = view.members
-    local styles = ns.Playstyle.describe(view.playstyles)
     local role
     local accepted = 0
     for _, member in ipairs(members) do
         if member.name == ns.selfName then
-            role = string.format(L["you play %s"], Widgets.roleName(member.role))
+            role = member.role
         end
         if member.answer == "Y" then
             accepted = accepted + 1
         end
     end
-    local parts = {}
-    parts[#parts + 1] = styles
-    parts[#parts + 1] = role
-    ui.subtitle:SetText(table.concat(parts, "  ·  "))
-    local art, crop
-    if view.queue == nil then
-        art, crop = ns.Dungeons.art(view.dungeon)
-    end
-    local dungeon = ns.Dungeons.get(view.dungeon)
-    local rowsTop = layoutTop(art, crop, {
-        styles = styles, role = role, levels = dungeon and dungeon.min and ns.Dungeons.rangeText(dungeon),
-    })
-    local players = #members
+    local top = paintBanner(view, role) + ROW_GAP_TOP
     local places = {}
     for i, member in ipairs(members) do
         places[i] = member
@@ -194,19 +307,31 @@ local function render(view)
                 paintRow(row, member, view.leader)
             end
             row:ClearAllPoints()
-            row:SetPoint("TOPLEFT", BANNER_INSET, -rowsTop - (i - 1) * ROW_HEIGHT)
+            row:SetPoint("TOPLEFT", ROW_INSET, -top - (i - 1) * ROW_HEIGHT)
             row:Show()
         else
             row:Hide()
         end
     end
-    local y = rowsTop + math.min(#places, #rows) * ROW_HEIGHT + 4
-    ui.count:SetText(string.format(L["%d/%d accepted"], accepted, players))
+    local y = top + math.min(#places, #rows) * ROW_HEIGHT
+    ui.count:SetText(DS:Colored("gold", string.format("%d/%d", accepted, #members)) .. " "
+        .. DS:Colored("text", (string.gsub(string.format(L["%d/%d accepted"], accepted, #members), "^%d+/%d+%s*", ""))))
+    ui.count:ClearAllPoints()
+    ui.count:SetPoint("LEFT", frame, "TOPLEFT", SIDE, -(y + 19))
+    ui.timer:ClearAllPoints()
+    ui.timer:SetPoint("RIGHT", frame, "TOPRIGHT", -SIDE, -(y + 19))
+    paintSegments(places, y + 31)
+    ui.timeBack:ClearAllPoints()
+    ui.timeBack:SetPoint("TOPLEFT", frame, "TOPLEFT", SIDE, -(y + 40))
+    ui.timeBack:SetSize(WIDTH - 2 * SIDE, TIME_HEIGHT)
+    ui.divider:ClearAllPoints()
+    ui.divider:SetPoint("TOPLEFT", frame, "TOPLEFT", 1, -(y + 54))
+    ui.divider:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -1, -(y + 54))
     local answered = myAnswer(view) == "Y"
     ui.accept:SetShown(not answered)
     ui.decline:SetShown(not answered)
     ui.waiting:SetShown(answered)
-    frame:SetHeight(y + 70)
+    frame:SetHeight(y + 65 + BUTTON_HEIGHT + BOTTOM)
 end
 
 local function onUpdate()
@@ -214,118 +339,178 @@ local function onUpdate()
         return
     end
     local left = math.max(0, endTime - GetTime())
-    ui.bar:SetValue(left)
-    ui.bar.text:SetText(string.format("%d s", math.ceil(left)))
+    ui.timer:SetText(string.format("%d s", math.ceil(left)))
+    local share = ui.seconds and ui.seconds > 0 and left / ui.seconds or 0
+    ui.time:SetWidth(math.max(0.01, (WIDTH - 2 * SIDE) * share))
 end
 
 local function buildBanner()
-    ui.banner = frame:CreateTexture(nil, "BORDER")
-    ui.banner:SetPoint("TOPLEFT", BANNER_INSET, -BANNER_TOP)
-    ui.banner:SetPoint("TOPRIGHT", -BANNER_INSET, -BANNER_TOP)
-    ui.banner:SetHeight(BANNER_HEIGHT)
-    ui.bannerTop = frame:CreateTexture(nil, "BORDER", nil, 1)
-    ui.bannerTop:SetPoint("TOPLEFT", ui.banner, "TOPLEFT")
-    ui.bannerTop:SetPoint("TOPRIGHT", ui.banner, "TOPRIGHT")
-    ui.bannerTop:SetHeight(44)
-    -- Dark behind the name, fading out downwards: no hard edge on the picture.
-    ui.bannerTop:SetColorTexture(1, 1, 1, 1)
-    local faded = type(CreateColor) == "function" and pcall(ui.bannerTop.SetGradient, ui.bannerTop,
-        "VERTICAL", CreateColor(0, 0, 0, 0), CreateColor(0, 0, 0, 0.7))
-    if not faded then
-        ui.bannerTop:SetColorTexture(0, 0, 0, 0.4)
-    end
-    -- A light shade along the bottom, for the small notes there.
-    ui.bannerBottom = frame:CreateTexture(nil, "BORDER", nil, 1)
-    ui.bannerBottom:SetPoint("BOTTOMLEFT", ui.banner, "BOTTOMLEFT")
-    ui.bannerBottom:SetPoint("BOTTOMRIGHT", ui.banner, "BOTTOMRIGHT")
-    ui.bannerBottom:SetHeight(26)
-    ui.bannerBottom:SetColorTexture(1, 1, 1, 1)
-    local shaded = type(CreateColor) == "function" and pcall(ui.bannerBottom.SetGradient, ui.bannerBottom,
-        "VERTICAL", CreateColor(0, 0, 0, 0.55), CreateColor(0, 0, 0, 0))
-    if not shaded then
-        ui.bannerBottom:SetColorTexture(0, 0, 0, 0.3)
-    end
-    ui.bannerEdge = frame:CreateTexture(nil, "BORDER", nil, 2)
-    ui.bannerEdge:SetPoint("TOPLEFT", ui.banner, "BOTTOMLEFT")
-    ui.bannerEdge:SetPoint("TOPRIGHT", ui.banner, "BOTTOMRIGHT")
-    ui.bannerEdge:SetHeight(2)
-    ui.bannerEdge:SetColorTexture(0.72, 0.46, 0.2, 1)
-    ui.bannerStyle = Widgets.text(frame, "GameFontHighlightSmall", "RIGHT")
-    ui.bannerStyle:SetPoint("TOPRIGHT", ui.banner, "TOPRIGHT", -10, -11)
-    ui.bannerLevels = Widgets.text(frame, "GameFontHighlightSmall")
-    ui.bannerLevels:SetPoint("BOTTOMLEFT", ui.banner, "BOTTOMLEFT", 10, 6)
-    ui.bannerRole = Widgets.text(frame, "GameFontHighlightSmall", "RIGHT")
-    ui.bannerRole:SetPoint("BOTTOMRIGHT", ui.banner, "BOTTOMRIGHT", -10, 6)
+    local DS = ns.DS
+    ui.art = DS:CreateRoundedArt(frame, 1, DS.radius.card - 1, 1, { BOTTOMLEFT = true, BOTTOMRIGHT = true })
+    -- Dark towards the bottom, where the name and the notes are.
+    ui.shade = frame:CreateTexture(nil, "BACKGROUND", nil, 3)
+    ui.shade:SetPoint("TOPLEFT", frame, "TOPLEFT", 1, -(BANNER_HEIGHT - 90))
+    ui.shade:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", -1, -BANNER_HEIGHT)
+    DS:PaintGradient(ui.shade, "VERTICAL", "black", 0.85, "black", 0)
+    ui.line = DS:Divider(frame, "gold")
+    ui.found = DS:CreatePill(frame, nil, "success")
+    ui.found.border:SetSurface({ "black", 0.55 })
+    ui.found.border:SetEdge({ "success", 0.55 })
+    ui.found.dot = ui.found:CreateTexture(nil, "OVERLAY")
+    ui.found.dot:SetTexture(DS.assets.circleMask)
+    ui.found.dot:SetSize(5, 5)
+    ui.found.dot:SetPoint("LEFT", 9, 0)
+    ui.found.dot:SetVertexColor(DS:Color("success"))
+    DS:SetTextColor(ui.found.label, "successText")
+    ui.found:SetText(ns.Locale.upper(L["Group found"]))
+    ui.found:SetWidth(math.ceil(ui.found.label:GetStringWidth() or 80) + 30)
+    ui.found.label:ClearAllPoints()
+    ui.found.label:SetPoint("LEFT", ui.found.dot, "RIGHT", 5, 0)
+    ui.found:SetPoint("TOPLEFT", BANNER_PAD, -BANNER_PAD)
+    ui.style = DS:CreatePill(frame, nil, "text", "tag")
+    ui.style:SetPoint("TOPRIGHT", -BANNER_PAD, -BANNER_PAD)
+    ui.dungeon = DS:Text(frame, "windowTitle", "")
+    ui.dungeon:SetWidth(WIDTH - 2 * BANNER_PAD - 4)
+    ui.dungeon:SetWordWrap(false)
+    ui.level = DS:CreatePill(frame, nil, "levelOk")
+    ui.youPlay = DS:Text(frame, "body", L["You play"])
+    ui.youIcon = DS:CreateRoleIcon(frame, "D", 15)
+    ui.youIcon:SetPoint("LEFT", ui.youPlay, "RIGHT", 6, 0)
+    ui.youRole = DS:Text(frame, "bodyBold", "")
+    ui.youRole:SetPoint("LEFT", ui.youIcon, "RIGHT", 4, 0)
+end
+
+local function buildPortrait(row)
+    local DS = ns.DS
+    local portrait = CreateFrame("Frame", nil, row)
+    portrait:SetSize(PORTRAIT, PORTRAIT)
+    portrait:SetPoint("LEFT", PORTRAIT_LEFT, 0)
+    portrait.ring = portrait:CreateTexture(nil, "BACKGROUND", nil, 1)
+    portrait.ring:SetAllPoints()
+    portrait.ring:SetTexture(DS.assets.circleFill)
+    portrait.edge = portrait:CreateTexture(nil, "BACKGROUND", nil, 2)
+    portrait.edge:SetPoint("TOPLEFT", RING, -RING)
+    portrait.edge:SetPoint("BOTTOMRIGHT", -RING, RING)
+    portrait.edge:SetTexture(DS.assets.circleFill)
+    portrait.edge:SetVertexColor(0, 0, 0, 0.9)
+    portrait.art = portrait:CreateTexture(nil, "BORDER", nil, 0)
+    portrait.artInset = RING + 1
+    portrait.art:SetPoint("TOPLEFT", portrait.artInset, -portrait.artInset)
+    portrait.art:SetPoint("BOTTOMRIGHT", -portrait.artInset, portrait.artInset)
+    DS:RoundMask(portrait, portrait.art)
+    portrait.shade = portrait:CreateTexture(nil, "BORDER", nil, 1)
+    portrait.shade:SetAllPoints(portrait.art)
+    portrait.shade:SetColorTexture(0, 0, 0, 0.12)
+    DS:RoundMask(portrait, portrait.shade)
+    portrait.vignette = portrait:CreateTexture(nil, "BORDER", nil, 2)
+    portrait.vignette:SetAllPoints(portrait.art)
+    portrait.vignette:SetTexture(DS.assets.portraitVignette)
+    portrait.vignette:SetVertexColor(0, 0, 0, 0.5)
+    portrait.dashed = portrait:CreateTexture(nil, "ARTWORK")
+    portrait.dashed:SetAllPoints()
+    portrait.dashed:SetTexture(DS.assets.portraitDashed)
+    portrait.dashed:SetVertexColor(DS:Color("border", 0.75))
+    local holder = CreateFrame("Frame", nil, portrait)
+    holder:SetAllPoints()
+    holder:SetFrameLevel((portrait:GetFrameLevel() or 0) + 2)
+    portrait.badge = Widgets.roleIcon(holder, "D", BADGE)
+    portrait.badge:SetPoint("CENTER", portrait, "BOTTOM", 0, 1)
+    row.portrait = portrait
+end
+
+local function buildStatus(row)
+    local DS = ns.DS
+    local status = CreateFrame("Frame", nil, row)
+    status:SetSize(STATUS, STATUS)
+    status:SetPoint("RIGHT", -STATUS_RIGHT, 0)
+    status.fill = status:CreateTexture(nil, "BACKGROUND")
+    status.fill:SetAllPoints()
+    status.fill:SetTexture(DS.assets.circleFill)
+    status.ring = status:CreateTexture(nil, "BORDER")
+    status.ring:SetAllPoints()
+    status.ring:SetTexture(DS.assets.circleRing)
+    status.check = status:CreateTexture(nil, "ARTWORK")
+    status.check:SetSize(12, 12)
+    status.check:SetPoint("CENTER")
+    status.check:SetTexture(DS.assets.checkMark)
+    status.cross = status:CreateTexture(nil, "ARTWORK")
+    status.cross:SetSize(8, 8)
+    status.cross:SetPoint("CENTER")
+    status.cross:SetTexture(DS.assets.close)
+    status.mark = DS:Text(status, "smallBold", "?")
+    status.mark:SetPoint("CENTER", 0, 0)
+    DS:SetTextColor(status.mark, "gold")
+    row.status = status
 end
 
 local function buildRow()
+    local DS = ns.DS
     local row = CreateFrame("Frame", nil, frame)
-    row:SetSize(ROW_WIDTH, ROW_HEIGHT - 2)
-    row.panel = row:CreateTexture(nil, "BACKGROUND")
-    row.panel:SetAllPoints()
-    row.panel:SetColorTexture(0, 0, 0, 0.35)
-    row.highlight = row:CreateTexture(nil, "BACKGROUND", nil, 1)
-    row.highlight:SetAllPoints()
-    row.highlight:SetColorTexture(1, 0.82, 0, 0.14)
-    row.icon = Widgets.roleIcon(row, "D", 20)
-    row.icon:SetPoint("LEFT", MARGIN, 0)
-    row.name = Widgets.text(row, "GameFontHighlight")
-    row.detail = Widgets.text(row, "GameFontDisableSmall")
-    row.detail:SetPoint("BOTTOMLEFT", NAME_X, 3)
+    row:SetSize(WIDTH - 2 * ROW_INSET, ROW_HEIGHT)
+    -- Your own row: your class colour along its left edge, fading out.
+    -- On the row itself, under its text: a frame of its own would draw over it.
+    row.you = { fill = row:CreateTexture(nil, "BACKGROUND", nil, -2) }
+    row.you.fill:SetAllPoints()
+    row.you.accent = row:CreateTexture(nil, "BACKGROUND", nil, -1)
+    function row.you.SetShown(self, on)
+        self.fill:SetShown(on)
+        self.accent:SetShown(on)
+    end
+    function row.you.Hide(self)
+        self:SetShown(false)
+    end
+    row.you.accent:SetPoint("TOPLEFT")
+    row.you.accent:SetPoint("BOTTOMLEFT")
+    row.you.accent:SetWidth(2)
+    buildPortrait(row)
     row.crown = row:CreateTexture(nil, "ARTWORK")
-    row.crown:SetSize(14, 14)
-    row.crown:SetTexture("Interface\\GroupFrame\\UI-Group-LeaderIcon")
+    row.crown:SetSize(CROWN, CROWN)
+    row.crown:SetTexture(DS.assets.leader)
     row.crown.iconLabel = "Leader"
-    row.status = row:CreateTexture(nil, "ARTWORK")
-    row.status:SetSize(18, 18)
-    row.status:SetPoint("RIGHT", -MARGIN, 0)
+    row.classIcon = DS:CreateClassIcon(row, "WARRIOR", ICON)
+    row.name = DS:Text(row, "rowName", "")
+    row.name:SetWordWrap(false)
+    row.detail = DS:Text(row, "small", "")
+    row.detail:SetPoint("LEFT", row, "LEFT", TEXT_LEFT, -9)
+    row.detail:SetWordWrap(false)
+    buildStatus(row)
     return row
 end
 
-local function build()
-    frame = Widgets.window("ForeverGroupsProposalFrame", "Group found!", WIDTH, 300, false)
-    -- Above everything: it waits for an answer.
-    frame:SetFrameStrata("DIALOG")
-    if type(frame.CloseButton) == "table" then
-        frame.CloseButton:Hide()
-    end
-    frame:ClearAllPoints()
-    frame:SetPoint("TOP", 0, -140)
-    ui.dungeon = Widgets.text(frame, "GameFontNormalLarge", "CENTER")
-    ui.dungeon:SetWidth(WIDTH - 20)
-    ui.subtitle = Widgets.text(frame, "GameFontDisableSmall", "CENTER")
-    ui.subtitle:SetWidth(WIDTH - 20)
-    ui.line = frame:CreateTexture(nil, "ARTWORK")
-    ui.line:SetSize(ROW_WIDTH, 1)
-    ui.line:SetPoint("TOP", 0, -72)
-    ui.line:SetColorTexture(1, 0.82, 0, 0.35)
-    buildBanner()
+local function buildFooter()
+    local DS = ns.DS
+    ui.count = DS:Text(frame, "body", "")
+    ui.timer = DS:Text(frame, "bodyBold", "")
+    DS:SetTextColor(ui.timer, "gold")
+    ui.clock = frame:CreateTexture(nil, "ARTWORK")
+    ui.clock:SetSize(12, 12)
+    ui.clock:SetTexture(DS.assets.clock)
+    ui.clock:SetVertexColor(DS:Color("gold"))
+    ui.clock:SetPoint("RIGHT", ui.timer, "LEFT", -5, 0)
+    ui.segments = {}
     for i = 1, 5 do
-        rows[i] = buildRow()
+        ui.segments[i] = frame:CreateTexture(nil, "ARTWORK")
     end
-    ui.count = Widgets.text(frame, "GameFontHighlightSmall")
-    ui.count:SetPoint("BOTTOMLEFT", CONTENT_LEFT, 48)
-    local barLeft = CONTENT_LEFT + 92
-    local barWidth = WIDTH - CONTENT_LEFT - barLeft
-    ui.barBorder = frame:CreateTexture(nil, "BORDER")
-    ui.barBorder:SetSize(barWidth + 2, 14)
-    ui.barBorder:SetPoint("BOTTOMLEFT", barLeft - 1, 45)
-    ui.barBorder:SetColorTexture(1, 0.82, 0, 0.35)
-    ui.bar = CreateFrame("StatusBar", nil, frame)
-    ui.bar:SetSize(barWidth, 12)
-    ui.bar:SetPoint("BOTTOMLEFT", barLeft, 46)
-    ui.bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
-    ui.bar:SetStatusBarColor(1, 0.8, 0)
-    ui.barBack = ui.bar:CreateTexture(nil, "BACKGROUND")
-    ui.barBack:SetAllPoints()
-    ui.barBack:SetColorTexture(0, 0, 0, 0.8)
-    ui.bar.text = Widgets.text(ui.bar, "GameFontHighlightSmall", "CENTER")
-    ui.bar.text:SetPoint("CENTER")
-    ui.waiting = Widgets.text(frame, "GameFontNormal", "CENTER")
-    ui.waiting:SetPoint("BOTTOM", 0, 18)
-    ui.waiting:SetText(L["Accepted. Waiting for the others..."])
-    ui.accept = Widgets.button(frame, ACCEPT or "Accept", 120)
-    ui.accept:SetPoint("BOTTOMLEFT", CONTENT_LEFT, 14)
+    ui.timeBack = frame:CreateTexture(nil, "ARTWORK")
+    ui.timeBack:SetColorTexture(DS:Color("black", 0.45))
+    ui.time = frame:CreateTexture(nil, "ARTWORK", nil, 1)
+    ui.time:SetPoint("TOPLEFT", ui.timeBack, "TOPLEFT")
+    ui.time:SetHeight(TIME_HEIGHT)
+    ui.time:SetColorTexture(DS:Color("gold", 0.9))
+    ui.divider = DS:Divider(frame)
+    local half = (WIDTH - 2 * SIDE - BUTTON_GAP) / 2
+    ui.decline = DS:CreateButton(frame, nil, "secondary", half, BUTTON_HEIGHT)
+    ui.decline:SetText(DECLINE or "Decline")
+    DS:SetTextColor(ui.decline.label, "text")
+    ui.decline:SetPoint("BOTTOMLEFT", SIDE, BOTTOM)
+    ui.decline:SetScript("OnClick", function()
+        if currentEngine then
+            currentEngine:respond(false)
+        end
+    end)
+    ui.accept = DS:CreateButton(frame, nil, "primary", half, BUTTON_HEIGHT)
+    ui.accept:SetText(ACCEPT or "Accept")
+    ui.accept:SetPoint("BOTTOMRIGHT", -SIDE, BOTTOM)
     ui.accept:SetScript("OnClick", function()
         if currentEngine then
             currentEngine:respond(true)
@@ -334,14 +519,32 @@ local function build()
             ns.LfgList.search()
         end
     end)
-    ui.decline = Widgets.button(frame, DECLINE or "Decline", 120)
-    ui.decline:SetPoint("BOTTOMRIGHT", -CONTENT_LEFT, 14)
-    ui.decline:SetScript("OnClick", function()
-        if currentEngine then
-            currentEngine:respond(false)
-        end
-    end)
+    ui.waiting = DS:Text(frame, "bodyBold", L["Accepted. Waiting for the others..."])
+    DS:SetTextColor(ui.waiting, "gold")
+    ui.waiting:SetPoint("BOTTOM", 0, BOTTOM + 9)
+end
+
+local function build()
+    local DS = ns.DS
+    frame = CreateFrame("Frame", "ForeverGroupsProposalFrame", UIParent)
+    frame:SetSize(WIDTH, 472)
+    -- Above everything: it waits for an answer.
+    frame:SetFrameStrata("DIALOG")
+    frame:SetClampedToScreen(true)
+    frame:SetMovable(true)
+    frame:EnableMouse(true)
+    frame:RegisterForDrag("LeftButton")
+    frame:SetScript("OnDragStart", frame.StartMoving)
+    frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
+    frame:SetPoint("TOP", 0, -140)
+    frame.box = DS:Box(frame, "window", "border", "card")
+    buildBanner()
+    for i = 1, 5 do
+        rows[i] = buildRow()
+    end
+    buildFooter()
     frame:SetScript("OnUpdate", onUpdate)
+    frame:Hide()
 end
 
 -- engine: the queue the proposal came from (the dungeon queue when nil).
@@ -354,7 +557,12 @@ function Popup.show(view, engine)
     currentEngine = engine or ns.engine
     local seconds = math.max(1, view.deadline - GetServerTime())
     endTime = GetTime() + seconds
-    ui.bar:SetMinMaxValues(0, seconds)
+    ui.seconds = seconds
+    -- As big as the main window: its size (the grip's) and its shrinking to
+    -- fit the screen.
+    local W = ns.WindowParts
+    local main = W.frame
+    frame:SetScale(main and main:GetScale() or W.windowSize())
     render(view)
     ns.Window.stepAside()
     frame:Show()

@@ -324,6 +324,10 @@ local function build(column)
     panel.rareTitle = DS:CreateFieldLabel(panel.content, "Rare and optional bosses")
 end
 
+function BossPanel.frame()
+    return frame
+end
+
 -- Built in the main window's right column, beside Who is looking.
 function BossPanel.attach(column)
     build(column)

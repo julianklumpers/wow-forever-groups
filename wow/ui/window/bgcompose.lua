@@ -18,6 +18,7 @@ local CARD_GAP = W.SPACE.ml
 local ROW_GAP = W.SPACE.m
 local PER_ROW = 5
 local cards = {}
+W.bgComposeCards = cards
 
 local SOURCE = {
     masks = function()

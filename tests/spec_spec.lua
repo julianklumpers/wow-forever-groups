@@ -1,4 +1,9 @@
 local World = require("tests.helpers.wowmock")
+
+local function plain(text)
+    return (string.gsub(string.gsub(text, "|c%x%x%x%x%x%x%x%x", ""), "|r", ""))
+end
+
 local Specs = require("core.specs")
 local Protocol = require("core.protocol")
 
@@ -122,8 +127,8 @@ describe("the player's spec in the game", function()
         world:advance(20)
         local dps = clients[5]
         assert.is_true(dps:proposalShown())
-        assert.are.equal("Restoration Shaman", dps:find("FontString", "Heally Mcheal").parent.detail.text)
-        assert.are.equal("Protection Warrior", dps:find("FontString", "Tanky Mctank").parent.detail.text)
+        assert.are.equal("Restoration Shaman", plain(dps:find("FontString", "Heally Mcheal").parent.detail.text))
+        assert.are.equal("Protection Warrior", plain(dps:find("FontString", "Tanky Mctank").parent.detail.text))
         assert.is_not_nil(dps:findText("^Dps Two$"))
         for _, client in ipairs(clients) do
             client:acceptPopup()
@@ -424,7 +429,7 @@ describe("the demo's group card", function()
         local client = world:addClient("Roos Bief", { level = 20, class = "SHAMAN", talents = ENHANCEMENT })
         world:advance(12)
         client:slash("/fg demo")
-        client.ns.Demo.show(6)
+        client.ns.Demo.show(7)
         assert.are.equal("Protection", client.ns.Spec.current().name)
         assert.is_true(client.ns.WindowParts.ui.groupPanel.header.shown)
         assert.is_not_nil(client:findName("Brynna Coldbrook"))

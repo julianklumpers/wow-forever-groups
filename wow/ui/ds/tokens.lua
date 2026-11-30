@@ -264,9 +264,8 @@ DS.size = {
 
 -- Barlow Semi Condensed for titles, headings and the main button, Inter
 -- Tight (400, 600, and 700 for pills and tags) for all other text (media/fonts, SIL Open Font License). Barlow has
--- no Cyrillic letters, so a Russian client keeps WoW's own letter (Friz
--- Quadrata) there, and Russian chosen in the settings on another client
--- takes Inter Tight.
+-- no Cyrillic letters, so Russian takes Inter Tight there too. Not WoW's
+-- Fonts\FRIZQT__.TTF: that is the Latin-only Friz, Cyrillic shows as blocks.
 local FONTS = DS.MEDIA .. "fonts\\"
 DS.fontFiles = {
     display = FONTS .. "BarlowSemiCondensed-SemiBold.ttf",
@@ -279,8 +278,7 @@ DS.fontFiles = {
 
 function DS:FontFile(key)
     if (key == "display" or key == "mainButton") and ns.Locale and ns.Locale.code() == "ruRU" then
-        local client = type(GetLocale) == "function" and GetLocale() or nil
-        return client == "ruRU" and "Fonts\\FRIZQT__.TTF" or self.fontFiles.bodyBold
+        return key == "mainButton" and self.fontFiles.bodyHeavy or self.fontFiles.bodyBold
     end
     return self.fontFiles[key]
 end
@@ -339,6 +337,7 @@ DS.assets = {
     circleRing = DS.MEDIA .. "ui\\circle-ring",
     circleFill = DS.MEDIA .. "ui\\circle-fill",
     checkMark = DS.MEDIA .. "ui\\icon-check",
+    clock = DS.MEDIA .. "ui\\icon-clock",
     users = DS.MEDIA .. "ui\\icon-users",
     -- WoW's own quest marks: the yellow ! (to get) and ? (in the log; grey,
     -- desaturated, until it can be turned in).

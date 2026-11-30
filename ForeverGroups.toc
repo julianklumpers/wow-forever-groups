@@ -137,6 +137,7 @@ wow\ui\minimap.lua
 wow\ui\findertab.lua
 wow\ui\settings.lua
 wow\ui\messageswindow.lua
+wow\ui\whatsnew.lua
 wow\demo.lua
 wow\slash.lua
 wow\main.lua

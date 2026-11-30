@@ -610,6 +610,7 @@ ns.on("ADDON_LOADED", function(name)
     ns.charDb = ForeverGroupsCharDB
     -- The first-time demo is for new players: one who used Forever Groups
     -- before (saved settings exist) can start it from the settings or /fg demo.
+    ns.WhatsNew.loaded(fresh)
     if ns.db.tourSeen == nil then
         if fresh then
             ns.db.tourSeen = false
@@ -708,6 +709,7 @@ ns.on("PLAYER_LOGIN", function()
     ns.Settings.register()
     ns.MinimapButton.refresh()
     ns.Demo.welcome()
+    ns.WhatsNew.atLogin()
     Comm.start()
     C_Timer.NewTicker(1, tick)
 end)

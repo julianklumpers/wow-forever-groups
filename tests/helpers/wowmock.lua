@@ -1967,14 +1967,16 @@ function World:addClient(name, opts)
     }, Client)
     client.env = buildEnv(self, client)
     -- A client has used Forever Groups before, unless the test makes a fresh
-    -- install (fresh = true: no saved variables at all).
+    -- install (fresh = true: no saved variables at all), and has seen this
+    -- version's What's new, unless it just updated (update = true).
     if opts.saved then
         client.env.ForeverGroupsDB = opts.saved.db
         client.env.ForeverGroupsCharDB = opts.saved.charDb
     elseif not opts.fresh and not opts.oldAddon then
         -- Most listed players are Paladins here: preferring other classes
         -- (on by default) is left to the tests that ask for it.
-        client.env.ForeverGroupsDB = { noClassVariety = not opts.classVariety or nil }
+        client.env.ForeverGroupsDB = { noClassVariety = not opts.classVariety or nil,
+            whatsNewSeen = not opts.update and tocVersion() or nil }
     end
     client.disabledAddOns, client.oldAddon = {}, opts.oldAddon
     if opts.oldAddon then
