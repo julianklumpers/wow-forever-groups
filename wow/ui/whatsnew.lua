@@ -4,11 +4,14 @@ local L = ns.L
 
 local WhatsNew = {}
 
--- This version's top changes, in English: a title and a line each. A test
--- checks that version is the .toc's and changes the number of points in its
--- RELEASES.md section, so a release can't go out with last version's.
+-- This version's top changes, in English: a title and a line each. covers:
+-- the versions whose points it counts (0.35.0 is the first with this window,
+-- so it tells about 0.34.0 too). A test checks that version is the .toc's
+-- and changes the number of points in those RELEASES.md sections, so a
+-- release can't go out with last version's.
 WhatsNew.NOTES = {
-    version = "0.34.0",
+    version = "0.35.0",
+    covers = { "0.35.0", "0.34.0" },
     date = "November 30, 2026",
     changes = 23,
     new = {

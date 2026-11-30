@@ -1,5 +1,23 @@
 # Release notes
 
+## 0.35.0 (2026-11-30)
+
+### New
+
+- **What's new** shows the top changes once after each update (`/fg changelog` opens it again).
+- **"Group found" popup** in the new look, with round portraits and who accepted.
+
+### Improved
+
+- The demo (`/fg demo`) shows the new features.
+
+### Fixed
+
+- Russian titles and buttons show their letters again instead of blocks.
+
+The full list of changes is in
+[CHANGELOG.md](https://github.com/julianklumpers/wow-forever-groups/blob/main/CHANGELOG.md).
+
 ## 0.34.0 (2026-11-30)
 
 ### New
@@ -18,13 +36,10 @@
 - **Battleground groups.** As the leader, choose the role and classes for each place.
 - **Questing groups.** Five places with class choices. Whispers link the quest, and new players get a welcome in
   party chat.
-- **"Group found" popup** in the new look, with round portraits and who accepted.
-- **What's new** shows the top changes once after each update (`/fg changelog` opens it again).
 - **Settings** open from the gear in the title bar and are sorted by subject.
 
 ### Improved
 
-- The demo (`/fg demo`) shows the new features.
 - When you lead with several roles ticked, Forever Groups puts you in the role the group needs.
 - Whispers in Russian, German, French, Spanish and Portuguese are understood.
 - The invites wait a little for players close to the dungeon before taking someone far away.
@@ -32,7 +47,6 @@
 
 ### Fixed
 
-- Russian titles and buttons show their letters again instead of blocks.
 - WoW can move you to another server when you join a group. When that happens, the Forever Groups channel stops
   working. Forever Groups now notices this and keeps finding groups through WoW's Group Finder.
 - Filling a group no longer stops after "Your party is full" or a /reload.

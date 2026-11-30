@@ -31,7 +31,12 @@ describe("what's new", function()
         local client = World.new():addClient("Some Player", { level = 20 })
         local notes = client.ns.WhatsNew.NOTES
         assert.are.equal(tocVersion(), notes.version)
-        assert.are.equal(releasePoints(notes.version), notes.changes)
+        assert.are.equal(notes.version, notes.covers[1])
+        local points = 0
+        for _, version in ipairs(notes.covers) do
+            points = points + releasePoints(version)
+        end
+        assert.are.equal(points, notes.changes)
         assert.are.equal(3, #notes.new)
         assert.are.equal(3, #notes.improved)
     end)

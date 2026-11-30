@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.34.0 (2026-11-30)
+## 0.35.0 (2026-11-30)
 
 - What's new: after an update, Forever Groups shows the version's top changes once, a few seconds after you log
   in (not in a fight), with the address of the full changelog on CurseForge to copy. `/fg changelog` opens it again.
@@ -17,6 +17,8 @@
   dungeon in your group, leading a questing group and leading a battleground group, each with its places. The
   questing group's screen explains its group on the Quests tab again (it pointed to a panel that no longer
   showed), and a dungeon row's ! says it lists the quests you can still pick up.
+
+## 0.34.0 (2026-11-30)
 
 - A player from WoW's Group Finder who declined your invite, or did not answer it, and then whispers you a
   refusal ("no thanks, sorry") is no longer invited again. A whisper like "didnt get inv" still gets them one
