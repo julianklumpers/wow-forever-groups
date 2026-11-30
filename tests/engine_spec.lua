@@ -611,3 +611,41 @@ describe("Engine: a party's classes", function()
         assert.are.equal("MAGE", sim:engine("Tank-R").queue.entries["Lead-R"].members[2].class)
     end)
 end)
+
+describe("Engine: a later proposal that wins", function()
+    it("does not take away a player who already said Yes, so the first one ends the same everywhere", function()
+        local Protocol = require("core.protocol")
+        local group = { "Dps1-R", "Dps2-R", "Dps3-R", "Heal-R", "Tank-R" }
+        local roles = { ["Tank-R"] = "T", ["Heal-R"] = "H", ["Dps1-R"] = "D", ["Dps2-R"] = "D", ["Dps3-R"] = "D" }
+        local sim = Sim.new()
+        for _, name in ipairs(group) do
+            sim:add(name)
+        end
+        for _, name in ipairs(group) do
+            sim:join(name, roles[name])
+        end
+        local first
+        for _ = 1, 30 do
+            first = sim:openProposal("Heal-R")
+            if first then
+                break
+            end
+            sim:advance(1)
+        end
+        assert.is_not_nil(first)
+        sim:respond("Heal-R", true)
+        sim:drop(function(from) return from == "Heal-R" end, true)
+        local text = Protocol.encode({ kind = "propose", seq = sim.now * 1000 + 1, dungeon = "DM",
+            entries = { { { name = "Other Tank", role = "T" } }, { { name = "Heal-R", role = "H" } } },
+            missing = "DDD" })
+        sim:engine("Heal-R"):receive("Other Tank", text)
+        sim:acceptAll({ "Tank-R", "Dps1-R", "Dps2-R", "Dps3-R" })
+        sim.rules = {}
+        sim:releaseHeld()
+        sim:advance(2)
+        local leaderFormed = sim:last("Tank-R", "groupFormed")
+        local healFormed = sim:last("Heal-R", "groupFormed")
+        assert.is_not_nil(leaderFormed)
+        assert.are.equal(leaderFormed.key, healFormed and healFormed.key)
+    end)
+end)

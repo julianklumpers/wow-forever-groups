@@ -321,7 +321,9 @@ proposal is kept for 10 s (`earlyAnswers`). A member whose group formed leaves t
 and a client that formed the group answers anyone still sending answers for it with its Yes again (at most every
 4 s). A proposal that reaches a member more than 10 s after it was made (the matchmaker already counts that member as
 gone) is answered with a conflict and a new heartbeat, so the member keeps its place; one older than 30 s is
-ignored. An entry that answered with a conflict is left out of matchmaking for 15 s (`Config.CONFLICT_PAUSE`) or until
+ignored. A member who already said Yes to a proposal answers a second one that would win the election with a
+conflict and stays with the first (`Engine:handleOwnInvolvement`): the others may have formed it with them already.
+An entry that answered with a conflict is left out of matchmaking for 15 s (`Config.CONFLICT_PAUSE`) or until
 a heartbeat with a changed entry arrives (`Queue:upsert` keeps `conflictAt` over one that changes nothing, as the
 heartbeat sent with the conflict itself; else a leader whose wishes refuse a player it can't see would get the same
 proposal every round). A queue entry lives on its own heartbeats only (`updatedAt` in `core/queue.lua`): any
@@ -620,7 +622,8 @@ needed". Locked while looking.
 
 All three queues go along (`wow/queues.lua`): a player can wait in each; while one has a group proposal for the
 player the others step out, and once a group forms the others are left ("A dungeon group formed, so you left the
-battleground queue."), and Find group through the Group Finder stops.
+battleground queue."), and Find group through the Group Finder stops. The same when a player the dungeon filler
+invited joins (Find group for a battleground stops) or a battleground recruit joins (the dungeon filler stops).
 
 ### Quests tab
 
@@ -938,8 +941,10 @@ group and the invites on record with their ages, "party full: …"). A /reload k
 saved for a /reload (`charDb.queue`; left as it is while not connected yet, so a second /reload before the channel
 is back keeps it, also for the questing and battleground queues) carries the filler (`Filler.saved`, `Filler.restore`: the roles sought, the
 invites still out, who not to invite again), so it fills on without whispering and inviting the same players twice.
-When members and invites take all five places the party leaves the queue for the moment (`parked` in
-`wow/main.lua`) and joins again at its old place once a place frees; that too is saved, and after a /reload the
+When members and invites take all five places, or invites for a group of ten (two tanks, three healers) no longer
+fit the queue's party of five, the party leaves the queue for the moment (`parked` in `wow/main.lua`,
+`invitesFillQueue`; said in the log only, as it can happen at every decline) and joins again at its old place once a
+place frees, with the places the invites still out hold; that too is saved, and after a /reload the
 filler goes on and replaces whoever declines. The filler, the battleground finder and the quest finder invite no more than
 the party has room for after those. WoW's `ERR_GROUP_FULL` ("Your party is full") names nobody and belongs to the
 invite sent last (`Invites.onRefused` tells its sender, which may pick that player again); a place is then held by
@@ -1155,7 +1160,7 @@ invited when that place frees (the invite declined, turned down or expired), tol
 role is taken after all, or told the group is full: by what happens, not after a fixed time (`WhisperInvite.tick`).
 The roles a whisperer named are kept for the group (`known`): a later line without a role ("didnt get inv") counts
 as the same roles, not a reason to ask again; a whisperer whose invite ran out or was declined, or who was in a group
-when invited ("is already in a group"), is let back in once when they whisper again (`Filler.letBack`; one
+when invited ("is already in a group"), is let back in once when they whisper again, unless the whisper is a plain refusal (`Replies.refusesInvite`: "no thanks", "nvm", a bare "no"; not "sorry was afk" or "are you full?", which `Replies.classify` would read as a leader's no) (`Filler.letBack`; one
 still in a group may say so in the whisper, so for them every whisper lets them back until an invite reaches them; with the
 place held by another open invite they wait for it like any whisperer), any other whisper from someone invited already is left alone (logged); other chat from someone waiting ("ok", "ty") gets no answer. "Inviting you as …" is said once per whisperer, and only when WoW
 confirms the invite went out (`ERR_INVITE_PLAYER_S`, `Invites.onSent`; at once on a client without that text): an
@@ -1492,7 +1497,8 @@ place in window order.
   Finder (`Window.startFill`): the usual way from Lower to Upper Blackrock Spire, which share their entrance.
 - **A party of five to nine:** full for a dungeon of five, it is offered the dungeons of ten only (`W.raidOnly`,
   `W.raidChoice`: the list stays when one is there to tick). Too big for the queue (`Config.MAX_PREMADE`), its leader's
-  Find group skips it: `W.collectMembers` takes the party when its roles fit the ten (else "These roles cannot make
+  Find group skips it (`W.fillsOnly`; so does a smaller party with two tanks or two healers, which the queue's party
+  of five cannot hold): `W.collectMembers` takes the party when its roles fit the ten (else "These roles cannot make
   one group of ten ...") and `Window.startFill` fills from the Group Finder.
 - **`wow/raid.lua`:** `Raid.layout()` is the layout of the group followed (in a group), else of the queue entry, else
   of the ticked dungeons; for a raid the player leads with neither a group followed nor a queue entry it is ten
@@ -1523,7 +1529,8 @@ place in window order.
   the party never sit on it and its menu stays open to change the roles.
 - **Listed groups of ten:** WoW's places left for them are a party's or ten of every role (`/fgp ubrs`: 42 listings,
   all solo, one with T1/H1/D2 left, one with T10/H10/D9), so `LfgList` works them out from who is in the group
-  (`GroupSize.open` over TANK/HEALER/DAMAGER) and reads up to ten members; Who is looking counts such a group as having
+  (`GroupSize.open` over TANK/HEALER/DAMAGER) and reads up to ten members; a listing for a dungeon of five too
+  (Lower and Upper Blackrock Spire) keeps WoW's places left until it has six players; Who is looking counts such a group as having
   room up to ten. The search's server-side role filter is
   left off for it, as it uses those same numbers.
 - **Places and wishes:** the leader's ten places (`PartyCompose.roles()`) have their own class wishes

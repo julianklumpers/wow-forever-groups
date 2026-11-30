@@ -299,7 +299,7 @@ function WhisperInvite.onWhisper(text, sender, ...)
     if not goal or sender == ns.selfName then
         return
     end
-    if goal.excluded[sender] and not (goal.invite == inviteForDungeon and ns.Filler.letBack(sender)) then
+    if goal.excluded[sender] and not (goal.invite == inviteForDungeon and ns.Filler.letBack(sender, text)) then
         Log.debug("whisper from %s left alone: invited already in this fill", sender)
         return
     end

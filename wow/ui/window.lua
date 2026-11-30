@@ -413,7 +413,7 @@ function Window.onJoinClicked()
         return
     end
     W.pickingNext = nil
-    if #members > ns.Config.MAX_PREMADE then
+    if W.fillsOnly(members) then
         Window.startFill()
         return
     end

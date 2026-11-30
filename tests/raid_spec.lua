@@ -271,6 +271,64 @@ describe("Upper Blackrock Spire, a group of ten", function()
         assert.are.equal("Raid Owner", asked and asked.target)
         assert.are.same({ T = 1, H = 2, D = 3 }, client.ns.LfgList.groups()[1].remaining)
     end)
+
+    it("reads a party listed for Lower and Upper Blackrock Spire by WoW's places left, and asks it as DPS", function()
+        local world = World.new()
+        local id = world:listGroup("Group Lead", 812, { T = 0, H = 0, D = 1 })
+        local listing = world.listings[id]
+        listing.activityIDs, listing.level = { 812, UBRS }, 58
+        listing.counts = { TANK = 1, HEALER = 1, DAMAGER = 2, TANK_REMAINING = 0, HEALER_REMAINING = 0,
+            DAMAGER_REMAINING = 1 }
+        local client = world:addClient("Solo Tank", { level = 58, class = "WARRIOR" })
+        world:advance(CONNECT)
+        client:slash("/dq join tank,dps lbrs")
+        world:advance(3)
+        assert.are.same({ T = 0, H = 0, D = 1 }, client.ns.LfgList.groups()[1].remaining)
+        local asked = client.whispers[#client.whispers]
+        assert.are.equal("Group Lead", asked and asked.target)
+        assert.is_truthy(asked.text:find("%(DPS%)"))
+    end)
+
+    it("leaves the queue for now when invites for two tanks no longer fit the queue's party of five", function()
+        local world = World.new()
+        world:list("Gf Tank One", "T", UBRS, 60, 300)
+        world:list("Gf Tank Two", "T", UBRS, 60, 300)
+        local solo = world:addClient("Solo Dps", { level = 60 })
+        local tank = world:addClient("Fg Tank", { level = 60 })
+        world:advance(30)
+        solo:slash("/dq join dps ubrs")
+        world:advance(5)
+        assert.are.equal("TT", solo.ns.Filler.reservedRoles())
+        assert.is_nil(solo.ns.engine.myEntry)
+        tank:slash("/dq join tank ubrs")
+        world:advance(15)
+        assert.is_false(solo:proposalShown())
+        solo:system(string.format(solo.env.ERR_DECLINE_GROUP_S, "Gf Tank Two"))
+        world:advance(2)
+        assert.is_not_nil(solo.ns.engine.myEntry)
+        assert.are.equal("T", solo.ns.engine.myEntry.reserved)
+    end)
+
+    it("lets a party of three with two tanks look for a group of ten", function()
+        local world = World.new()
+        local client = world:addClient("Raid Lead", { level = 60, class = "WARRIOR" })
+        world:advance(CONNECT)
+        client:slash("/dq")
+        client:click("CheckButton", "Tank")
+        client.party, client.isLeader = { "Tank Friend", "Heal Friend" }, true
+        client.partyClasses["Tank Friend"] = "WARRIOR"
+        client.partyClasses["Heal Friend"] = "PRIEST"
+        client.roles["Tank Friend"] = "TANK"
+        client.roles["Heal Friend"] = "HEALER"
+        client:fire("GROUP_ROSTER_UPDATE")
+        world:advance(1)
+        client:click("CheckButton", "Upper Blackrock Spire")
+        client:click("Button", client:find("Button", "CREATE GROUP") and "CREATE GROUP" or "FIND GROUP")
+        world:advance(3)
+        assert.is_nil(client:findText("cannot make one group"))
+        assert.is_true(client.ns.Filler.isActive())
+    end)
+
     it("shows a listed group of ten with more than five players in it as needing you", function()
         local world = World.new()
         local id = world:listGroup("Raid Owner", UBRS, { T = 0, H = 0, D = 1 })

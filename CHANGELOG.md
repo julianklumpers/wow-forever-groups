@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+- A player from WoW's Group Finder who declined your invite, or did not answer it, and then whispers you a
+  refusal ("no thanks, sorry") is no longer invited again. A whisper like "didnt get inv" still gets them one
+  more invite, and so does an apology or a question ("sorry was afk", "are you full?").
+- A group listed for both Lower and Upper Blackrock Spire with five or fewer players is read as a group of five,
+  with WoW's own open places. Before, it counted as a group of ten, so a player looking for Lower Blackrock Spire
+  could start a group of their own instead of joining one that needed them, or be offered for a role the group
+  already had.
+- Looking for a dungeon group and a battleground group at the same time: once a player one of them invited joins,
+  the other stops. Before, Forever Groups kept inviting dungeon players into the battleground group, or the other
+  way round.
+- Upper Blackrock Spire: while Forever Groups invites a second tank (or more healers) from WoW's Group Finder for
+  your group of ten, you leave the queue for the moment, as when the invites take every place. Before, the queue
+  went on as if nobody was invited and could add a third tank or put you in another player's group.
+- A party with two tanks or two healers can now look for Upper Blackrock Spire: it fills from WoW's Group Finder
+  (before, Find group said the roles could not make one group).
+- Back in the queue after an invite was declined, the places the other invites still hold now count right away.
+  Before, the queue could form a group for roles already invited.
+- A player who accepted a group no longer switches to a second group offered at the same moment, so the group they
+  accepted forms with them on every player's screen.
+- "Not everyone accepted. You keep your place in the queue." and "You did not accept in time and left the queue."
+  are now in German, Spanish and Russian too.
+- Leaving the queue while the Group Finder fills the last places, and coming back when an invite is declined, is no
+  longer said in chat each time (it is in the log).
+
 - The window is a little taller: 16:10 instead of about 16:9, with more room for the places and the lists.
 
 - Next dungeon: while you lead a group Forever Groups follows, Next dungeon beside End run ends the run and brings

@@ -113,5 +113,29 @@ function Replies.classify(text)
     return nil
 end
 
+-- An invited player's whisper that turns the group down. Only plain
+-- refusals: "sorry", "full" or "нет" there mostly come with a wish to be
+-- invited again ("sorry was afk", "are you full?").
+local INVITE_REFUSALS = { "no thanks", "no thx", "no ty", "nvm", "not interested", "not looking", "found a group",
+    "found group", "found another", "nein danke", "no gracias", "нет спасибо" }
+local BARE_NO = { ["no"] = true, ["nope"] = true, ["nah"] = true, ["нет"] = true, ["nein"] = true }
+
+function Replies.refusesInvite(text)
+    if type(text) ~= "string" then
+        return false
+    end
+    local lower = string.lower(text)
+    if anyWord(words(lower), YES_WORDS) then
+        return false
+    end
+    for _, phrase in ipairs(INVITE_REFUSALS) do
+        if contains(lower, phrase) then
+            return true
+        end
+    end
+    local only = string.match(lower, "^[%s%p]*([^%s%p]+)[%s%p]*$")
+    return only ~= nil and BARE_NO[only] == true
+end
+
 ns.Replies = Replies
 return Replies

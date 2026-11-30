@@ -92,6 +92,9 @@ function Queues.leaveOthers(source)
     if source ~= ns.bgEngine then
         ns.BgFinder.cancel()
     end
+    if source ~= ns.engine then
+        ns.Filler.stop(true)
+    end
 end
 
 -- Called with every event of a queue's engine.

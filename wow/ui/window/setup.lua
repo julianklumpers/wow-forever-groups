@@ -231,6 +231,13 @@ function W.layoutHeaderLooking(header, subject)
     end
 end
 
+-- Too big for the queue (its parties hold at most four, one tank, one
+-- healer), a party looking for a group of ten fills the rest from the
+-- Group Finder only.
+function W.fillsOnly(members)
+    return ns.Raid.isOn() and (#members > ns.Config.MAX_PREMADE or not Protocol.validateParty(members))
+end
+
 function W.collectMembers()
     local roles = W.selectedRoles()
     if not roles then
@@ -251,9 +258,7 @@ function W.collectMembers()
                 class = member.classToken }
         end
     end
-    -- Too big for the queue (its parties hold at most four), a party looking
-    -- for a group of ten fills the rest from the Group Finder only.
-    if #members > ns.Config.MAX_PREMADE and ns.Raid.isOn() then
+    if W.fillsOnly(members) then
         if not ns.Filler.missingFor(members, ns.GroupSize.RAID) then
             return nil, ERRORS["roles do not fit a group of ten"]
         end

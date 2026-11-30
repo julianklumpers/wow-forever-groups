@@ -265,8 +265,11 @@ local function readResult(id, areasOf, field)
         return nil, "no roles"
     end
     -- WoW's places left are a party's (or ten of each role) for a group of
-    -- ten (/fgp ubrs, 2026-11-30): there they follow from who is in it.
+    -- ten (/fgp ubrs, 2026-11-30): there they follow from who is in it. A
+    -- party listed for a dungeon of five too is a party until it has six.
     local raid = field == "dungeons" and ns.GroupSize.forDungeons(areas) == ns.GroupSize.RAID
+        and (ns.GroupSize.forDungeons(ns.GroupSize.apart(areas)) == ns.GroupSize.RAID
+            or (tonumber(info.numMembers) or 1) > 5)
     local remaining
     if (info.numMembers or 1) > 1 then
         local counts = call("GetSearchResultMemberCounts", id)

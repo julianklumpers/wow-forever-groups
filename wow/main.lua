@@ -201,6 +201,14 @@ local function sameDungeons(a, b)
     return true
 end
 
+-- Whether the Group Finder invites leave the queue's party nothing to look
+-- for: its five places are taken, or a group of ten's invites (two tanks)
+-- do not fit a party of five.
+local function invitesFillQueue(members, reserved)
+    return #members + #reserved >= 5
+        or (reserved ~= "" and ns.Protocol.validateParty(members) and not ns.Protocol.validateParty(members, reserved))
+end
+
 -- Back into the queue, at the old place, once a Group Finder invite that
 -- made the group "full" was declined or timed out.
 local function unpark()
@@ -218,12 +226,12 @@ local function unpark()
         roles = ns.RoleSync.expected(ns.selfName) or ns.charDb.lastRoles or "D",
     }
     local members = queuedParty({ members = { me } })
-    if not members or #members + #Filler.reservedRoles() >= 5 then
+    if not members or invitesFillQueue(members, Filler.reservedRoles()) then
         return
     end
     local saved = parked
     if ns.join(members, saved.dungeons, saved.joinedAt) then
-        Log.info("A spot opened up again; you are back in the queue at your old place.")
+        Log.detail("A spot opened up again; you are back in the queue at your old place.")
     end
 end
 
@@ -235,7 +243,10 @@ local function syncEntry()
     if not entry then
         syncPending = false
         unpark()
-        return
+        entry = engine and engine.myEntry
+        if not entry then
+            return
+        end
     end
     if ns.BgFinder.isRecruiting() then
         -- Its recruits are for a battleground; Find group leaves this queue.
@@ -262,9 +273,10 @@ local function syncEntry()
         return
     end
     local reserved = Filler.reservedRoles()
-    if #members + #reserved >= 5 then
+    if invitesFillQueue(members, reserved) then
         parked = { dungeons = chosenDungeons or entry.dungeons, joinedAt = entry.joinedAt }
-        leaveQueue("The Group Finder is filling the last spots, so you left the queue for now.")
+        engine:leave("auto")
+        Log.detail("The Group Finder is filling the last spots, so you left the queue for now.")
         return
     end
     local dungeon = Filler.dungeon()
@@ -342,11 +354,6 @@ local function onRosterUpdate()
     Window.refresh()
 end
 
-local PROPOSAL_RESULTS = {
-    requeued = "Not everyone accepted. You keep your place in the queue.",
-    removed = "You did not accept in time and left the queue.",
-}
-
 local eventHandlers = {
     queueJoined = function()
         persistQueue()
@@ -373,8 +380,10 @@ local eventHandlers = {
         end
         if data.result == "removed" and data.reason == "declined" then
             Log.info("You declined and left the queue.")
-        elseif PROPOSAL_RESULTS[data.result] then
-            Log.info(PROPOSAL_RESULTS[data.result])
+        elseif data.result == "requeued" then
+            Log.info("Not everyone accepted. You keep your place in the queue.")
+        elseif data.result == "removed" then
+            Log.info("You did not accept in time and left the queue.")
         end
     end,
     groupFormed = function(data)

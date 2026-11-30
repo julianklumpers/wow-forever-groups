@@ -71,6 +71,43 @@ describe("whisper invites while building a group", function()
         assert.are.equal(2, invites)
     end)
 
+    it("does not invite a declined Group Finder player again who whispers that they don't want to come", function()
+        local world, tank = building()
+        world:advance(3)
+        assert.is_true(invited(tank, "Listed Heal"))
+        tank:system("Listed Heal declines your group invitation.")
+        world:advance(1)
+        tank:whisperFrom("Listed Heal", "no thanks, sorry", "PRIEST")
+        world:advance(5)
+        local invites = 0
+        for _, name in ipairs(tank.invites) do
+            if name == "Listed Heal" then
+                invites = invites + 1
+            end
+        end
+        assert.are.equal(1, invites)
+        assert.are.equal(1, #repliesTo(tank, "Listed Heal"))
+    end)
+
+    local willing = { "sorry declined by accident", "sorry was afk", "are you full?", "lo siento, estaba afk" }
+    for _, text in ipairs(willing) do
+        it("invites a declined Group Finder player once more who whispers \"" .. text .. "\"", function()
+            local world, tank = building()
+            world:advance(3)
+            tank:system("Listed Heal declines your group invitation.")
+            world:advance(1)
+            tank:whisperFrom("Listed Heal", text, "PRIEST")
+            world:advance(5)
+            local invites = 0
+            for _, name in ipairs(tank.invites) do
+                if name == "Listed Heal" then
+                    invites = invites + 1
+                end
+            end
+            assert.are.equal(2, invites)
+        end)
+    end
+
     it("invites a player once more who was in a group at the first invite and whispers after leaving it", function()
         local world = World.new()
         local tank = world:addClient("Tanky Mctank", { level = 20 })

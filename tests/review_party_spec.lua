@@ -34,7 +34,7 @@ describe("party changes while filling", function()
         world:advance(6)
         local entry = tank.ns.engine.myEntry
         assert.is_not_nil(entry)
-        assert.is_true(tank:said("back in the queue at your old place"))
+        assert.is_true(tank:logged("back in the queue at your old place"))
     end)
 
     local function reload(world, client)

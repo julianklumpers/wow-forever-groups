@@ -62,3 +62,19 @@ describe("reading a leader's answer", function()
         assert.is_nil(Replies.classify("fullmetal"))
     end)
 end)
+
+describe("reading an invited player's whisper", function()
+    it("reads plain refusals", function()
+        for _, text in ipairs({ "no thanks, sorry", "nvm", "No.", "nope", "found a group already", "нет",
+            "nein danke" }) do
+            assert.is_true(Replies.refusesInvite(text), text)
+        end
+    end)
+
+    it("does not read an apology, a question or a wish to come as a refusal", function()
+        for _, text in ipairs({ "sorry was afk", "sry misclicked", "are you full?", "нет инвайта",
+            "lo siento, estaba afk", "sorry didnt get inv", "no inv?", "heal here" }) do
+            assert.is_false(Replies.refusesInvite(text), text)
+        end
+    end)
+end)

@@ -274,6 +274,87 @@ describe("the battleground queue", function()
     end)
 end)
 
+describe("Find group for a battleground and the dungeon filler at once", function()
+    local function listBoth(world)
+        for i = 1, 4 do
+            world:list("Bg Player" .. i, "D", 920, 22)
+        end
+        world:list("Dm Heal", "H", 799, 25, 300)
+        for i = 1, 3 do
+            world:list("Dm Dps" .. i, "D", 799, 25, 300)
+        end
+    end
+
+    local function findBgGroup(client)
+        client:slash("/dq")
+        client:click("Button", "Battlegrounds")
+        client:click("CheckButton", "Tank")
+        client:click("Button", "Party (5)")
+        client:click("Button", "Lead")
+        client:click("Button", "CREATE GROUP")
+    end
+
+    local function invitedFrom(client, prefix)
+        local list = {}
+        for _, name in ipairs(client.invites) do
+            if string.find(name, "^" .. prefix) then
+                list[#list + 1] = name
+            end
+        end
+        return list
+    end
+
+    it("stops the dungeon filler once a battleground recruit joins", function()
+        local world = World.new()
+        listBoth(world)
+        local client = world:addClient("Solo Player", { level = 25 })
+        world:advance(CONNECT)
+        findBgGroup(client)
+        world:advance(2)
+        assert.are.equal(4, #client.invites)
+        client.ns.charDb.wantsLead = true
+        client:slash("/dq join tank dm")
+        world:advance(20)
+        assert.is_true(client.ns.Filler.isActive())
+        client:joins(client.invites[1])
+        world:advance(1)
+        assert.is_false(client.ns.Filler.isActive())
+        for i = 2, 4 do
+            client:system(client.invites[i] .. " declines your group invitation.")
+        end
+        for _ = 1, 4 do
+            client:press("W")
+            world:advance(4)
+        end
+        assert.are.same({}, invitedFrom(client, "Dm "))
+    end)
+
+    it("stops Find group for a battleground once a dungeon recruit joins", function()
+        local world = World.new()
+        listBoth(world)
+        local client = world:addClient("Solo Player", { level = 25 })
+        world:advance(CONNECT)
+        client.ns.charDb.wantsLead = true
+        client:slash("/dq join tank dm")
+        world:advance(20)
+        assert.are.equal(4, #client.invites)
+        findBgGroup(client)
+        world:advance(2)
+        assert.is_true(client.ns.BgFinder.isActive())
+        client:joins("Dm Heal")
+        world:advance(2)
+        assert.is_false(client.ns.BgFinder.isActive())
+        for i = 1, 3 do
+            client:system("Dm Dps" .. i .. " declines your group invitation.")
+        end
+        for _ = 1, 4 do
+            client:press("W")
+            world:advance(4)
+        end
+        assert.are.same({}, invitedFrom(client, "Bg "))
+    end)
+end)
+
 describe("the battleground queue after a /reload", function()
     it("keeps the place", function()
         local world = World.new()

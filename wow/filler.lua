@@ -708,12 +708,16 @@ end
 -- then, whispers ("didnt get inv", "inv"): they may be invited once more,
 -- as when they list again (reopen). Returns whether they are let back in.
 -- One still in a group may say so ("sorry, in a group" reads as a join
--- word), so that invite does not use up their once.
+-- word), so that invite does not use up their once. A refusal ("no
+-- thanks") lets back only one who was in a group.
 local LET_BACK = { noanswer = true, away = true, declined = true, grouped = true }
 
-function Filler.letBack(name)
+function Filler.letBack(name, text)
     local out = state and state.outcomes[name]
     if not out or out.again or state.pending[name] or not state.exclude[name] or not LET_BACK[out.kind] then
+        return false
+    end
+    if out.kind ~= "grouped" and ns.Replies.refusesInvite(text) then
         return false
     end
     state.exclude[name], state.late[name] = nil, nil
@@ -1158,6 +1162,9 @@ local function checkJoins()
                     Widgets.roleName(role))
             end
         end
+    end
+    if found then
+        ns.BgFinder.cancel()
     end
     return found
 end

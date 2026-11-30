@@ -554,8 +554,9 @@ function Engine:handleOwnInvolvement(proposal)
         self:acceptProposalForMe(proposal)
         return
     end
-    local wins = Election.proposalWins(proposal, current, self:sinceOf(proposal.matchmaker),
-        self:sinceOf(current.matchmaker))
+    -- After our Yes the others may already have formed the current one.
+    local wins = current.answers[self.name] ~= "Y" and Election.proposalWins(proposal, current,
+        self:sinceOf(proposal.matchmaker), self:sinceOf(current.matchmaker))
     if wins then
         self:sendAnswer(current, "C")
         self:emit("proposalEnded", { key = current.key, result = "superseded" })
