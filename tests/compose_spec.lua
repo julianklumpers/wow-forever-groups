@@ -261,4 +261,21 @@ describe("matchmaking with a leader's class wishes", function()
         assert.are.equal(3, #group.members)
         assert.are.equal("HD", group.missing)
     end)
+
+    it("seats the players of a group of ten on its healer-or-DPS place only when no other place of the role is left",
+        function()
+        local roles = { "T", "T", "H", "H", "D", "D", "D", "D", "D", "D" }
+        local masks = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
+        local people = { { name = "Lead", role = "D", class = "MAGE" } }
+        local coming = { { name = "Next", role = "D", class = "ROGUE" } }
+        local seat = Compose.seat(masks, people, coming, roles, 5)
+        assert.are.equal(6, seat.seats[1])
+        assert.are.equal(7, seat.coming[1])
+        local full = {}
+        for i = 1, 5 do
+            full[i] = { name = "Dps " .. i, role = "D", class = "MAGE" }
+        end
+        seat = Compose.seat(masks, people, full, roles, 5)
+        assert.are.equal(5, seat.coming[5])
+    end)
 end)

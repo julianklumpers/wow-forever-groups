@@ -37,6 +37,17 @@ describe("dungeon quests", function()
         assert.are.equal(1, client:find("CheckButton", "Wailing Caverns").inLog)
         assert.are.equal(0, client:find("CheckButton", "Ruins of Lordaeron").inLog)
     end)
+
+    it("counts a quest the quest data ties to a dungeon under any header, also a step of its chain", function()
+        local world = World.new()
+        local client = world:addClient("Solo Player", { level = 33, class = "SHAMAN", questLog = {
+            { "Shaman", true }, { "Elemental Aid", nil, 79360 },
+            { "Thunder Bluff", true }, { "Going, Going, Guano!", nil, 1109 }, { "Call of Water", nil, 1530 },
+        } })
+        world:advance(12)
+        assert.are.same({ "Elemental Aid", "Going, Going, Guano!" }, client.ns.Quests.forDungeon("12"))
+        assert.are.same({ [79360] = true, [1109] = true }, client.ns.QuestShare.mineFor("12"))
+    end)
 end)
 
 describe("dungeon entrances", function()

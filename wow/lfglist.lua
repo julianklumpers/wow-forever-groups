@@ -264,17 +264,25 @@ local function readResult(id, areasOf, field)
     elseif roles == "" then
         return nil, "no roles"
     end
+    -- WoW's places left are a party's (or ten of each role) for a group of
+    -- ten (/fgp ubrs, 2026-11-30): there they follow from who is in it.
+    local raid = field == "dungeons" and ns.GroupSize.forDungeons(areas) == ns.GroupSize.RAID
     local remaining
     if (info.numMembers or 1) > 1 then
         local counts = call("GetSearchResultMemberCounts", id)
         if type(counts) == "table" and not isSecret(counts) then
             remaining = {}
+            local present = {}
             for role, key in pairs({ T = "TANK", H = "HEALER", D = "DAMAGER" }) do
+                present[role] = tonumber(counts[key]) or 0
                 local left = counts[key .. "_REMAINING"]
                 if type(left) ~= "number" then
-                    left = EXPECTED[role] - (tonumber(counts[key]) or 0)
+                    left = EXPECTED[role] - present[role]
                 end
                 remaining[role] = math.max(0, left)
+            end
+            if raid then
+                remaining = ns.GroupSize.open(ns.GroupSize.RAID, present)
             end
         end
     end
@@ -282,7 +290,7 @@ local function readResult(id, areasOf, field)
     local memberInfo
     if (info.numMembers or 1) > 1 then
         memberInfo = {}
-        for i = 1, math.min(info.numMembers, 5) do
+        for i = 1, math.min(info.numMembers, raid and ns.GroupSize.RAID.size or 5) do
             local member = call("GetSearchResultPlayerInfo", id, i)
             local memberClass = type(member) == "table" and member.classFilename
             if type(memberClass) == "string" and not isSecret(memberClass) and not isSecret(member.assignedRole)
@@ -850,10 +858,17 @@ end
 
 -- With one role looked for, alone, the server returns only groups with a
 -- place for it (and every solo player): WoW's advanced filter, which needs
--- the activities' groups. nil when that cannot be built.
+-- the activities' groups. nil when that cannot be built, and for a group of
+-- ten, whose places left WoW counts as a party's (/fgp ubrs, 2026-11-30).
 local function roleFilter(activities)
     if not ns.Party or ns.Party.state() ~= "solo" then
         return nil
+    end
+    for _, activity in ipairs(activities) do
+        local dungeon = ns.Dungeons.byActivity[activity]
+        if dungeon and ns.GroupSize.forDungeon(dungeon.id) == ns.GroupSize.RAID then
+            return nil
+        end
     end
     local entry = ns.engine and ns.engine.myEntry
     local roles = (entry and entry.members[1].roles) or (ns.charDb and ns.charDb.lastRoles)

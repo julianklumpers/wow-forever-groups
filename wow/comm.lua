@@ -36,14 +36,34 @@ local RETRY_WAITS = { 30, 60, 120, 300 }
 local HANDSHAKE_RETRY = 10
 local HANDSHAKE_ATTEMPTS = 5
 local RECENT_EVENTS = 10
+-- Every message we put on the channel comes back to us, normally within a
+-- second. One that has not after ECHO_WAIT gets a second one after it; when
+-- that one does not come back either, the channel is dead for us. Kept short:
+-- until then the player misses proposals, and spoils them for the others.
+local ECHO_WAIT = 8
+local ECHO_CHECK = 2
+local RECOVER_WAITS = { 10, 120, 300 }
+local GROUP_PROBE_DELAY = 3
+-- An echo this late is journaled (at most once a minute): how close a
+-- laggy channel comes to the 2 x ECHO_WAIT that counts as dead.
+local SLOW_ECHO = 3
+local SLOW_NOTE_EVERY = 60
 
+-- Seen on Forever (2026-11-29): a group invite can move the invited player to
+-- the leader's server ("the world around you was refreshed"). From then on
+-- the channel delivers nothing to or from that player, not even its own
+-- messages, and no notice says so; joining again is answered with
+-- INVALID_NAME or YOU_LEFT. Logging out and in fixes it, /reload does not.
+local MOVED = ns.Locale.mark("WoW moved you to another server; log out to the character screen and back in "
+    .. "(/reload does not help)")
 local REFUSALS = ns.Locale.mark({
     WRONG_PASSWORD = "wrong password",
     BANNED = "you are banned from it",
     WRONG_FACTION = "it belongs to the other faction",
-    INVALID_NAME = "WoW refused the channel's name",
     THROTTLED = "WoW limits joining channels right now",
 })
+REFUSALS.INVALID_NAME = MOVED
+REFUSALS.YOU_LEFT = MOVED
 local NO_ANSWER = ns.Locale.mark("WoW did not answer")
 
 local channelId
@@ -51,12 +71,19 @@ local joining = false
 local failure
 local attempts, failures = 0, 0
 local refusal, warnedReason
+-- A join warning went to the chat, so "connected again" is worth saying.
+local warned = false
 local connectedAt
 local events = {}
 local handshakeText
 local handshakeAttempts = 0
 local callbacks = {}
 local lastSentAt
+local unconfirmedSince, probedAt
+local dead = false
+local recoveries = 0
+local deadSince, lastEchoAt, groupChangedAt, groupProbeAt
+local slowNotedAt, slowEchoes = -math.huge, 0
 local dev = {}
 --@do-not-package@
 -- The developer copy (a symlink, tested before a release) never tells the old
@@ -100,7 +127,19 @@ local function remember(fmt, ...)
     if #events > RECENT_EVENTS then
         table.remove(events, 1)
     end
-    Log.debug("channel: %s", string.format(fmt, ...))
+    ns.ChannelLog.note(fmt, ...)
+end
+
+local function ago(at)
+    return at and string.format("%d s ago", GetTime() - at) or "never"
+end
+
+local function groupText()
+    if not IsInGroup() then
+        return "solo"
+    end
+    return string.format("in a group of %d (changed %s)", GetNumGroupMembers and GetNumGroupMembers() or 0,
+        ago(groupChangedAt))
 end
 
 local function result(code)
@@ -130,13 +169,18 @@ local function isVersionPing(text)
 end
 
 local function transmit(text)
-    if not channelId then
-        return "blocked"
-    end
     if C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then
         return "blocked"
     end
-    local ok, code = pcall(C_ChatInfo.SendAddonMessage, Comm.PREFIX, text, "CHANNEL", tostring(channelId))
+    if not channelId then
+        return "blocked"
+    end
+    local ok, code
+    if dev.dead then
+        ok, code = true, 0
+    else
+        ok, code = pcall(C_ChatInfo.SendAddonMessage, Comm.PREFIX, text, "CHANNEL", tostring(channelId))
+    end
     local outcome = ok and result(code) or "retry"
     if outcome ~= "ok" then
         Log.debug("-> %s [%s, %s]", text, outcome, ok and ("code " .. tostring(code)) or tostring(code))
@@ -145,6 +189,7 @@ local function transmit(text)
     end
     if outcome == "ok" then
         lastSentAt = GetServerTime()
+        unconfirmedSince = unconfirmedSince or GetTime()
     end
     return outcome
 end
@@ -228,8 +273,95 @@ local function randomNonce()
     return table.concat(chars)
 end
 
-local function handshake()
+-- Leaves the channel and joins it again, without a word in the chat: asking
+-- players to log out and in does not get them to do it. From the second time
+-- the connection status says what happened.
+local function channelDead(why)
+    unconfirmedSince, probedAt = nil, nil
+    if not dead then
+        deadSince = GetTime()
+    end
+    dead = true
+    recoveries = recoveries + 1
+    local wait = RECOVER_WAITS[math.min(recoveries, #RECOVER_WAITS)]
+    remember("dead (%s); leaving it, joining again in %d s; last echo %s, %s", why, wait, ago(lastEchoAt),
+        groupText())
+    if recoveries > 1 then
+        failure = MOVED
+    end
+    channelId = nil
+    if type(LeaveChannelByName) == "function" then
+        pcall(LeaveChannelByName, Comm.CHANNEL)
+    end
+    C_Timer.After(wait, Comm.join)
+end
+
+local function echoed()
+    local now = GetTime()
+    if unconfirmedSince and now - unconfirmedSince >= SLOW_ECHO then
+        slowEchoes = slowEchoes + 1
+        if now - slowNotedAt >= SLOW_NOTE_EVERY then
+            remember("slow echo: %.1f s (%d slow since the last note)", now - unconfirmedSince, slowEchoes)
+            slowNotedAt, slowEchoes = now, 0
+        end
+    end
+    if groupProbeAt and not dead then
+        remember("our messages still come back %.1f s after the group change", now - groupProbeAt)
+    end
+    unconfirmedSince, probedAt, groupProbeAt, lastEchoAt = nil, nil, nil, now
+    if not dead then
+        return
+    end
+    remember("our messages come through again after %d s (%d rounds)", now - (deadSince or now), recoveries)
+    dead, recoveries = false, 0
+    failure, warnedReason = nil, nil
+    if warned then
+        warned = false
+        Log.info("Connected to the Forever Groups channel again.")
+    end
+end
+
+function Comm.isDead()
+    return dead
+end
+
+-- Forever Groups starts without the channel (the Group Finder and the party
+-- work without it), under the name WoW gives: so far always the one the
+-- channel shows.
+local function startAnyway(why)
     if Comm.selfName then
+        return
+    end
+    local name = ns.Party.unitName("player")
+    if name then
+        Comm.selfName = name
+        remember("%s; going on as '%s'", why, name)
+        callbacks.onReady(name)
+    end
+end
+
+local function checkEcho()
+    if not channelId or not Comm.selfName or not unconfirmedSince or ns.Demo.isOn() then
+        return
+    end
+    -- A boss fight's lockdown holds our messages and may hide the echo.
+    if C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then
+        return
+    end
+    local now = GetTime()
+    if now - unconfirmedSince < ECHO_WAIT then
+        return
+    end
+    if not probedAt then
+        probedAt = now
+        ns.Version.announce()
+    elseif now - probedAt >= ECHO_WAIT then
+        channelDead("our own messages do not come back")
+    end
+end
+
+local function handshake()
+    if Comm.selfName or not channelId then
         return
     end
     -- A boss fight's lockdown holds every send: no answer is no failure then.
@@ -239,8 +371,8 @@ local function handshake()
     end
     handshakeAttempts = handshakeAttempts + 1
     if handshakeAttempts > HANDSHAKE_ATTEMPTS then
-        failure = ns.Locale.mark("no answer on the channel; try /reload")
-        Log.warn("Could not reach the Forever Groups channel. Try /reload.")
+        startAnyway("no answer to the handshake")
+        channelDead("no answer to the handshake")
         return
     end
     handshakeText = Protocol.encode({ kind = "sync", nonce = randomNonce() })
@@ -262,8 +394,16 @@ local function joinFailed()
     local wait = RETRY_WAITS[math.min(failures, #RETRY_WAITS)]
     failure = string.format(ns.L["could not join the channel: %s"], ns.L[reason])
     remember("not joined after attempt %d (%s); next try in %d s", attempts, reason, wait)
-    if failures == 1 or reason ~= warnedReason then
-        warnedReason = reason
+    if reason == MOVED then
+        if not dead then
+            deadSince = GetTime()
+        end
+        dead = true
+        startAnyway("the channel refuses us")
+    end
+    -- A moved player is only told in the connection status (see channelDead).
+    if reason ~= warnedReason and reason ~= MOVED then
+        warnedReason, warned = reason, true
         if ns.Features.groupFinder() then
             Log.warn("Could not join the Forever Groups channel: %s. Trying again in %s. Until then Forever Groups "
                 .. "works through WoW's Group Finder only.", ns.L[reason], ns.Widgets.formatTime(wait))
@@ -283,12 +423,17 @@ local function pollJoined(attempt)
         connectedAt = GetTime()
         hideChannel()
         remember("joined as /%d (attempt %d)", id, attempts)
-        if failures > 0 then
-            Log.info("Connected to the Forever Groups channel again.")
+        failures, refusal, handshakeAttempts = 0, nil, 0
+        if not dead then
+            if warned then
+                Log.info("Connected to the Forever Groups channel again.")
+            end
+            failure, warnedReason, warned = nil, nil, false
         end
-        failures, failure, refusal, warnedReason = 0, nil, nil, nil
         if not Comm.selfName then
             handshake()
+        elseif dead then
+            ns.Version.announce()
         end
         if ns.ChannelGuard then
             ns.ChannelGuard.onJoined()
@@ -410,7 +555,7 @@ local function onAddonMessage(prefix, text, chatType, sender, _, _, _, channelNa
     if prefix ~= Comm.PREFIX or type(text) ~= "string" or type(sender) ~= "string" then
         return
     end
-    if chatType == "PARTY" then
+    if chatType == "PARTY" or chatType == "RAID" then
         if Comm.selfName and sender ~= Comm.selfName and not isSecret(text) and not isSecret(sender)
             and allowed(sender) then
             Log.debug("<- party %s: %s", sender, text)
@@ -421,12 +566,13 @@ local function onAddonMessage(prefix, text, chatType, sender, _, _, _, channelNa
     if chatType ~= "CHANNEL" then
         return
     end
-    if isSecret(text) or isSecret(sender) or not isOurChannel(channelName) then
+    if isSecret(text) or isSecret(sender) or not isOurChannel(channelName) or dev.dead then
         return
     end
     if not Comm.selfName then
         if text == handshakeText then
             Comm.selfName = sender
+            echoed()
             failure = nil
             Log.debug("handshake: I am '%s'", sender)
             if ns.ChannelGuard then
@@ -437,7 +583,11 @@ local function onAddonMessage(prefix, text, chatType, sender, _, _, _, channelNa
         end
         return
     end
-    if sender == Comm.selfName or not allowed(sender) then
+    if sender == Comm.selfName then
+        echoed()
+        return
+    end
+    if not allowed(sender) then
         return
     end
     if not isVersionPing(text) then
@@ -457,6 +607,8 @@ local function onChannelNotice(text, player, _, _, player2, _, _, _, baseName)
     elseif text == "YOU_LEFT" and channelId then
         channelId = nil
         C_Timer.After(JOIN_DELAY, Comm.join)
+    elseif text == "INVALID_NAME" and channelId then
+        channelDead("WoW: INVALID_NAME")
     end
 end
 
@@ -468,6 +620,13 @@ local function onChannelUserNotice(text, player, _, _, player2, _, _, _, baseNam
     end
     remember("WoW: %s%s%s", text, player and player ~= "" and (" " .. tostring(player)) or "",
         player2 and player2 ~= "" and (" / " .. tostring(player2)) or "")
+    -- Forever sent INVALID_NAME as this event (2026-11-29: logged, but not
+    -- taken as a refusal, while only CHAT_MSG_CHANNEL_NOTICE was checked).
+    if REFUSALS[text] and joining then
+        refusal = REFUSALS[text]
+    elseif text == "INVALID_NAME" and channelId then
+        channelDead("WoW: INVALID_NAME")
+    end
     if ns.ChannelGuard then
         ns.ChannelGuard.onNotice(text, player)
     end
@@ -484,6 +643,18 @@ end
 
 -- { state = "connected"|"connecting"|"paused"|"sending"|"failed", text, detail }
 function Comm.connection()
+    -- Cut off (a server move): Forever Groups goes on through the Group
+    -- Finder, so the bar does not say "Not connected" (user's choice); the
+    -- detail says what happened.
+    if dead and ns.Features.groupFinder() then
+        return { state = "connected", text = ns.Locale.mark("Connected"),
+            detail = ns.Locale.mark("WoW cut you off from the Forever Groups channel (it moved you to another "
+                .. "server). Groups come from WoW's Group Finder until it is back, at the latest after your next "
+                .. "login.") }
+    end
+    if dead then
+        return { state = "failed", text = ns.Locale.mark("Not connected"), detail = ns.L[MOVED] }
+    end
     if failure then
         local detail = ns.L[failure]
         if ns.Features.groupFinder() then
@@ -517,7 +688,7 @@ function Comm.sendParty(text)
     if not IsInGroup() or (C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown()) then
         return false
     end
-    local ok, code = pcall(C_ChatInfo.SendAddonMessage, Comm.PREFIX, text, "PARTY")
+    local ok, code = pcall(C_ChatInfo.SendAddonMessage, Comm.PREFIX, text, ns.Party.chatType())
     local line = text .. " [" .. (ok and tostring(code) or "error") .. "]"
     if not (dev.skipPartyLog and dev.skipPartyLog(line)) then
         Log.debug("-> party %s", line)
@@ -549,8 +720,53 @@ function Comm.init(onReady, onMessage, onParty, onFlood)
     ns.on("CHAT_MSG_CHANNEL_NOTICE_USER", onChannelUserNotice)
 end
 
-function Comm.start()
-    C_Timer.After(JOIN_DELAY, Comm.join)
+-- Joining or leaving a group is when WoW may move the player, and an idle
+-- client sends only every few minutes: a message soon after shows whether
+-- ours still come back.
+local inGroup
+local function onRosterUpdate()
+    local now = IsInGroup() == true
+    if inGroup ~= nil and now ~= inGroup then
+        groupChangedAt = GetTime()
+        remember(now and "joined a group of %d" or "left the group", GetNumGroupMembers and GetNumGroupMembers() or 0)
+        C_Timer.After(GROUP_PROBE_DELAY, function()
+            if channelId and Comm.selfName and not ns.Demo.isOn() then
+                groupProbeAt = GetTime()
+                ns.Version.announce()
+            end
+        end)
+    end
+    inGroup = now
 end
+
+function Comm.start()
+    remember("start: version %s, %s", tostring(ns.Version.mine()), groupText())
+    C_Timer.After(JOIN_DELAY, Comm.join)
+    C_Timer.NewTicker(ECHO_CHECK, function()
+        checkEcho()
+    end)
+    ns.on("GROUP_ROSTER_UPDATE", onRosterUpdate)
+    onRosterUpdate()
+    -- Whether a server move comes with a loading screen is not known yet.
+    ns.on("PLAYER_ENTERING_WORLD", function(isLogin, isReload)
+        remember("entering the world (%s), %s", isLogin and "login" or (isReload and "reload" or "loading screen"),
+            groupText())
+    end)
+end
+
+--@do-not-package@
+-- Developer copy only: "/fg chandead" makes the channel act dead for this
+-- client (nothing sent, nothing heard, as after WoW moved the player) and
+-- back, to see the detection and the status in game.
+function Comm.devCommand(name)
+    if name ~= "chandead" then
+        return false
+    end
+    dev.dead = not dev.dead
+    remember("/fg chandead: %s", dev.dead and "acting dead" or "normal again")
+    print("Forever Groups (dev): channel " .. (dev.dead and "acts dead now" or "normal again") .. ".")
+    return true
+end
+--@end-do-not-package@
 
 ns.Comm = Comm

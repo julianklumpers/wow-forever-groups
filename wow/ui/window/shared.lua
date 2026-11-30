@@ -11,7 +11,7 @@ ns.WindowParts = W
 
 W.CLASS_REASON = ns.Locale.mark("Your class cannot play this role.")
 
--- The main window (DS.size, 1400 x 900): a left column with the roles,
+-- The main window (DS.size, 1400 x 875, 16:10): a left column with the roles,
 -- the middle column scrolling what a tab chooses, and Who is looking on the
 -- right. The parts lay out in the middle column's content, which is WIDTH
 -- wide: PAD is its left margin, RIGHT the right one, CONTENT the width
@@ -48,6 +48,19 @@ function W.columns(count, gap, width, left)
     end
     return list
 end
+
+-- count places in rows of five, each row over the content box like
+-- W.columns: { { x, width, row } }, row counted from 0.
+function W.placeColumns(count, gap, width, left)
+    local perRow = math.max(1, math.min(count, W.PLACES_PER_ROW))
+    local columns = W.columns(perRow, gap, width, left)
+    local list = {}
+    for i = 1, count do
+        local column = columns[(i - 1) % perRow + 1]
+        list[i] = { x = column.x, width = column.width, row = math.floor((i - 1) / perRow) }
+    end
+    return list
+end
 W.CHECK_INSET = 2
 W.CELL_WIDTH, W.CELL_HEIGHT = W.CONTENT / 2, 23
 W.DETAIL_LIMIT, W.DETAIL_HEIGHT = 10, 24
@@ -77,6 +90,9 @@ W.questRows = {}
 W.MAX_QUEST_ROWS = 10
 W.TAB_WIDTH = 151
 W.SLOT_ROLES = { "T", "H", "D", "D", "D" }
+-- A group of ten shows its places in rows of five (one row per raid group).
+W.MAX_PLACES = 10
+W.PLACES_PER_ROW = 5
 W.slots = {}
 W.showOthers = false
 
@@ -84,6 +100,8 @@ W.ERRORS = ns.Locale.mark({
     ["role composition does not fit a group"] =
         "These roles cannot make one group (1 tank, 1 healer, 3 DPS). Add a role or change one.",
     ["too many members"] = "A party of five is already a full group.",
+    ["roles do not fit a group of ten"] =
+        "These roles cannot make one group of ten (2 tanks, 2 healers, 5 DPS and a healer or DPS). Change a role.",
 })
 
 function W.selectedRoles()

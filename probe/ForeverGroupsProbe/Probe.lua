@@ -3963,6 +3963,64 @@ function Extra.lockWatch()
     end)
 end
 
+-- /fgp ubrs: what the client says about a 10-player dungeon. Where the
+-- player is (instance type, size, raid or party), then a Group Finder search
+-- for Upper Blackrock Spire whose results log each listing's members and
+-- its places left per role.
+Extra.UBRS = 837
+
+function Extra.ubrs()
+    log("INFO", "ubrs: GetInstanceInfo -> %s", showAll(GetInstanceInfo()))
+    log("INFO", "ubrs: IsInRaid %s, IsInGroup %s, GetNumGroupMembers %s, UnitIsGroupLeader %s, zone %s, map %s",
+        show(IsInRaid()), show(IsInGroup()), show(GetNumGroupMembers()), show(UnitIsGroupLeader("player")),
+        show(_G.GetRealZoneText()), show(C_Map.GetBestMapForUnit("player")))
+    local _, info = lfgCall("GetActivityInfoTable", Extra.UBRS)
+    log("INFO", "ubrs: activity %s -> %s", show(Extra.UBRS), dumpTable(info))
+    Extra.ubrsAt = GetTime()
+    if not Extra.ubrsFrame then
+        Extra.ubrsFrame = CreateFrame("Frame")
+        Extra.ubrsFrame:RegisterEvent("LFG_LIST_SEARCH_RESULTS_RECEIVED")
+        Extra.ubrsFrame:SetScript("OnEvent", Extra.checkUbrs)
+    end
+    local ok, err = lfgCall("Search", 2, 0, 0, nil, false, nil, { Extra.UBRS })
+    log(ok and "INFO" or "FAIL", "ubrs: Search for activity %s -> %s; results follow", show(Extra.UBRS),
+        ok and "called" or show(err))
+end
+
+function Extra.checkUbrs()
+    if not Extra.ubrsAt or GetTime() - Extra.ubrsAt > 15 then
+        return
+    end
+    Extra.ubrsAt = nil
+    local ok, _, results = pcall(C_LFGList.GetSearchResults)
+    local solo, groups, shownSolo = 0, 0, 0
+    for _, id in ipairs(ok and type(results) == "table" and results or {}) do
+        local _, info = lfgCall("GetSearchResultInfo", id)
+        local forUbrs = false
+        for _, activity in ipairs(type(info) == "table" and info.activityIDs or {}) do
+            forUbrs = forUbrs or activity == Extra.UBRS
+        end
+        local members = forUbrs and tonumber(info.numMembers) or 0
+        if forUbrs and members <= 1 then
+            solo = solo + 1
+        elseif forUbrs then
+            groups = groups + 1
+        end
+        if forUbrs and (members > 1 or shownSolo < 2) then
+            shownSolo = shownSolo + (members <= 1 and 1 or 0)
+            local _, counts = lfgCall("GetSearchResultMemberCounts", id)
+            log("RECV", "ubrs: listing %s leader %s, %s members, counts %s", show(id), show(info.leaderName),
+                show(members), dumpTable(counts))
+            for member = 1, math.min(members, 10) do
+                local _, player = lfgCall("GetSearchResultPlayerInfo", id, member)
+                log("RECV", "ubrs:   member %d %s", member, dumpTable(player))
+            end
+        end
+    end
+    log("RECV", "ubrs: %d Upper Blackrock Spire listings: %d solo, %d groups (all groups and 2 solo shown); %d results",
+        solo + groups, solo, groups, ok and type(results) == "table" and #results or 0)
+end
+
 function Extra.lockDisplayIndex()
     for i = 1, (GetNumDisplayChannels and GetNumDisplayChannels() or 0) do
         local name = GetChannelDisplayInfo(i)
@@ -5146,6 +5204,8 @@ local COMMANDS = {
         Extra.zoneGraph },
     { "invitewatch", "[minutes] what becomes of party invites: messages, events, party size (default 5 min)",
         Extra.inviteWatch },
+    { "ubrs", "Upper Blackrock Spire: where you are (raid or party), its Group Finder listings and places per role",
+        Extra.ubrs },
     { "raid", "as party leader outside an instance: turn the party into a raid and back, from a timer", cmdRaid },
     { "rescind", "[Name] [expire] invite your target (or Name), take it back on a key press after 5 s", cmdRescind },
     { "autoaccept", "[off] accept the next party invite by itself, without a click (10 min)", cmdAutoAccept },

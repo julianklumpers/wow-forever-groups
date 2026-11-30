@@ -146,6 +146,24 @@ function DungeonQuests.list(wanted, player)
     return list
 end
 
+-- The dungeons a quest in the log is for under the data: the dungeon's quest
+-- itself, or a step of its chain (a class quest's step may send the player
+-- there while sitting under the class's header in the log).
+function DungeonQuests.dungeonsOf(id)
+    local list, seen = {}, {}
+    for _, quest in ipairs(data.quests) do
+        local hit = quest.id == id
+        for _, stepId in ipairs(quest.chain or {}) do
+            hit = hit or stepId == id
+        end
+        if hit and not seen[quest.dungeon] then
+            seen[quest.dungeon] = true
+            list[#list + 1] = quest.dungeon
+        end
+    end
+    return list
+end
+
 -- Where to go for an entry: the open chain step's giver, else the quest's.
 -- Returns { giver, starter, map, x, y, inside }.
 function DungeonQuests.place(entry)

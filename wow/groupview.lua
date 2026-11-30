@@ -12,7 +12,6 @@ local Log = ns.Log
 local GroupView = {}
 
 local LETTER = { TANK = "T", HEALER = "H", DAMAGER = "D" }
-local SLOT_ORDER = { "T", "H", "D", "D", "D" }
 local JOIN_TIMEOUT = 180
 local MAX_AGE = 3 * 3600
 
@@ -49,6 +48,16 @@ function GroupView.track(dungeon, playstyles)
     if playstyles and #playstyles > 0 then
         context.playstyles = playstyles
     end
+end
+
+-- The same group goes on to another dungeon (or the same one again): it is
+-- followed for that one from now on, and complete as it is.
+function GroupView.goOn(dungeon)
+    setContext({ dungeon = dungeon, announced = false, startedAt = GetServerTime(), led = true, joined = true,
+        next = true })
+    ns.Entrances.request(dungeon)
+    ns.QuestGroup.startDungeon(dungeon)
+    GroupView.check()
 end
 
 function GroupView.playstyles()
@@ -160,10 +169,25 @@ local function roleOf(unit, name)
     return assigned or ns.RoleSync.expected(name) or ns.Filler.roleOf(name)
 end
 
--- The player first, then the party: { { name, role, classToken, unit } }.
+-- The followed group's layout (core/groupsize.lua): five, or ten for a
+-- dungeon of ten.
+function GroupView.layout()
+    return ns.GroupSize.forDungeon(context and context.dungeon)
+end
+
+local function groupUnits()
+    local units = { "player" }
+    for _, unit in ipairs(Party.units()) do
+        units[#units + 1] = unit
+    end
+    return units
+end
+
+-- The player first, then the party (or the raid): { { name, role,
+-- classToken, unit } }.
 function GroupView.members()
     local members = {}
-    for _, unit in ipairs({ "player", "party1", "party2", "party3", "party4" }) do
+    for _, unit in ipairs(groupUnits()) do
         if unit == "player" or UnitExists(unit) then
             local name = Party.unitName(unit)
             if name then
@@ -175,21 +199,24 @@ function GroupView.members()
     return members
 end
 
--- { members = { { name, role } }, slots = { { role, name } x5 }, open = "D" }
+-- { members = { { name, role } }, slots = { { role, name } x5 (x10) },
+-- open = "D" }
 function GroupView.composition()
     local members = GroupView.members()
+    local layout = GroupView.layout()
     -- Every member in the place of their own role (two tanks show as two
-    -- tanks), then the open places: the roles a group of one tank, one
-    -- healer and three DPS still lacks, as far as places are left. A member
-    -- without a known role takes a place that is lacking.
+    -- tanks), then the open places: the roles the group's layout still
+    -- lacks, as far as places are left. A member without a known role takes
+    -- a place that is lacking.
     local lacking, counts = {}, { T = 0, H = 0, D = 0 }
     for _, member in ipairs(members) do
         if counts[member.role] then
             counts[member.role] = counts[member.role] + 1
         end
     end
+    local open = ns.GroupSize.open(layout, counts, ns.Filler.flex())
     for _, role in ipairs({ "T", "H", "D" }) do
-        for _ = counts[role] + 1, ns.Config.SLOTS[role] do
+        for _ = 1, open[role] do
             lacking[#lacking + 1] = role
         end
     end
@@ -203,16 +230,16 @@ function GroupView.composition()
         placed[#placed + 1] = { role = role, name = member.name, classToken = member.classToken, unit = member.unit,
             index = i }
     end
-    local open = ""
+    local openText = ""
     for _, role in ipairs(lacking) do
-        if #placed < #SLOT_ORDER then
+        if #placed < layout.size then
             placed[#placed + 1] = { role = role, index = #members + #placed + 1 }
-            open = open .. role
+            openText = openText .. role
         end
     end
-    while #placed < #SLOT_ORDER do
+    while #placed < layout.size do
         placed[#placed + 1] = { role = "D", index = #members + #placed + 1 }
-        open = open .. "D"
+        openText = openText .. "D"
     end
     -- Tank, healer, DPS, whether a place is taken or open; within a role the
     -- members come first.
@@ -226,7 +253,7 @@ function GroupView.composition()
     for _, slot in ipairs(placed) do
         slots[#slots + 1] = { role = slot.role, name = slot.name, classToken = slot.classToken, unit = slot.unit }
     end
-    return { members = members, slots = slots, open = open }
+    return { members = members, slots = slots, open = openText }
 end
 
 local function describeOpen(open)
@@ -244,9 +271,10 @@ function GroupView.status()
     end
     local composition = GroupView.composition()
     local count = #composition.members
+    local size = GroupView.layout().size
     local name = Dungeons.name(context.dungeon)
     local status = {
-        slots = composition.slots, complete = count >= 5, count = count, dungeon = context.dungeon,
+        slots = composition.slots, complete = count >= size, count = count, size = size, dungeon = context.dungeon,
         playstyles = context.playstyles or {}, openText = describeOpen(composition.open),
         inside = context.entered == true,
     }
@@ -259,7 +287,7 @@ function GroupView.status()
     if status.complete then
         status.text = name .. "  ·  " .. (status.run or L["group complete"])
     else
-        status.text = string.format(L["%s  ·  %d/5  ·  open: %s"], name, count, status.openText)
+        status.text = string.format(L["%s  ·  %d/%d  ·  open: %s"], name, count, size, status.openText)
         if status.run then
             status.text = status.text .. "  ·  " .. status.run
         end
@@ -267,7 +295,7 @@ function GroupView.status()
     if run and run.dungeon == context.dungeon and run.total and run.total > 0 then
         status.progress = math.min(run.kills, run.total) / run.total
     elseif not status.inside then
-        status.progress = math.min(count, 5) / 5
+        status.progress = math.min(count, size) / size
     end
     return status
 end
@@ -288,19 +316,25 @@ end
 -- party met already, so nothing is said in party chat.
 local function announce(again)
     local dungeon = groupName()
-    local text = "Group complete! " .. dungeon
+    local goingOn = context.next == true
+    local text = string.format(goingOn and L["Next: %s"] or L["Group complete! %s"], dungeon)
     if RaidNotice_AddMessage and RaidWarningFrame then
         pcall(RaidNotice_AddMessage, RaidWarningFrame, text, ChatTypeInfo and ChatTypeInfo.RAID_WARNING)
     end
     if PlaySound and not ns.db.noSound then
         pcall(PlaySound, SOUNDKIT and SOUNDKIT.READY_CHECK or 8960)
     end
-    Log.info("Your group for %s is complete.", dungeon)
+    if goingOn then
+        Log.info("Your group goes on to %s.", dungeon)
+    else
+        Log.info("Your group for %s is complete.", dungeon)
+    end
     if not IsInInstance() and not ns.Entrances.setWaypoint(context.dungeon) then
         ns.Entrances.request(context.dungeon)
     end
     local lockdown = C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown()
-    local announcement = ns.Messages.text("partyComplete", { dungeon = Dungeons.englishName(context.dungeon) })
+    local announcement = ns.Messages.text(goingOn and "partyNext" or "partyComplete",
+        { dungeon = Dungeons.englishName(context.dungeon) })
     if Party.state() ~= "leader" then
         Log.debug("no party chat for the complete group: not the leader")
     elseif again then
@@ -340,20 +374,21 @@ function GroupView.check()
         return
     end
     local count = #GroupView.composition().members
+    local size = GroupView.layout().size
     if count >= 2 then
         context.joined = true
     end
     local wasComplete = context.complete
-    if count >= 5 then
+    if count >= size then
         context.complete = true
     end
     if context.entered then
         return
     end
-    if count >= 5 and not context.announced then
+    if count >= size and not context.announced then
         context.announced = true
         announce(wasComplete)
-    elseif count < 5 then
+    elseif count < size then
         context.announced = false
     end
 end

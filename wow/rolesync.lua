@@ -233,8 +233,8 @@ function RoleSync.apply()
     claimTicked()
     claimOwn()
     local units = { "player" }
-    for i = 1, 4 do
-        units[#units + 1] = "party" .. i
+    for _, unit in ipairs(Party.units()) do
+        units[#units + 1] = unit
     end
     local now = GetTime()
     for _, unit in ipairs(units) do
@@ -353,8 +353,7 @@ end
 
 -- Whether a name (as WoW's role event gives it) is the party's leader.
 local function isLeaderName(name)
-    for i = 1, 4 do
-        local unit = "party" .. i
+    for _, unit in ipairs(Party.units()) do
         if UnitIsGroupLeader(unit) and sameName(Party.unitName(unit), name) then
             return true
         end
@@ -364,8 +363,8 @@ end
 
 -- The full name of the party member a role event names, or nil.
 local function memberNamed(name)
-    for i = 1, 4 do
-        local full = Party.unitName("party" .. i)
+    for _, unit in ipairs(Party.units()) do
+        local full = Party.unitName(unit)
         if sameName(full, name) then
             return full
         end

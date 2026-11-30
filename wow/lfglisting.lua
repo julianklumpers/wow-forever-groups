@@ -185,7 +185,46 @@ local function applicantMember(id)
     return { name = a, level = level, tank = tank, healer = healer, damage = damage, class = class }
 end
 
+-- Applicants to a questing listing: each one who fits (QuestFinder.takeApplicant)
+-- is invited, with the whisper that names the quest.
+local function checkQuestApplicants()
+    local ok, ids = call("GetApplicants")
+    if not ok or type(ids) ~= "table" then
+        return
+    end
+    for _, id in ipairs(ids) do
+        local infoOk, info = call("GetApplicantInfo", id)
+        local member = applicantMember(id)
+        local readable = infoOk and type(info) == "table" and not ns.isSecret(info.applicationStatus)
+            and not ns.isSecret(info.numMembers) and member and not ns.isSecret(member.name)
+        if readable and info.applicationStatus == "applied" and (info.numMembers or 1) == 1 and not handled[id]
+            and type(member.name) == "string" then
+            local class = not ns.isSecret(member.class) and member.class or nil
+            local roles = (member.tank and "T" or "") .. (member.healer and "H" or "") .. (member.damage and "D" or "")
+            if type(class) == "string" then
+                roles = ns.Classes.filter(roles, class) or ""
+            end
+            local role, quest = ns.QuestFinder.takeApplicant({ name = member.name, roles = roles,
+                classToken = class, level = tonumber(member.level) })
+            if role then
+                handled[id] = true
+                local name, title = member.name, quest.title
+                Input.queue("applicant:" .. id, "invite applicant " .. name, function()
+                    C_LFGList.InviteApplicant(id)
+                    Log.info("Invited %s, who applied to your group, for %s.", name, title)
+                end)
+            end
+        end
+    end
+end
+
 function Listing.checkApplicants()
+    if ours and string.find(listedKey or "", "^quest:") then
+        if ns.Features.fill() then
+            checkQuestApplicants()
+        end
+        return
+    end
     if not ours or not ns.Filler.isActive() or not string.find(listedKey or "", "^dungeon:") then
         return
     end

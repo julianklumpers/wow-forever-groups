@@ -11,7 +11,6 @@ local PAD = W.PAD
 local GREEN = W.GREEN
 local GOLD = W.GOLD
 local CONNECTION_COLORS = W.CONNECTION_COLORS
-local SLOT_ROLES = W.SLOT_ROLES
 local SLOT_GAP = W.SPACE.s
 local ACTION_HEIGHT = ns.DS.size.smallButton
 local ui = W.ui
@@ -39,16 +38,18 @@ function W.dungeonStatus(state)
     end
     if state ~= "solo" then
         local size = #ns.GroupView.composition().members
+        local full = ns.Raid.size()
         local run = ns.Run.isInside() and ns.Run.current()
-        if size >= 5 then
-            return { title = "Your party is complete (5/5)", color = GREEN, lead = state == "leader",
+        if size >= full then
+            return { title = string.format(L["Your party is complete (%d/%d)"], size, full), color = GREEN,
+                lead = state == "leader",
                 subtitle = run and (Dungeons.name(run.dungeon) .. ": " .. ns.Run.describe(run)) or "No need to queue." }
         end
         -- The leader sees the party under "Your party", where it is built.
         if state == "leader" then
             return { color = GOLD }
         end
-        return { title = string.format(L["Your party: %d/5"], size),
+        return { title = string.format(L["Your party: %d/%d"], size, full),
             subtitle = "Your party leader queues for the group.", color = GOLD }
     end
     return { color = GOLD }
@@ -151,7 +152,7 @@ function W.queuedComposition(entry)
     local members = Roles.withReserved(entry.members, entry.reserved)
     local _, assignment = ns.Filler.missingFor(members)
     local places = {}
-    for i, role in ipairs(SLOT_ROLES) do
+    for i, role in ipairs(ns.PartyCompose.roles()) do
         places[i] = { role = role }
     end
     for i, member in ipairs(members) do
@@ -282,7 +283,7 @@ local function placeRows(places, roleInfo, choosing)
         local fixed = ns.PartyCompose.fixed()
         local masks = ns.PartyCompose.settings().masks
         local openByRole = {}
-        for slot, role in ipairs(ns.Compose.SLOT_ROLES) do
+        for slot, role in ipairs(ns.PartyCompose.roles()) do
             if not fixed[slot] then
                 openByRole[role] = openByRole[role] or {}
                 table.insert(openByRole[role], slot)
@@ -330,7 +331,7 @@ W.placeRows = placeRows
 local function groupLine(content, facts)
     local group = content.group
     local parts = { group.complete and L["Group complete"]
-        or string.format(L["%d/5, open: %s"], group.count, group.openText) }
+        or string.format(L["%d/%d, open: %s"], group.count, group.size or 5, group.openText) }
     local styles = ns.Playstyle.describe(group.playstyles, " / ")
     if styles then
         parts[#parts + 1] = styles
@@ -433,7 +434,12 @@ function W.layoutStatus(y, tab, state, options)
     end
     if places then
         y = y - W.SPACE.xs
-        for i, column in ipairs(W.columns(#slots, SLOT_GAP)) do
+        local columns = W.placeColumns(math.min(#rows, #slots), SLOT_GAP)
+        for i = #columns + 1, #slots do
+            slots[i]:Hide()
+            W.closeClassCard(slots[i])
+        end
+        for i, column in ipairs(columns) do
             local slot = slots[i]
             W.paintPlace(slot, rows[i], { width = column.width, layout = layout, editable = rows[i].wishSlot ~= nil })
             slot.roleInfo = rows[i].roleInfo
@@ -443,10 +449,11 @@ function W.layoutStatus(y, tab, state, options)
             if not slot.wishSlot then
                 W.closeClassCard(slot)
             end
-            W.place(slot, column.x, y)
+            W.place(slot, column.x, y - column.row * (W.PLACE_HEIGHT + SLOT_GAP))
             slot:Show()
         end
-        y = y - W.PLACE_HEIGHT - W.SPACE.m
+        local rowCount = #columns > 0 and columns[#columns].row + 1 or 1
+        y = y - rowCount * W.PLACE_HEIGHT - (rowCount - 1) * SLOT_GAP - W.SPACE.m
     else
         for _, slot in ipairs(slots) do
             slot:Hide()
@@ -653,7 +660,7 @@ function W.buildStatus()
     end)
     -- While the leader sets up the party: the roles each member is queued
     -- for, and where they come from.
-    for i = 1, #SLOT_ROLES do
+    for i = 1, W.MAX_PLACES do
         -- An open place of a run its leader may fill again: the classes for
         -- the replacement, kept as the party's class choices.
         local slot = W.newClassCard(frame, function(self)

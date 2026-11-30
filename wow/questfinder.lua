@@ -164,9 +164,11 @@ local function whisper(name, text)
     return ns.Whispers.sendIfAllowed(name, text)
 end
 
-local function invite(listing, key, role, quest)
+-- Holds a place for a player about to be invited (by name, or as an
+-- applicant to our listing) and tells them what for.
+local function hold(listing, key, role, quest)
     tried[listing.name] = true
-    invited[listing.name] = { role = role, at = GetTime(), key = key }
+    invited[listing.name] = { role = role, at = GetTime(), key = key, class = listing.classToken }
     if not focus then
         local current = entry()
         chosen = current and { unpack(current.dungeons) } or nil
@@ -174,19 +176,23 @@ local function invite(listing, key, role, quest)
     end
     focus = key
     local _, size = ns.QuestMatch.parse(key)
-    whisper(listing.name, ns.Messages.text("questInvite", {
-        quest = quest.title, zone = quest.zone, size = size, spec = ns.Spec.myLabel(),
-    }))
+    local values = { quest = quest.title, about = ns.Quests.aboutText(quest, size), zone = quest.zone, size = size,
+        level = quest.level, spec = ns.Spec.myLabel() }
+    whisper(listing.name, ns.Messages.text("questInvite", ns.Quests.withLink(values, quest)))
+end
+
+local function invite(listing, key, role, quest)
+    hold(listing, key, role, quest)
     ns.Invites.send(listing.name, "quests")
     Log.detail("Invited %s from the Group Finder for %s.", listing.name, quest.title)
 end
 
 local function askLeader(listing, quest)
     local role = ns.LfgPick.askRole(entry().members[1].roles, listing.remaining)
-    local sent = whisper(listing.leader, ns.Messages.text("questAsk", {
+    local sent = whisper(listing.leader, ns.Messages.text("questAsk", ns.Quests.withLink({
         level = ns.Party.playerLevel(), spec = ns.Spec.myLabel(role), role = ns.Widgets.describeRolesEnglish(role),
         quest = quest.title,
-    }))
+    }, quest)))
     if not sent then
         return
     end
@@ -298,14 +304,21 @@ function QuestFinder.onResults()
         end
         if open > 0 then
             local taken = takenRoles(current)
-            local picked, skipped = 0, {}
+            local picked, skipped, otherClass = 0, {}, {}
             local range = levelRange(quest)
+            local wishes = ns.QuestCompose.isBuilder()
             for _, listing in ipairs(ns.Features.fill() and listings or {}) do
                 local candidate = listing.solo and hasZone(listing, quest.zone) and not tried[listing.name]
                     and listing.name ~= ns.selfName and not inParty(listing.name)
                 local fits = candidate and ns.Levels.fits(range, listing.level)
                 if candidate and not fits then
                     skipped[#skipped + 1] = string.format("%s %s", listing.name, tostring(listing.level))
+                end
+                -- The leader's class wishes for the places still open.
+                if fits and picked < open and wishes
+                    and not ns.QuestCompose.allowsNext(listing.classToken) then
+                    fits = false
+                    otherClass[#otherClass + 1] = string.format("%s %s", listing.name, tostring(listing.classToken))
                 end
                 local role = fits and roleFor(listing.roles, taken)
                 if role and picked < open then
@@ -315,6 +328,9 @@ function QuestFinder.onResults()
                 end
             end
             logLevelSkips(quest, range, skipped)
+            if #otherClass > 0 then
+                Log.debug("questing: not a class you chose for %s: %s", quest.title, table.concat(otherClass, ", "))
+            end
             if picked > 0 then
                 updateEntry(key)
                 return
@@ -361,6 +377,45 @@ function QuestFinder.openRoles()
     end
     local taken = takenRoles(current)
     return (taken.T == 0 and "T" or "") .. (taken.H == 0 and "H" or "") .. "D"
+end
+
+-- A player who applied to our questing listing ({ name, roles, classToken,
+-- level }): the role they get when they fit like a listed player (a place
+-- open, the quest's level, the leader's class wishes), with their place
+-- held and the whisper sent; the caller invites them (InviteApplicant).
+-- Else nil, and why is logged.
+function QuestFinder.takeApplicant(applicant)
+    local current = entry()
+    local key = current and (focus or current.dungeons[1])
+    local quest = key and questFor(key)
+    if not quest or invited[applicant.name] or inParty(applicant.name) then
+        return nil
+    end
+    local _, size = ns.QuestMatch.parse(key)
+    local why
+    local range = levelRange(quest)
+    if size - #current.members - #(current.reserved or "") <= 0 then
+        why = "no place open"
+    elseif current.lacking and current.lacking[key] then
+        why = "nobody in the party has the quest to share"
+    elseif not ns.Levels.fits(range, applicant.level) then
+        why = string.format("level %s outside %d-%d", tostring(applicant.level), range.min, range.max)
+    elseif ns.QuestCompose.isBuilder() and not ns.QuestCompose.allowsNext(applicant.classToken) then
+        why = string.format("%s is not a class you chose", tostring(applicant.classToken))
+    end
+    local role = not why and roleFor(applicant.roles, takenRoles(current))
+    if not role then
+        local text = string.format("questing: applicant %s not invited for %s: %s", applicant.name, quest.title,
+            why or "no role")
+        if not loggedSkips[text] then
+            loggedSkips[text] = true
+            Log.debug("%s", text)
+        end
+        return nil
+    end
+    hold(applicant, key, role, quest)
+    updateEntry(key)
+    return role, quest
 end
 
 -- Invites a player who whispered about our listing, like a listed player.
@@ -412,6 +467,16 @@ function QuestFinder.pendingRoles()
     return pendingRoles()
 end
 
+-- The players invited and not in the party yet: { { name, class } }, the
+-- class nil where not known.
+function QuestFinder.coming()
+    local list = {}
+    for name, pending in pairs(invited) do
+        list[#list + 1] = { name = name, class = pending.class }
+    end
+    return list
+end
+
 function QuestFinder.focus()
     return focus
 end
@@ -428,20 +493,20 @@ function QuestFinder.request(listing, roles, wanted)
         keys[#keys + 1] = key
     end
     table.sort(keys)
-    local subject
+    local subject, asked
     for _, key in ipairs(keys) do
         local quest = questFor(key)
         if quest and hasZone(listing, quest.zone) then
-            subject = quest.title
+            subject, asked = quest.title, quest
             break
         end
     end
     subject = subject or (listing.zones and listing.zones[1]) or "your group"
     local role = ns.LfgPick.askRole(roles or "D", listing.remaining)
-    local sent = whisper(listing.leader, ns.Messages.text("questAsk", {
-        level = ns.Party.playerLevel(), spec = ns.Spec.myLabel(role), role = ns.Widgets.describeRolesEnglish(role),
-        quest = subject,
-    }))
+    local values = { level = ns.Party.playerLevel(), spec = ns.Spec.myLabel(role),
+        role = ns.Widgets.describeRolesEnglish(role), quest = subject }
+    local sent = whisper(listing.leader, ns.Messages.text("questAsk",
+        asked and ns.Quests.withLink(values, asked) or values))
     if not sent then
         Log.debug("asking %s failed: the whisper did not go out", listing.leader)
         return

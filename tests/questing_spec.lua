@@ -244,6 +244,7 @@ describe("questing with a party", function()
         world:advance(12)
         leader.party, leader.isLeader = { "Pal Player" }, true
         leader.roles["Pal Player"] = "HEALER"
+        leader.ns.charDb.questCompose = { closed = { [4] = true, [5] = true } }
         for _, client in ipairs({ leader, solo }) do
             client:slash("/dq")
             client:click("Button", "Quests")
@@ -261,6 +262,33 @@ describe("questing with a party", function()
         assert.are.same({ "Solo Player" }, leader.invites)
     end)
 
+    it("opens as many places as the quests suggest; the leader adds or closes more, the size goes out in the keys",
+        function()
+        local world = World.new()
+        local client = world:addClient("Solo Player", { level = 20, questLog = questLog() })
+        world:advance(12)
+        client.ns.charDb.wantsLeadQuests = true
+        client:slash("/dq")
+        client:click("Button", "Quests")
+        client:click("CheckButton", "DPS")
+        local QuestCompose = client.ns.QuestCompose
+        assert.is_not_nil(client:findText("^Your party$"))
+        assert.is_not_nil(client:findText("^4 players  ·  Your quests suggest 3%-4 players$"))
+        assert.is_not_nil(client:findText("^Add a place$"))
+        QuestCompose.setClasses(5, {})
+        client.ns.Window.refresh()
+        assert.is_not_nil(client:findText("^5 players  ·  Your quests suggest 3%-4 players$"))
+        QuestCompose.setClosed(5, true)
+        QuestCompose.setClosed(4, true)
+        assert.is_false(QuestCompose.setClosed(1, true))
+        client.ns.Window.refresh()
+        assert.is_not_nil(client:findText("^3 players  ·  Your quests suggest 3%-4 players$"))
+        client:click("Button", "CREATE GROUP")
+        local keys = client.ns.questEngine.myEntry.dungeons
+        table.sort(keys)
+        assert.are.same({ "176-3", "300-3" }, keys)
+    end)
+
     it("steps out of a proposal made for the old party when someone leaves", function()
         local world = World.new()
         local leader = world:addClient("Lead Player", { level = 20, questLog = questLog() })
@@ -268,6 +296,7 @@ describe("questing with a party", function()
         world:advance(12)
         leader.party, leader.isLeader = { "Pal Player" }, true
         leader.roles["Pal Player"] = "HEALER"
+        leader.ns.charDb.questCompose = { closed = { [4] = true, [5] = true } }
         for _, client in ipairs({ leader, solo }) do
             client:slash("/dq")
             client:click("Button", "Quests")
@@ -505,7 +534,12 @@ describe("a formed questing group", function()
         end
         assert.are.same({ You = "ready to turn in", ["Bbb Player"] = "0/1", ["Ccc Player"] = "started" }, lines)
         assert.is_not_nil(a:findText("^READY TO TURN IN$"))
-        assert.is_not_nil(a:findText("^Questing group: Hogger"))
+        local panel = a.ns.WindowParts.ui.groupPanel
+        assert.are.equal("Hogger", panel.dungeon:GetText())
+        assert.is_not_nil(a:findText("^Your group$"))
+        assert.is_not_nil(a:findText("^0 of 1 done$"))
+        assert.is_not_nil(a:findText("^Has the quest$"))
+        assert.are.equal("3 of 3", panel.count.text.text)
         assert.is_nil(a:find("Button", "Dungeons", a:frame("ForeverGroupsFrame")))
 
         assert.is_truthy(a.ns.Status.current().text:find("^Questing: Hogger"))
@@ -515,10 +549,26 @@ describe("a formed questing group", function()
         assert.is_false(a.ns.db.progressExpanded)
         a:slash("/fg progress")
         assert.is_not_nil(a:findText("^READY TO TURN IN$"))
-        a:click("Button", "Quest progress »")
-        assert.is_false(a.ns.ProgressWindow.isShown())
-        a:click("Button", "Quest progress »")
-        assert.is_true(a.ns.ProgressWindow.isShown())
+    end)
+
+    it("names in the window who lacks the group's quest, with Share quest", function()
+        local world, clients = formed(function(list)
+            for _, client in ipairs(list) do
+                client.ns.db.noAutoShareQuests = true
+            end
+            list[2].questLog = {}
+            list[2]:fire("QUEST_LOG_UPDATE")
+        end)
+        local a = clients[1]
+        for _, client in ipairs(clients) do
+            client:fire("GROUP_ROSTER_UPDATE")
+            client:fire("QUEST_LOG_UPDATE")
+        end
+        world:advance(3)
+        a.ns.Window.refresh()
+        assert.is_not_nil(a:findText("^Needs the quest$"))
+        assert.is_not_nil(a:findText("^Bbb Player lacks the quest%.$"))
+        assert.is_not_nil(a:find("Button", "Share quest"))
     end)
 
     it("does not ask when a shared quest is abandoned", function()
@@ -655,8 +705,9 @@ describe("the questing queue and WoW's Group Finder", function()
         world:list("Other Zone", "D", WESTFALL, 20, 400)
         world:list("Dungeon Dps", "D", 799, 20, 500)
         local client = queued(world)
-        assert.are.same({ "Zone Dps", "Zone Tank" }, whispered(client,
-            "^%[Forever Groups%] Inviting you for Hogger %(Elwynn Forest, group of 3%)%. I can share the quest%.$"))
+        assert.are.same({ "Zone Dps", "Zone Tank" }, whispered(client, "^%[Forever Groups%] Inviting you for "
+            .. "|cffffff00|Hquest:176:20|h%[Hogger%]|h|r %(elite, Elwynn Forest, group of 3%)%. "
+            .. "I can share the quest%.$"))
         local invites = { unpack(client.invites) }
         table.sort(invites)
         assert.are.same({ "Zone Dps", "Zone Tank" }, invites)
@@ -734,6 +785,75 @@ describe("the questing queue and WoW's Group Finder", function()
         world:advance(1)
         assert.are.same({}, client.invites)
         assert.is_true(client:logged("no Group Finder invites for 176%-3"))
+    end)
+
+    it("invites only the classes a leader chose for the open places", function()
+        local world = World.new()
+        world:list("Zone Mage", "D", ELWYNN, 24, 500)
+        world.listings[#world.listings].class = "MAGE"
+        world:list("Zone Priest", "H", ELWYNN, 24, 300)
+        world.listings[#world.listings].class = "PRIEST"
+        local client = world:addClient("Solo Quester", { level = 24, questLog = {
+            { "Elwynn Forest", true }, { "Hogger", false, 176, GROUP, level = 24 },
+        } })
+        world:advance(30)
+        client.ns.charDb.wantsLeadQuests = true
+        client.ns.charDb.questCompose = { masks = { [2] = client.ns.Compose.maskOf({ "PRIEST" }) },
+            closed = { [3] = true, [4] = true, [5] = true } }
+        client:slash("/dq")
+        client:click("Button", "Quests")
+        client:click("CheckButton", "DPS")
+        client:click("Button", "CREATE GROUP")
+        world:advance(1)
+        assert.are.same({ "Zone Priest" }, client.invites)
+        assert.is_true(client:logged("not a class you chose for Hogger: Zone Mage MAGE"))
+    end)
+
+    it("fills two places with wishes from the same Group Finder results", function()
+        local world = World.new()
+        world:list("Zone Mage", "D", ELWYNN, 24, 500)
+        world.listings[#world.listings].class = "MAGE"
+        world:list("Zone Priest", "H", ELWYNN, 24, 300)
+        world.listings[#world.listings].class = "PRIEST"
+        local client = world:addClient("Solo Quester", { level = 24, questLog = {
+            { "Elwynn Forest", true }, { "Hogger", false, 176, GROUP, level = 24 },
+        } })
+        world:advance(30)
+        local Compose = client.ns.Compose
+        client.ns.charDb.wantsLeadQuests = true
+        client.ns.charDb.questCompose = { masks = { [2] = Compose.maskOf({ "MAGE" }),
+            [3] = Compose.maskOf({ "PRIEST" }) }, closed = { [4] = true, [5] = true } }
+        client:slash("/dq")
+        client:click("Button", "Quests")
+        client:click("CheckButton", "DPS")
+        client:click("Button", "CREATE GROUP")
+        world:advance(1)
+        assert.are.same({ "Zone Mage", "Zone Priest" }, client.invites)
+        assert.is_false(client:logged("not a class you chose"))
+    end)
+
+    it("invites a player who whispers only when the leader's class wishes take their class", function()
+        local world = World.new()
+        local client = world:addClient("Solo Quester", { level = 20, questLog = {
+            { "Elwynn Forest", true }, { "Hogger", false, 176, GROUP },
+        } })
+        world:advance(30)
+        client.ns.charDb.wantsLeadQuests = true
+        client.ns.charDb.questCompose = { masks = { [2] = client.ns.Compose.maskOf({ "PRIEST" }) },
+            closed = { [3] = true, [4] = true, [5] = true } }
+        client:slash("/dq")
+        client:click("Button", "Quests")
+        client:click("CheckButton", "DPS")
+        client:click("Button", "CREATE GROUP")
+        world:advance(2)
+        client:press("W")
+        assert.is_true(client.listed)
+        client:whisperFrom("Whisper Tank", "tank lf group", "WARRIOR")
+        world:advance(1)
+        assert.are.same({}, client.invites)
+        client:whisperFrom("Whisper Priest", "heal lf group", "PRIEST")
+        world:advance(1)
+        assert.are.same({ "Whisper Priest" }, client.invites)
     end)
 
     it("follows the player's own level limit over the quest's level", function()
@@ -939,7 +1059,7 @@ describe("the questing queue and WoW's Group Finder", function()
         world:listGroup("Full Lead", ELWYNN, { T = 0, H = 0, D = 2 }, 300)
         world:listGroup("Group Lead", ELWYNN, { T = 0, H = 1, D = 2 }, 200)
         local client = queued(world)
-        assert.are.same({ "Group Lead" }, whispered(client, "could you invite me for Hogger%?$"))
+        assert.are.same({ "Group Lead" }, whispered(client, "could you invite me for .*%[Hogger%].*%?$"))
         assert.are.same({}, client.invites)
     end)
 
@@ -947,7 +1067,7 @@ describe("the questing queue and WoW's Group Finder", function()
         local world = World.new()
         world:listGroup("Group Lead", ELWYNN, { T = 0, H = 1, D = 2 }, 200)
         local client = queued(world)
-        assert.are.same({ "Group Lead" }, whispered(client, "could you invite me for Hogger%?$"))
+        assert.are.same({ "Group Lead" }, whispered(client, "could you invite me for .*%[Hogger%].*%?$"))
         client:invitedBy("Group Lead")
         assert.are.equal("Group Lead", client.acceptedFrom)
     end)
@@ -956,7 +1076,7 @@ describe("the questing queue and WoW's Group Finder", function()
         local world = World.new()
         world:listGroup("Group Lead", ELWYNN, { T = 0, H = 1, D = 2 }, 200)
         local client = queued(world)
-        assert.are.same({ "Group Lead" }, whispered(client, "could you invite me for Hogger%?$"))
+        assert.are.same({ "Group Lead" }, whispered(client, "could you invite me for .*%[Hogger%].*%?$"))
         local before = #client.whispers
         client:whisperFrom("Group Lead", "sure, you dps?")
         world:advance(1)
@@ -971,7 +1091,7 @@ describe("the questing queue and WoW's Group Finder", function()
         world:listGroup("Other Lead", ELWYNN, { T = 0, H = 1, D = 2 }, 100)
         local client = queued(world)
         world:advance(5)
-        assert.are.equal(1, #whispered(client, "could you invite me for Hogger%?$"))
+        assert.are.equal(1, #whispered(client, "could you invite me for .*%[Hogger%].*%?$"))
     end)
 
     it("asks the next group leader at once when the first whispers no", function()
@@ -979,10 +1099,73 @@ describe("the questing queue and WoW's Group Finder", function()
         world:listGroup("Group Lead", ELWYNN, { T = 0, H = 1, D = 2 }, 200)
         world:listGroup("Other Lead", ELWYNN, { T = 0, H = 1, D = 2 }, 100)
         local client = queued(world)
-        local first = whispered(client, "could you invite me for Hogger%?$")[1]
+        local first = whispered(client, "could you invite me for .*%[Hogger%].*%?$")[1]
         client:whisperFrom(first, "nope, sorry")
         world:advance(1)
-        assert.are.same({ "Group Lead", "Other Lead" }, whispered(client, "could you invite me for Hogger%?$"))
+        assert.are.same({ "Group Lead", "Other Lead" }, whispered(client, "could you invite me for .*%[Hogger%].*%?$"))
+    end)
+
+    it("invites an applicant to its questing listing who fits, telling them the quest", function()
+        local world = World.new()
+        local client = queued(world)
+        world:advance(2)
+        client:press("W")
+        assert.is_true(client.listed)
+        client:applicant("Low Apply", "D", 12)
+        client:applicant("Fit Apply", "T", 20)
+        client:press("W")
+        assert.are.same({ "Fit Apply" }, client.applicantInvites)
+        assert.are.same({ "Fit Apply" }, whispered(client, "Inviting you for .*%[Hogger%]"))
+        assert.are.equal("T", client.ns.questEngine.myEntry.reserved)
+        assert.is_true(client:logged("applicant Low Apply not invited for Hogger: level 12 outside 17%-23"))
+    end)
+
+    it("leaves applicants alone with inviting Group Finder players turned off", function()
+        local world = World.new()
+        local client = queued(world)
+        client.ns.db.noFill = true
+        world:advance(2)
+        client:press("W")
+        assert.is_true(client.listed)
+        client:applicant("Fit Apply", "T", 20)
+        client:press("W")
+        assert.are.same({}, client.applicantInvites)
+        assert.are.same({}, whispered(client, "Inviting you for"))
+    end)
+
+    it("welcomes whoever joins in party chat with the quest, once, also after a /reload", function()
+        local world = World.new()
+        world:list("Zone Tank", "T", ELWYNN, 20, 300)
+        local client = queued(world)
+        assert.are.same({ "Zone Tank" }, client.invites)
+        client.party, client.isLeader = { "Zone Tank" }, true
+        client:fire("GROUP_ROSTER_UPDATE")
+        world:advance(3)
+        local function welcomes()
+            local count = 0
+            for _, w in ipairs(client.whispers) do
+                if w.chatType == "PARTY" and w.text:find("^%[Forever Groups%] Welcome! This group is for "
+                    .. "|cffffff00|Hquest:176:20|h%[Hogger%]|h|r %(elite, Elwynn Forest, group of 3%)%.") then
+                    count = count + 1
+                end
+            end
+            return count
+        end
+        assert.are.equal(1, welcomes())
+        client:fire("GROUP_ROSTER_UPDATE")
+        world:advance(3)
+        assert.are.equal(1, welcomes())
+        local log = client.questLog
+        client = world:addClient("Solo Quester", { level = 20, saved = client:logout(), questLog = log })
+        client.party, client.isLeader = { "Zone Tank" }, true
+        client:fire("GROUP_ROSTER_UPDATE")
+        world:advance(30)
+        assert.is_not_nil(client.ns.QuestQueue.entry())
+        client:fire("GROUP_ROSTER_UPDATE")
+        world:advance(3)
+        for _, w in ipairs(client.whispers) do
+            assert.is_nil(w.text:find("Welcome!", 1, true))
+        end
     end)
 
     it("invites players who whisper about the listed group, while their role is still open", function()
@@ -995,7 +1178,7 @@ describe("the questing queue and WoW's Group Finder", function()
         assert.is_true(client.listed)
         client:whisperFrom("Whisper Tank", "tank lf group")
         assert.are.same({ "Whisper Tank" }, client.invites)
-        assert.are.same({ "Whisper Tank" }, whispered(client, "^%[Forever Groups%] Inviting you for Hogger"))
+        assert.are.same({ "Whisper Tank" }, whispered(client, "^%[Forever Groups%] Inviting you for .*%[Hogger%]"))
         assert.are.equal("T", client.ns.questEngine.myEntry.reserved)
         client:whisperFrom("Second Tank", "tank")
         assert.are.same({ "Second Tank" }, whispered(client, "Sorry, we only need Healer, DPS"))
@@ -1277,7 +1460,8 @@ describe("Who is looking for group quests", function()
                 asked = w.text
             end
         end
-        assert.is_truthy(asked and asked:find("could you invite me for Hogger", 1, true))
+        local link = "|cffffff00|Hquest:176:20|h[Hogger]|h|r"
+        assert.is_truthy(asked and asked:find("could you invite me for " .. link .. "?", 1, true))
         world:advance(2)
         assert.is_true(client.ns.QuestFinder.wasAsked("Zone Group"))
         world:advance(300)

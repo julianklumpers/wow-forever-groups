@@ -78,7 +78,7 @@ local wow_read_globals = {
     "GetNumGroupMembers",
     "GetServerTime",
     "GetTime",
-    "GetPhysicalScreenSize",
+    "GetPhysicalScreenSize", "GetQuestLink",
     "InCombatLockdown",
     "InviteUnit",
     "IsInGroup",

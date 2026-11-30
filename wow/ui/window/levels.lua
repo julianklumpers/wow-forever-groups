@@ -110,8 +110,8 @@ end
 
 -- On the party's title line, at its right: [x] Limit levels [13] to [18].
 -- Returns the leftmost part, for what goes before it.
-function W.layoutLevelsInline(y)
-    local tab = "dungeons"
+function W.layoutLevelsInline(y, tab)
+    tab = tab or "dungeons"
     if not PartyLevels.isBuilder(tab) then
         W.hideLevels()
         return ui.levelsAnchor

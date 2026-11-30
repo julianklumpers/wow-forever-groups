@@ -25,6 +25,7 @@ local BUTTON_HEIGHT = ns.DS.size.buttonHeight
 local LEFT_ROWS = 3
 local LEFT_ROW = 53
 local LEFT_ICON = 28
+local NEXT_HEIGHT = 92
 local FORMING = { title = ns.Locale.mark("Your new group"), state = ns.Locale.mark("Forming"),
     line = ns.Locale.mark("No open group fitted, so Forever Groups is putting one together for you."), look = "gold" }
 
@@ -101,7 +102,7 @@ function W.buildGroupPanel()
     panel.count.text:SetPoint("CENTER")
     panel.line = DS:Text(parent, "small", "")
     panel.cards = {}
-    for i = 1, #W.SLOT_ROLES do
+    for i = 1, W.MAX_PLACES do
         local card = W.newClassCard(parent, function(self)
             return self.wishSlot
         end, function(slot, classes)
@@ -109,7 +110,7 @@ function W.buildGroupPanel()
             ns.PartyLevels.noteStart("dungeons")
             ns.Window.refresh()
         end, true)
-        card.role = W.SLOT_ROLES[i]
+        card.role = W.SLOT_ROLES[i] or "D"
         panel.cards[i] = card
     end
 
@@ -125,7 +126,7 @@ function W.buildGroupPanel()
     there.atCount = DS:Text(there, "smallBold", "")
     DS:SetTextColor(there.atCount, "successText")
     there.bars = {}
-    for i = 1, 5 do
+    for i = 1, W.MAX_PLACES do
         there.bars[i] = there:CreateTexture(nil, "ARTWORK")
         there.bars[i]:SetHeight(4)
     end
@@ -241,7 +242,53 @@ function W.buildGroupPanel()
     DS:SetTextColor(left.none, "textDim")
     left.none:SetPoint("TOPLEFT", left, "TOPLEFT", 16, -44)
     panel.left = left
+
+    -- Next: a complete party of five to nine can go on to a dungeon of ten
+    -- (Lower Blackrock Spire, then Upper with the same entrance).
+    local nextBox = panelBox(parent, "Next")
+    nextBox.text = DS:Text(nextBox, "small", L["Fill your group up to ten from WoW's Group Finder."])
+    DS:SetTextColor(nextBox.text, "textMuted")
+    nextBox.text:SetPoint("TOPLEFT", nextBox.title, "BOTTOMLEFT", 0, -9)
+    nextBox.button = DS:CreateButton(nextBox, "Fill to ten", "secondary", 160, BUTTON_HEIGHT)
+    nextBox.button.label:SetFontObject(DS:GetFont("smallBold"))
+    DS:SetTextColor(nextBox.button.label, "gold")
+    nextBox.button:SetPoint("BOTTOMRIGHT", nextBox, "BOTTOMRIGHT", -16, 16)
+    nextBox.button:SetScript("OnClick", function()
+        W.goOnToRaid(nextBox.dungeon)
+    end)
+    panel.next = nextBox
     W.hideGroupPanel()
+end
+
+-- The dungeon of ten a complete group can go on to: its leader, a group
+-- complete for a dungeon of five (so five to nine players), nothing
+-- searching, a dungeon of ten at the player's level; nil otherwise.
+function W.nextRaid(seek)
+    if seek.kind ~= "complete" or ns.Party.state() ~= "leader" or ns.Filler.isActive()
+        or (ns.engine and ns.engine.myEntry) then
+        return nil
+    end
+    if #ns.GroupView.members() >= ns.GroupSize.RAID.size or (seek.dungeon and W.isRaidDungeon(seek.dungeon)) then
+        return nil
+    end
+    for _, dungeon in ipairs(Dungeons.forLevel(ns.Party.playerLevel())) do
+        if W.isRaidDungeon(dungeon.id) then
+            return dungeon.id
+        end
+    end
+    return nil
+end
+
+-- From a click: the run is over, the dungeon of ten is ticked alone, and
+-- the Group Finder fills the group up to ten.
+function W.goOnToRaid(id)
+    if not id then
+        return
+    end
+    ns.Run.endFollowing()
+    W.keepDungeons({ [id] = true })
+    ns.Window.startFill()
+    ns.Window.refresh()
 end
 
 function W.hideGroupPanel()
@@ -250,13 +297,14 @@ function W.hideGroupPanel()
         return
     end
     for _, widget in ipairs({ panel.header, panel.dungeon, panel.state, panel.count, panel.line, panel.there,
-        panel.quests, panel.progress, panel.left }) do
+        panel.quests, panel.progress, panel.left, panel.next }) do
         widget:Hide()
     end
     for i = 1, #panel.cards do
         panel.cards[i]:Hide()
         W.closeClassCard(panel.cards[i])
     end
+    W.hideQuestPanel()
 end
 
 -- The places' distance and quests from the window's own rows, by name.
@@ -321,9 +369,10 @@ local function paintOpen(card, place, width, leaderFills, classes)
         notes[#notes + 1] = { text = ns.Locale.count(count, "%d fits, far away", "%d fit, far away") .. "\n"
             .. string.format(L["inviting in %s"], Widgets.formatTime(soonest)), color = "levelHard" }
     end
-    local look = { role = place.role, kind = "open", classes = wishes and classes or nil,
+    local look = { role = place.role, roles = place.roles, kind = "open", classes = wishes and classes or nil,
         statusRoom = rowStatusRoom, status = not leaderFills and { text = L["Searching"], color = "gold" } or nil,
-        title = string.format(L["%s wanted"], Widgets.roleName(place.role)), notes = notes }
+        title = string.format(L["%s wanted"], place.roles and Widgets.describeRoles(place.roles)
+            or Widgets.roleName(place.role)), notes = notes }
     if not wishes then
         look.sub, look.subColor = L["Any class"], "textDim"
     elseif #classes == 1 then
@@ -712,6 +761,7 @@ function W.layoutGroupPanel(y, seek, joinedAt)
     local DS = ns.DS
     local panel = ui.groupPanel
     local replacing = seek.kind == "replacing"
+    W.hideQuestPanel()
     local texts = W.groupPanelTexts(seek, joinedAt)
     local look = DS.statusLooks[texts.look]
     panel.header.title:SetText(texts.title)
@@ -746,7 +796,11 @@ function W.layoutGroupPanel(y, seek, joinedAt)
     panel.line:Show()
     y = y - 31
 
-    local columns = W.columns(#panel.cards, CARD_GAP)
+    local columns = W.placeColumns(math.min(#seek.places, #panel.cards), CARD_GAP)
+    for i = #columns + 1, #panel.cards do
+        panel.cards[i]:Hide()
+        W.closeClassCard(panel.cards[i])
+    end
     local extras, layout = extrasByName()
     local leavers = replacing and ns.Run.leavers() or {}
     local leftBy = replacing and leftByPlace(seek.places, leavers) or {}
@@ -758,12 +812,13 @@ function W.layoutGroupPanel(y, seek, joinedAt)
             wishesByRole[free.role] = wishesByRole[free.role] or {}
             table.insert(wishesByRole[free.role], free.mask ~= 0 and ns.Compose.classesOf(free.mask) or {})
         end
-        local height, anyStatus = 0, false
+        local anyStatus, rowHeight = false, {}
         for i, column in ipairs(columns) do
             local place = seek.places[i] or { role = W.SLOT_ROLES[i] }
             local card = panel.cards[i]
             card.sizeWidth = columns[#columns].width
-            card.portraitSize = ns.DS.size.portraitGroup
+            card.portraitSize = #columns > W.PLACES_PER_ROW and ns.DS.size.portraitCompact
+                or ns.DS.size.portraitGroup
             card.role = place.role
             card.wishSlot = nil
             local cardHeight
@@ -782,12 +837,19 @@ function W.layoutGroupPanel(y, seek, joinedAt)
                 Widgets.setEnabled(card, false)
                 card:EnableMouse(false)
             end
-            height = math.max(height, cardHeight)
+            rowHeight[column.row] = math.max(rowHeight[column.row] or 0, cardHeight)
             anyStatus = anyStatus or card.status:IsShown()
-            W.place(card, column.x, y)
-            card:Show()
         end
-        return height, anyStatus
+        local rowTop, top = {}, 0
+        for row = 0, #columns > 0 and columns[#columns].row or 0 do
+            rowTop[row] = top
+            top = top + (rowHeight[row] or 0) + W.SPACE.m
+        end
+        for i, column in ipairs(columns) do
+            W.place(panel.cards[i], column.x, y - rowTop[column.row])
+            panel.cards[i]:Show()
+        end
+        return math.max(0, top - W.SPACE.m), anyStatus
     end
     rowStatusRoom = true
     local height, anyStatus = paintRow()
@@ -796,6 +858,18 @@ function W.layoutGroupPanel(y, seek, joinedAt)
         height = paintRow()
     end
     y = y - height - W.SPACE.l
+
+    local nextRaid = W.nextRaid(seek)
+    panel.next:SetShown(nextRaid ~= nil)
+    if nextRaid then
+        local nextBox = panel.next
+        nextBox.dungeon = nextRaid
+        nextBox.title:SetText(ns.Locale.upper(string.format(L["Next: %s · %d players"], Dungeons.name(nextRaid),
+            ns.GroupSize.RAID.size)))
+        nextBox:SetSize(W.CONTENT, NEXT_HEIGHT)
+        W.place(nextBox, W.PAD, y)
+        y = y - NEXT_HEIGHT - W.SPACE.l
+    end
 
     panel.there:Hide()
     panel.quests:Hide()

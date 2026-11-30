@@ -21,8 +21,8 @@ local GREET_ANSWERS = 10
 -- drop a player.
 local ONLINE_FOR = 390
 -- A party member who sends Forever Groups messages in the party but nothing
--- on our channel this long (after we joined it too) is on another channel:
--- an older version, or WoW splitting channels.
+-- on our channel this long (after we joined it too) is not on it: an older
+-- version, or WoW moved them to another server (see wow/comm.lua).
 local SPLIT_AFTER = 420
 local SPLIT_CHECK = 60
 
@@ -78,9 +78,8 @@ function Presence.checkSplit()
             inPartySince[name] = inPartySince[name] or now
             if now - inPartySince[name] >= SPLIT_AFTER and now - joined >= SPLIT_AFTER and not splitReported[name] then
                 splitReported[name] = true
-                Log.info("%s uses Forever Groups but is not on your channel: you can group, but you won't see each "
-                    .. "other in the queue. An older Forever Groups, or WoW splitting the channel, can cause this.",
-                    name)
+                Log.debug("%s runs Forever Groups but is not on our channel (moved to another server, or an "
+                    .. "older version)", name)
             end
         else
             inPartySince[name] = nil

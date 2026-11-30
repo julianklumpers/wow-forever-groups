@@ -7,7 +7,8 @@ local Log = ns.Log
 
 -- The quests in the player's quest log for each dungeon. WoW's quest log
 -- lists quests under a header per area, and a dungeon's quests sit under the
--- dungeon's name ("Scarlet Monastery" covers all of its wings).
+-- dungeon's name ("Scarlet Monastery" covers all of its wings); a quest the
+-- dungeon quest data ties to a dungeon counts for it under any header.
 local Quests = {}
 
 local byDungeon = {}
@@ -95,7 +96,18 @@ local function refresh()
                 if group then
                     groupQuests[#groupQuests + 1] = group
                 end
+                local dungeons, seen = {}, {}
                 for _, id in ipairs(current) do
+                    seen[id] = true
+                    dungeons[#dungeons + 1] = id
+                end
+                for _, id in ipairs(entry.questID and ns.DungeonQuests.dungeonsOf(entry.questID) or {}) do
+                    if not seen[id] then
+                        seen[id] = true
+                        dungeons[#dungeons + 1] = id
+                    end
+                end
+                for _, id in ipairs(dungeons) do
                     byDungeon[id] = byDungeon[id] or {}
                     table.insert(byDungeon[id], entry.title)
                     entriesByDungeon[id] = entriesByDungeon[id] or {}
@@ -161,6 +173,51 @@ function Quests.titleOf(questId)
     return string.format(L["quest %s"], tostring(questId))
 end
 
+-- The quest as a link players can click in chat (WoW's own GetQuestLink),
+-- or its title when WoW gives none.
+function Quests.linkOf(questId, title)
+    local get = GetQuestLink or (C_QuestLog and C_QuestLog.GetQuestLink)
+    if type(get) == "function" and tonumber(questId) then
+        local ok, link = pcall(get, tonumber(questId))
+        if ok and type(link) == "string" and not ns.isSecret(link) and string.find(link, "|Hquest:", 1, true) then
+            return link
+        end
+    end
+    return title or Quests.titleOf(questId)
+end
+
+-- Message values with the quest as a link, the plain name kept for a
+-- message the link would make too long (Messages.text).
+function Quests.withLink(values, quest)
+    local linked = {}
+    for key, value in pairs(values) do
+        linked[key] = value
+    end
+    linked.quest = Quests.linkOf(quest.questID, values.quest)
+    linked.plain = values
+    return linked
+end
+
+-- What a whisper says about a quest besides its name: "elite, level 24,
+-- The Barrens, group of 3" (English, as every whisper); parts not known are
+-- left out.
+function Quests.aboutText(quest, size)
+    local parts = {}
+    if quest.label ~= "Group" then
+        parts[#parts + 1] = "elite"
+    end
+    if quest.level then
+        parts[#parts + 1] = "level " .. quest.level
+    end
+    if quest.zone then
+        parts[#parts + 1] = quest.zone
+    end
+    if size then
+        parts[#parts + 1] = "group of " .. size
+    end
+    return table.concat(parts, ", ")
+end
+
 -- A map's name ("The Barrens") from its id, or nil.
 function Quests.mapName(map)
     if not (map and C_Map and C_Map.GetMapInfo) then
@@ -189,6 +246,12 @@ function Quests.forKey(key)
         end
     end
     local questId, size = ns.QuestMatch.parse(key)
+    -- A leader's key carries the size they chose ("176-5" for "176-3").
+    for _, quest in ipairs(questId and Quests.groupQuests() or {}) do
+        if tostring(quest.questID) == questId then
+            return quest
+        end
+    end
     local known = questId and ns.GroupQuests.get(questId)
     return known and Quests.fromData(known, size) or nil
 end

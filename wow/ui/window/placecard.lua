@@ -480,6 +480,9 @@ local RING_SHARE, RING_MIN, RING_DIM, EDGE, EDGE_ALPHA = 0.045, 4, 0.55, 2, 0.85
 local INSET_SHARE, INSET_MIN, RIM_ALPHA, SHADOW_ALPHA = 0.05, 4, 0.85, 0.75
 -- The role disc sits on the portrait's bottom edge, half over the ring.
 local BADGE_SHARE, BADGE_MIN, BADGE_ICON = 0.32, 24, 1
+-- Two role badges (a place for either role) sit on the circle this far
+-- apart, either side of its lowest point.
+local BADGE_GAP = 2
 local TITLE_GAP, TITLE_LINE, SUB_LINE, NOTE_GAP, NOTE_LINE = 8, 20, 18, 2, 15
 local PORTRAIT_ICON, PORTRAIT_ICON_GAP, ARROW_GAP, CHEVRON = 15, 4, 4, 10
 local CROWN, CROWN_GAP = 13, 4
@@ -628,6 +631,12 @@ local function portraitParts(card)
     card.badge:SetFrameLevel((card:GetFrameLevel() or 0) + 5)
     card.badge.icon = Widgets.roleIcon(card.badge, "D", 15)
     card.badge.icon:SetPoint("CENTER", 0, 0)
+    card.badge2 = smallDisc(card)
+    card.badge2.ring:Hide()
+    card.badge2.fill:Hide()
+    card.badge2:SetFrameLevel((card:GetFrameLevel() or 0) + 5)
+    card.badge2.icon = Widgets.roleIcon(card.badge2, "D", 15)
+    card.badge2.icon:SetPoint("CENTER", 0, 0)
     card.leaderCrown = card:CreateTexture(nil, "OVERLAY")
     card.leaderCrown:SetTexture(DS.assets.leader)
     card.leaderCrown:SetSize(CROWN, CROWN)
@@ -807,12 +816,29 @@ function W.paintPortrait(card, look, width)
     card.art:SetPoint("BOTTOMRIGHT", card.disc, "BOTTOMRIGHT", -inset, inset)
     card.vignette:ClearAllPoints()
     card.vignette:SetAllPoints(look.member and card.art or card.disc)
-    card.badge:SetSize(badge, badge)
-    card.badge:ClearAllPoints()
-    card.badge:SetPoint("CENTER", card, "TOPLEFT", x, -bottom)
-    Widgets.setRoleIcon(card.badge.icon, look.role)
+    -- look.roles ("HD"): a place for either role shows both badges on the
+    -- circle, side by side around its lowest point.
+    local roles = look.roles and #look.roles > 1 and look.roles or nil
     local badgeIcon = math.floor(badge * BADGE_ICON)
-    card.badge.icon:SetSize(badgeIcon, badgeIcon)
+    card.badge2:SetShown(roles ~= nil)
+    if roles then
+        local r = size / 2
+        local dx = math.min(r, (badge + BADGE_GAP) / 2)
+        local dy = math.sqrt(r * r - dx * dx)
+        for i, part in ipairs({ card.badge, card.badge2 }) do
+            part:SetSize(badge, badge)
+            part:ClearAllPoints()
+            part:SetPoint("CENTER", card, "TOPLEFT", x + (i == 1 and -dx or dx), -(y + dy))
+            Widgets.setRoleIcon(part.icon, string.sub(roles, i, i))
+            part.icon:SetSize(badgeIcon, badgeIcon)
+        end
+    else
+        card.badge:SetSize(badge, badge)
+        card.badge:ClearAllPoints()
+        card.badge:SetPoint("CENTER", card, "TOPLEFT", x, -bottom)
+        Widgets.setRoleIcon(card.badge.icon, look.role)
+        card.badge.icon:SetSize(badgeIcon, badgeIcon)
+    end
     card.status:SetShown(look.status ~= nil)
     if look.status then
         -- The design's status: a dark pill without an edge, its dot and

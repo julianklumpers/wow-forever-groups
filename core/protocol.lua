@@ -11,7 +11,9 @@
 --       spec is the owner's class and talent tree ("SHAMAN2", core/specs.lua);
 --       lead is "1" when the owner would like to lead the group;
 --       compose is the classes the owner wants per place of the group
---       ("<until>:<mask>.<mask>.<mask>.<mask>.<mask>", core/compose.lua);
+--       ("<until>:<mask>.<mask>.<mask>.<mask>.<mask>", core/compose.lua),
+--       for a battleground leader the free places by role and classes
+--       ("B:H0x2.D0", Compose.encodePlaces);
 --       levels is the owner's level limit for players joining
 --       ("<until>:<min>:<max>", core/levels.lua);
 --       language is the owner's game language and the languages the owner
@@ -58,6 +60,10 @@ local Classes = ns.Classes or require("core.classes")
 
 local Protocol = {}
 
+local function validCompose(text)
+    return Compose.isValid(text) or Compose.isValidPlaces(text)
+end
+
 Protocol.VERSION = "v2"
 -- Questing groups use the same messages under their own prefix, so the
 -- dungeon and quest queues never mix; a questing group has room for at most
@@ -87,6 +93,33 @@ local function plainKeys(keys)
     return keys, lacking
 end
 local NONCE_PATTERN = "^%w+$"
+
+-- Upper Blackrock Spire became a group of ten (2026-11-30). Its key goes
+-- out as "29t", which older versions do not know and never group; their
+-- plain "29" (a party of five there) is dropped, so the two never mix.
+local TO_WIRE = { ["29"] = "29t" }
+local FROM_WIRE = { ["29t"] = "29", ["29"] = false }
+
+function Protocol.toWire(key)
+    return TO_WIRE[key] or key
+end
+
+-- The key inside the addon, or nil for one that is dropped.
+function Protocol.fromWire(key)
+    local known = FROM_WIRE[key]
+    if known == false then
+        return nil
+    end
+    return known or key
+end
+
+local function keysFromWire(keys)
+    local list = {}
+    for _, key in ipairs(keys) do
+        list[#list + 1] = Protocol.fromWire(key)
+    end
+    return list
+end
 
 local function slotsOf(space)
     return space and space.slots or Config.SLOTS
@@ -262,7 +295,7 @@ function encoders.queue(msg, space, withoutClasses)
     local optional = { msg.reserved or "", msg.since and tostring(msg.since) or "",
         (msg.playstyle or Playstyles.ANY) ~= Playstyles.ANY and tostring(msg.playstyle) or "",
         msg.spec and Specs.decode(msg.spec) and msg.spec or "", msg.lead and "1" or "",
-        msg.compose and Compose.isValid(msg.compose) and msg.compose or "",
+        msg.compose and validCompose(msg.compose) and msg.compose or "",
         msg.levels and Levels.isValid(msg.levels) and msg.levels or "",
         msg.language and Languages.isValid(msg.language) and msg.language or "",
         msg.zone and tostring(msg.zone) or "" }
@@ -272,7 +305,7 @@ function encoders.queue(msg, space, withoutClasses)
     local tail = #optional > 0 and ("|" .. table.concat(optional, "|")) or ""
     local keys = {}
     for i, key in ipairs(msg.dungeons) do
-        keys[i] = msg.lacking and msg.lacking[key] and (key .. LACKING) or key
+        keys[i] = msg.lacking and msg.lacking[key] and (key .. LACKING) or (space and key or Protocol.toWire(key))
     end
     return "Q|" .. msg.joinedAt .. "|" .. table.concat(keys, ",") .. "|" .. table.concat(members, ",")
         .. tail
@@ -335,7 +368,8 @@ function encoders.propose(msg, space)
     elseif msg.missing and msg.missing ~= "" then
         tail = "|" .. msg.missing
     end
-    return "P|" .. msg.seq .. "|" .. msg.dungeon .. "|" .. table.concat(entries, ";") .. tail
+    return "P|" .. msg.seq .. "|" .. (space and msg.dungeon or Protocol.toWire(msg.dungeon)) .. "|"
+        .. table.concat(entries, ";") .. tail
 end
 
 function encoders.answer(msg)
@@ -389,17 +423,21 @@ function encoders.party(msg)
             end
             members[i] = member.name .. ":" .. member.roles
         end
-        return "G|Q|" .. msg.joinedAt .. "|" .. table.concat(msg.dungeons, ",") .. "|" .. table.concat(members, ",")
+        local keys = {}
+        for i, key in ipairs(msg.dungeons) do
+            keys[i] = Protocol.toWire(key)
+        end
+        return "G|Q|" .. msg.joinedAt .. "|" .. table.concat(keys, ",") .. "|" .. table.concat(members, ",")
     elseif phase == "P" then
         if not Protocol.isValidDungeon(msg.dungeon) or toInteger(msg.secondsLeft) == nil then
             return nil, "invalid party proposal"
         end
-        return "G|P|" .. msg.dungeon .. "|" .. msg.secondsLeft
+        return "G|P|" .. Protocol.toWire(msg.dungeon) .. "|" .. msg.secondsLeft
     elseif phase == "F" then
         if not Protocol.isValidDungeon(msg.dungeon) or not Protocol.isValidName(msg.leader) then
             return nil, "invalid party group"
         end
-        return "G|F|" .. msg.dungeon .. "|" .. msg.leader
+        return "G|F|" .. Protocol.toWire(msg.dungeon) .. "|" .. msg.leader
     end
     return "G|" .. phase
 end
@@ -421,18 +459,21 @@ decoders.G = function(fields)
             end
             members[i] = { name = parts[1], roles = parts[2] }
         end
-        return { kind = "party", phase = "Q", joinedAt = joinedAt, dungeons = split(fields[5], ","), members = members }
+        return { kind = "party", phase = "Q", joinedAt = joinedAt, dungeons = keysFromWire(split(fields[5], ",")),
+            members = members }
     elseif phase == "P" then
         local secondsLeft = toInteger(fields[5])
-        if not Protocol.isValidDungeon(fields[4]) or not secondsLeft then
+        local dungeon = Protocol.fromWire(fields[4] or "")
+        if not Protocol.isValidDungeon(dungeon) or not secondsLeft then
             return nil, "malformed party proposal"
         end
-        return { kind = "party", phase = "P", dungeon = fields[4], secondsLeft = secondsLeft }
+        return { kind = "party", phase = "P", dungeon = dungeon, secondsLeft = secondsLeft }
     elseif phase == "F" then
-        if not Protocol.isValidDungeon(fields[4]) or not Protocol.isValidName(fields[5]) then
+        local dungeon = Protocol.fromWire(fields[4] or "")
+        if not Protocol.isValidDungeon(dungeon) or not Protocol.isValidName(fields[5]) then
             return nil, "malformed party group"
         end
-        return { kind = "party", phase = "F", dungeon = fields[4], leader = fields[5] }
+        return { kind = "party", phase = "F", dungeon = dungeon, leader = fields[5] }
     elseif PARTY_PHASES[phase] then
         return { kind = "party", phase = phase }
     end
@@ -452,13 +493,22 @@ decoders.Q = function(fields, space)
         }
     end
     local keys, lacking = plainKeys(split(fields[4], ","))
+    if not space then
+        local sent = #keys
+        keys = keysFromWire(keys)
+        if sent > 0 and #keys == 0 then
+            -- An older version that now waits only for its party-of-five
+            -- Upper Blackrock Spire: out of this queue, as if it left.
+            return { kind = "leave" }
+        end
+    end
     local msg = {
         kind = "queue", joinedAt = joinedAt, dungeons = keys, lacking = lacking, members = members,
         reserved = fields[6] or "", since = toInteger(fields[7]),
         playstyle = (fields[8] == nil or fields[8] == "") and Playstyles.ANY or tonumber(fields[8]) or -1,
         spec = Specs.decode(fields[9]) and fields[9] or nil,
         lead = fields[10] == "1" or nil,
-        compose = Compose.isValid(fields[11]) and fields[11] or nil,
+        compose = validCompose(fields[11]) and fields[11] or nil,
         levels = Levels.isValid(fields[12]) and fields[12] or nil,
         language = Languages.isValid(fields[13]) and fields[13] or nil,
         zone = toInteger(fields[14]),
@@ -495,7 +545,11 @@ end
 
 decoders.P = function(fields, space)
     local seq = toInteger(fields[3])
-    if not seq or not Protocol.isValidDungeon(fields[4]) or not fields[5] then
+    local dungeon = fields[4]
+    if not space and dungeon then
+        dungeon = Protocol.fromWire(dungeon)
+    end
+    if not seq or not Protocol.isValidDungeon(dungeon) or not fields[5] then
         return nil, "malformed proposal"
     end
     local entries, all = {}, {}
@@ -517,7 +571,7 @@ decoders.P = function(fields, space)
     if not playstyles then
         return nil, "malformed playstyles"
     end
-    return { kind = "propose", seq = seq, dungeon = fields[4], entries = entries, missing = missing,
+    return { kind = "propose", seq = seq, dungeon = dungeon, entries = entries, missing = missing,
         playstyles = playstyles }
 end
 

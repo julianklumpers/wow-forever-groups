@@ -2,6 +2,99 @@
 
 ## Unreleased
 
+- The window is a little taller: 16:10 instead of about 16:9, with more room for the places and the lists.
+
+- Next dungeon: while you lead a group Forever Groups follows, Next dungeon beside End run ends the run and brings
+  the dungeon list back, so the same group can do another dungeon or the same one again. A full group picks one
+  and presses Go: it is followed for that dungeon at once (waypoint, quests, bosses), and party chat says "Next:
+  <dungeon>! Meet at the entrance." (one of your own messages in the settings). A group with open places finds
+  players for them as usual, and Upper Blackrock Spire fills it up to ten.
+- A player who was already in a group when Forever Groups invited them, and whispers you after leaving it, now
+  gets one more invite (before, the whisper was left alone). With their place held by another open invite they
+  hear so and are invited once it frees, like anyone who whispers.
+- The log now says where each player invited from WoW's Group Finder was: their zone and how many zones from the
+  dungeon, so a bug report shows whether the closest players went first.
+
+- Upper Blackrock Spire is now a group of ten, as it is on Forever (a player asked: "is this for only 5man
+  groups?"). It stands apart under its own title in the dungeon list and is searched on its own: ticking it
+  unticks the other dungeons and the other way round, and All leaves it out (so do `/fg join` and the ticks an
+  older version saved with other dungeons). The group takes two tanks, two healers, five DPS and one place for a
+  healer or a DPS: as the leader you tick Healer, DPS or both in that place's menu (Healer by default; with both,
+  its card shows both role icons), and with both Forever Groups takes the role it can fill soonest from who is
+  listed right now; you and your party are never put on that place, so its menu stays open. Forever Groups
+  invites up to ten, turning the party into a raid once it is full, and keeps going until all ten are there; a
+  group of Forever Groups players from the queue is filled up to ten the same way, and a party of five (up to
+  nine) can look for it too: it fills straight from WoW's Group Finder. After Lower Blackrock Spire, the panel of
+  your complete group offers "Next: Upper Blackrock Spire · 10 players" with Fill to ten, so the same group goes
+  on in one click. As the leader you see ten
+  places in two rows of five, as compact as the battleground places, and choose the classes for each. Asking a
+  listed group of ten for a place goes by who is already in it (WoW counts its places as a party's), messages
+  to the group go to raid chat, and the group's window, roles and specs cover the whole raid. Older versions of
+  Forever Groups keep their party-of-five Upper Blackrock Spire to themselves, so the two never mix.
+
+- Battlegrounds: as the leader you now choose your group per place, like on the Dungeons tab but smaller, in rows
+  of five. Every place is a DPS for any class until you pick Tank or Healer and the classes you want, so you decide
+  how many tanks and healers come (the fixed "at least two healers" is gone). Forever Groups only brings players
+  who fit a free place, from its queue and from WoW's Group Finder. A premade is ten, and for Arathi Basin and
+  Darkspear Islands (fifteen a side) you can add up to five more places; with several battlegrounds ticked the
+  smallest counts, so the group fits each.
+- Questing fixes: the welcome in party chat is no longer said again to the same players after a /reload; leading
+  with class choices, players who whisper you are invited only when a place takes their class (like players listed
+  in WoW's Group Finder), two wished places fill from the same search (before, the second waited for the next one),
+  and applicants are left alone while "Invite players listed in WoW's Group Finder" is off.
+- Fixes to staying connected through another player when your channel stops working: that player now also passes
+  on its own messages (before, with only the two of you, you saw nobody), and it keeps doing so for as long as you
+  keep sending (before, it stopped after about five minutes). WoW's system messages in a boss fight no longer cause
+  a Lua error in Forever Groups' chat filter.
+- A dungeon's quests now show the quest you actually have in your log when it is a step of a longer chain: a
+  Horde shaman on "Elemental Aid" (defeat Charlga Razorflank) sees "Elemental Aid - Leads to: The Tempest's Weapons
+  (quest)" under Razorfen Kraul, with its own quest giver and Complete once done. Before, the line carried only the
+  chain's last quest, so your quest seemed missing. Such a quest now also counts for the dungeon in your group's
+  Quests box, Share my quests and the quick tracker, though your quest log keeps it under "Shaman" (before, only
+  quests under the dungeon's own header counted).
+- Joining a group can make WoW move you to the leader's server ("the world around you may have been refreshed").
+  The Forever Groups channel then silently stopped working for you: you saw nobody in the queue and nobody saw you.
+  Forever Groups now notices this within about 20 seconds (its own messages stop coming back, or WoW refuses the channel)
+  and keeps finding groups through WoW's Group Finder. The window stays on Connected; hovering it says what
+  happened. Meanwhile it keeps trying to get back on the channel, and once it works again everything goes back to
+  normal by itself; logging out and back in brings the channel back at once. No messages in the chat.
+- Forever Groups also starts when the channel doesn't answer at all after a login or /reload (before, it waited
+  for the channel and did nothing, not even the Group Finder). The chat line about a party member who is not on
+  your channel is gone (it is in the log for bug reports).
+- A join WoW refused with "invalid name" was reported as "WoW did not answer", and after five unanswered tries
+  Forever Groups stopped trying until a /reload ("Try /reload" in the chat, which did not help). Both are fixed.
+- A questing group in WoW's Group Finder shows only its zone (a listing can't carry a note), so Forever Groups now
+  tells players the quest itself: players who apply to your questing listing and fit (a place open, the quest's
+  level, your class choices) are invited with the whisper that names the quest, and whoever joins your questing
+  group gets one line in party chat: "Welcome! This group is for [quest] (elite, level 24, The Barrens, group of
+  3). Accept the quest share if you don't have it yet." (Messages: "Party chat: welcome to a questing group"; off
+  with "Post in party chat").
+- Whispers for questing groups name the quest as a link the other player can click: the invite, the ask to a
+  group's leader and the invite of a group the queue formed. The invite also says what it is: "Inviting you for
+  [Wrongly Blamed, Justly Corrected] (elite, level 24, The Barrens, group of 3). I can share the quest." (a new
+  {about} placeholder for your own text). When the link would make a whisper too long, the quest's name is used.
+- Leading on the Quests tab (Lead, or as a party's leader) you get five places, like a dungeon group: as many are
+  open as your ticked quests suggest (the largest), the others say Not needed; click one to add it, or set an open
+  one to Not needed, so you decide how big the group gets. Choose the classes for each open place. "Your party"
+  says how many players that makes and what your quests suggest ("Your quests suggest 3 players"), with the level
+  limit at its right as on the Dungeons tab.
+  Forever Groups only takes the classes you chose, from its queue and from WoW's Group Finder, and players who
+  join go into your group whatever size their own quest log gives the quest.
+- In a questing group the Quests tab shows your group like a dungeon group: "Your group" with the quest, Forming /
+  Complete / Done with "2 of 3", and a portrait per player with whether they have the quest and how far they are
+  ("2 of 5 done", "Complete", "Needs the quest"), and whether they are in the quest's zone or far away; open places
+  up to the quest's group size. Who still lacks the quest is named under it, with Share quest. Your roles and join
+  or lead stay in sight, locked, and the footer says "In a group · 2/3". The "Quest progress »" link is gone from
+  the window; `/fg progress` still shows or hides the quick tracker.
+- Who is looking: a group card's "Needs you" sits in its bottom right corner, beside the level and waiting time,
+  and the dungeon's level range is a pill in the colours of the dungeon list.
+- The Battlegrounds tab follows the new design, like the Dungeons and Quests lists: "Battlegrounds" with your
+  level bracket and how many are ticked, All and None, column titles, and a row per battleground with what it is
+  played for ("Capture the flag", "Resource race") and how busy it is (Busy, Active or Quiet), its bracket, its
+  size, the groups with room for you and who is looking. Battlegrounds not open at your level fold under "Other
+  battlegrounds", greyed with the level they open at. The group size is one switch in the left column (Party (5)
+  / Premade (10)) with a line on what it does. While looking, the roles, the size and the list stay in sight,
+  locked. The footer says Joining or Leading, and how many listed groups in your selection need you.
 - Blackfathom Deeps counts 6 bosses: Lorgus Jett shows small and isn't counted, as WoW sends no kill for him
   (he is no encounter in Forever's client), so he could never show as killed.
 - Once your group is complete and the window shows its bosses, it no longer keeps searching WoW's Group Finder

@@ -137,7 +137,7 @@ function Whispers.sayParty(text)
     if ns.Demo.isOn() then
         return false
     end
-    local ok, err = pcall(C_ChatInfo.SendChatMessage or SendChatMessage, text, "PARTY")
+    local ok, err = pcall(C_ChatInfo.SendChatMessage or SendChatMessage, text, ns.Party.chatType())
     if ok then
         ns.Log.detail("Said in party chat: %s", text)
     else

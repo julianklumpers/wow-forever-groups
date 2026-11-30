@@ -268,7 +268,16 @@ local function onEnteringWorld()
         return
     end
     local name, _, _, _, _, _, _, instanceId = GetInstanceInfo()
-    local ids = kind == "party" and Dungeons.forArea(name) or {}
+    -- A dungeon of ten may count as a raid instance (not measured on
+    -- Forever yet): there only the dungeons of ten.
+    local ids = {}
+    if kind == "party" or kind == "raid" then
+        for _, id in ipairs(Dungeons.forArea(name)) do
+            if kind == "party" or ns.GroupSize.forDungeon(id) == ns.GroupSize.RAID then
+                ids[#ids + 1] = id
+            end
+        end
+    end
     if #ids == 0 then
         if run then
             endRun("in another instance")
@@ -589,9 +598,10 @@ local function onRosterUpdate()
     for _ in pairs(names) do
         size = size + 1
     end
-    local hadFull, previous = lastSize >= 5, lastNames
+    local full = ns.GroupView.layout().size
+    local hadFull, previous = lastSize >= full, lastNames
     lastSize, lastNames = size, names
-    if not hadFull or size >= 5 or size < 2 or ns.Party.state() ~= "leader" or ns.Filler.isActive() then
+    if not hadFull or size >= full or size < 2 or ns.Party.state() ~= "leader" or ns.Filler.isActive() then
         return
     end
     local tracked = ns.GroupView.trackedDungeon()

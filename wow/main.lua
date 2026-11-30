@@ -65,6 +65,7 @@ function ns.join(members, dungeons, joinedAt)
         return false, "not connected to the channel yet, try again in a few seconds"
     end
     local engine = ns.engine
+    dungeons = ns.GroupSize.apart(dungeons)
     engine:setCompose(ns.PartyCompose.wireText())
     engine:setLevels(ns.PartyLevels.wireText("dungeons", dungeons))
     engine:setLanguage(ns.MatchLanguages.wireText())
@@ -657,6 +658,7 @@ ns.on("ADDON_LOADED", function(name)
     ns.Spec.init()
     ns.Diagnostics.init()
     ns.QuestGroup.init()
+    ns.QuestWelcome.init()
     ns.Entrances.init()
     ns.QuestPrep.init()
     ns.Matchmaker.zoneDistance = ns.ZoneMap.distance

@@ -354,7 +354,7 @@ describe("Window size", function()
         client:fire("DISPLAY_SIZE_CHANGED")
         assert.is_true(near(main.scale, 0.8))
         W.setWindowSize(3)
-        assert.is_true(near(main.scale, 1.4))
+        assert.is_true(near(main.scale, math.min(1.4, (1200 - 40) / 875)))
         W.setWindowSize(0.1)
         assert.is_true(near(main.scale, 0.6))
         W.setWindowSize(0.834)
@@ -380,13 +380,13 @@ describe("Window size", function()
         main.GetTop = function(self)
             return 900 / self.scale
         end
-        local cursor = { 100 + 1400, 900 - 780 }
+        local cursor = { 100 + 1400, 900 - 875 }
         client.env.GetCursorPosition = function()
             return cursor[1], cursor[2]
         end
         local grip = W.ui.sizeGrip
         grip.scripts.OnMouseDown(grip)
-        cursor = { 100 + 1400 * 0.9, 900 - 780 * 0.9 }
+        cursor = { 100 + 1400 * 0.9, 900 - 875 * 0.9 }
         grip.scripts.OnUpdate(grip)
         assert.is_true(near(main.scale, 0.9))
         local point = main.point
@@ -405,7 +405,7 @@ describe("Window size", function()
         local main = client:frame("ForeverGroupsFrame")
         screen(client, 1600, 600, 1600, 600)
         client:fire("UI_SCALE_CHANGED")
-        assert.is_true(near(main.scale, 560 / 780))
+        assert.is_true(near(main.scale, 560 / 875))
         screen(client, 800, 1080, 800, 1080)
         client:fire("DISPLAY_SIZE_CHANGED")
         assert.is_true(near(main.scale, 760 / 1400))

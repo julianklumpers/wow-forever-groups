@@ -72,24 +72,20 @@ end
 -- search leaves out what does not match. Returns how many of each list.
 function W.refreshDungeons(locked)
     local DS = ns.DS
-    local levelList, otherList, others = W.dungeonSections()
-    local level, other = {}, {}
-    for _, dungeon in ipairs(levelList) do
-        if matchesSearch(dungeon) then
-            level[#level + 1] = dungeon
-        end
-    end
-    for _, dungeon in ipairs(otherList) do
-        if matchesSearch(dungeon) then
-            other[#other + 1] = dungeon
-        end
-    end
+    local levelList, otherList, others, raidList = W.dungeonSections()
+    local level, other, raid = {}, {}, {}
     local list = {}
-    for _, dungeon in ipairs(level) do
-        list[#list + 1] = dungeon
+    for _, part in ipairs({ { levelList, level }, { otherList, other }, { raidList, raid } }) do
+        for _, dungeon in ipairs(part[1]) do
+            if matchesSearch(dungeon) then
+                part[2][#part[2] + 1] = dungeon
+            end
+        end
     end
-    for _, dungeon in ipairs(other) do
-        list[#list + 1] = dungeon
+    for _, part in ipairs({ level, other, raid }) do
+        for _, dungeon in ipairs(part) do
+            list[#list + 1] = dungeon
+        end
     end
     local selected = W.selectedDungeons()
     ui.dungeonHeader.subtitle:SetText(string.format(L["%d selected"], #W.selectedVisibleIds()))
@@ -152,7 +148,7 @@ function W.refreshDungeons(locked)
     else
         ui.empty:SetText(L["No dungeons fit your level. Open 'Other dungeons' to pick one anyway."])
     end
-    return #level, #other
+    return #level, #other, #raid
 end
 
 -- Places cells first .. first + count - 1 from y down, each with its
@@ -180,7 +176,7 @@ end
 -- the y under the column titles. locked: while searching, nothing can be
 -- ticked (the folds still open).
 function W.layoutDungeonList(y, locked)
-    local levelCount, otherCount = W.refreshDungeons(locked)
+    local levelCount, otherCount, raidCount = W.refreshDungeons(locked)
     Widgets.setEnabled(ui.selectAll, not locked)
     Widgets.setEnabled(ui.selectNone, not locked)
     for _, widget in ipairs({ ui.dungeonHeader, ui.dungeonTools, ui.dungeonBand }) do
@@ -204,6 +200,11 @@ function W.layoutDungeonList(y, locked)
         W.placeInList(ui.otherToggle, W.ROW_X, y - 2)
         y = W.layoutCells(y - W.ROW_H, levelCount + 1, otherCount)
     end
+    ui.raidTitle:SetShown(raidCount > 0)
+    if raidCount > 0 then
+        W.placeInList(ui.raidTitle, W.ROW_X + W.CELL_X, y - W.SPACE.m)
+        y = W.layoutCells(y - W.SPACE.m - W.ROW_H, levelCount + otherCount + 1, raidCount)
+    end
     W.listScroll:SetContentHeight(-y + W.SPACE.xl)
     return top
 end
@@ -217,7 +218,8 @@ function W.hideDungeonList()
         W.hideQuestBlock(cell)
         cell:Hide()
     end
-    for _, widget in ipairs({ ui.dungeonHeader, ui.dungeonTools, ui.dungeonBand, ui.otherToggle, ui.empty }) do
+    for _, widget in ipairs({ ui.dungeonHeader, ui.dungeonTools, ui.dungeonBand, ui.otherToggle, ui.raidTitle,
+        ui.empty }) do
         widget:Hide()
     end
 end
@@ -338,7 +340,7 @@ local function buildCell()
     cell:SetScript("OnClick", function(self)
         if self.dungeon then
             local selected = W.selectedDungeons()
-            selected[self.dungeon.id] = self:GetChecked() and true or nil
+            W.tickDungeon(selected, self.dungeon.id, self:GetChecked() and true or nil)
             W.keepDungeons(selected)
         end
         W.setHint("")
@@ -476,6 +478,8 @@ function W.buildDungeons()
         ns.Window.refresh()
     end)
     ui.otherToggle:SetWidth(W.ROW_W)
+    ui.raidTitle = DS:Text(W.listContent, "smallBold", L["10 players · searched on its own"])
+    DS:SetTextColor(ui.raidTitle, "goldMuted")
     for i = 1, W.COLUMNS * W.MAX_ROWS do
         dungeonCells[i] = buildCell()
     end

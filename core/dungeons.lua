@@ -11,7 +11,9 @@ ns = ns or {}
 -- the dungeon's loading screen in Forever's client, a classic one by name
 -- (Interface\Glues\LoadingScreens\LoadScreen<screen>) or Forever's own by
 -- file id; lfgArt: the dungeon finder's picture where the client has no
--- loading screen. Both seen in-game on 2026-11-12.
+-- loading screen. Both seen in-game on 2026-11-12. size: players in a
+-- group when not five (the Group Finder's maxNumPlayers, /fgp lfg info
+-- 2026-11-30: only Upper Blackrock Spire takes ten).
 local LIST = {
     { id = "1", name = "Ragefire Chasm", short = "RFC", lfg = 798, bosses = 4, screen = "RagefireChasm" },
     { id = "2", name = "Hall of Thanes", short = "HoT", lfg = 1984, bosses = 4, screen = 7963781 },
@@ -42,7 +44,8 @@ local LIST = {
     { id = "26", name = "Blackmaw Hold", short = "Blackmaw", lfg = 1979, bosses = 7, screen = 7963784 },
     { id = "27", name = "Dire Maul: East", short = "DM East", lfg = 813, bosses = 5, screen = "DireMaul" },
     { id = "28", name = "Lower Blackrock Spire", short = "LBRS", lfg = 812, bosses = 9, screen = "BlackrockSpire" },
-    { id = "29", name = "Upper Blackrock Spire", short = "UBRS", lfg = 837, bosses = 7, screen = "BlackrockSpire" },
+    { id = "29", name = "Upper Blackrock Spire", short = "UBRS", lfg = 837, bosses = 7, screen = "BlackrockSpire",
+        size = 10 },
     { id = "30", name = "Dire Maul: North", short = "DM North", lfg = 815, bosses = 7, screen = "DireMaul" },
     { id = "31", name = "Dire Maul: West", short = "DM West", lfg = 814, bosses = 6, screen = "DireMaul" },
     { id = "32", name = "Scholomance", short = "Scholo", lfg = 797, bosses = 13, screen = "Scholomance" },
@@ -188,6 +191,12 @@ end
 
 function Dungeons.get(id)
     return Dungeons.byId[id]
+end
+
+-- How many players a group for the dungeon has.
+function Dungeons.size(id)
+    local dungeon = Dungeons.byId[id]
+    return dungeon and dungeon.size or 5
 end
 
 -- Whether the boss is one of the dungeon's rare spawns.

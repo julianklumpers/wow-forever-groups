@@ -34,10 +34,20 @@ function Party.inGroup()
     return IsInGroup()
 end
 
--- "solo", "leader", "member" or "raid".
+-- Where a message to the whole group goes: in a raid, party chat reaches
+-- only the player's own subgroup of five.
+function Party.chatType()
+    return IsInRaid and IsInRaid() and "RAID" or "PARTY"
+end
+
+-- "solo", "leader", "member" or "raid". A raid built for a dungeon of ten
+-- is the player's own group: there "leader" or "member" as in a party.
 function Party.state()
     if IsInRaid and IsInRaid() then
-        return "raid"
+        if not (ns.Raid and ns.Raid.fits() and ns.Raid.isOn()) then
+            return "raid"
+        end
+        return UnitIsGroupLeader("player") and "leader" or "member"
     end
     if not Party.inGroup() then
         return "solo"
@@ -45,14 +55,32 @@ function Party.state()
     return UnitIsGroupLeader("player") and "leader" or "member"
 end
 
--- The other party members, or nil while some name is not loaded yet.
+-- The units of the other players in the group: party1-4, or in a raid
+-- the raid's units but the player's own.
+function Party.units()
+    local units = {}
+    if IsInRaid and IsInRaid() then
+        for i = 1, GetNumGroupMembers() or 0 do
+            if not UnitIsUnit("raid" .. i, "player") then
+                units[#units + 1] = "raid" .. i
+            end
+        end
+        return units
+    end
+    for i = 1, 4 do
+        units[#units + 1] = "party" .. i
+    end
+    return units
+end
+
+-- The other party members (in a raid: the other raid members), or nil
+-- while some name is not loaded yet.
 function Party.members()
     local members = {}
     if Party.state() == "solo" then
         return members
     end
-    for i = 1, 4 do
-        local unit = "party" .. i
+    for _, unit in ipairs(Party.units()) do
         if UnitExists(unit) then
             local name = Party.unitName(unit)
             if not name then

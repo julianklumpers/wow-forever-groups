@@ -5,6 +5,8 @@ local Roles = ns.Roles or require("core.roles")
 local Matchmaker = ns.Matchmaker or require("core.matchmaker")
 local Levels = ns.Levels or require("core.levels")
 local Languages = ns.Languages or require("core.languages")
+local Compose = ns.Compose or require("core.compose")
+local Specs = ns.Specs or require("core.specs")
 
 -- Questing groups: players who share at least one group or elite quest.
 -- Playstyles do not apply to quests; languages do, as for dungeons.
@@ -17,6 +19,12 @@ local Languages = ns.Languages or require("core.languages")
 -- group size. At most one party per group, as for dungeons. Someone in the
 -- group must have the quest in the quest log, to share it with those who
 -- don't (entry.lacking, see core/protocol.lua).
+-- A leader (Lead, a party, or class wishes or a level limit) sets the size
+-- in their keys ("176-4": the places they want filled) and only groups at
+-- it. A solo player who joins goes with any group for the same quest,
+-- whatever size their own quest log gives it. A leader's class wishes
+-- (entry.compose, Compose.fitsQuest) hold for the group's places, as for
+-- dungeons: they anchor their own group and only solo players join it.
 local QuestMatch = {}
 
 local MIN_SIZE, MAX_SIZE = 2, 5
@@ -76,8 +84,73 @@ local function bestAssignment(chosen, size)
     return best
 end
 
+-- A solo player who joins (no Lead, wishes or level limit): takes any group
+-- for their quest, whatever its size.
+local function flexible(entry)
+    return #entry.members == 1 and not (entry.source and entry.source.lead) and not entry.rules
+        and not entry.levels
+end
+
+-- The entry's own key for the group's quest: the same key, or for a
+-- flexible entry one for the same quest at another size; nil when it does
+-- not wait for that quest.
+local function keyIn(entry, key)
+    if has(entry, key) then
+        return key
+    end
+    if not flexible(entry) then
+        return nil
+    end
+    local questId = QuestMatch.parse(key)
+    for _, own in ipairs(entry.dungeons) do
+        if questId and QuestMatch.parse(own) == questId then
+            return own
+        end
+    end
+    return nil
+end
+
 local function holds(entry, key)
     return not (entry.lacking and entry.lacking[key])
+end
+
+-- The candidates an anchor may take: none with wishes or a level limit of
+-- their own (they anchor their own group), and under the anchor's wishes or
+-- limit only solo players within the limit.
+local function candidateFor(anchor, entry)
+    if entry.rules or entry.levels then
+        return nil
+    end
+    if not anchor.rules and not anchor.levels then
+        return entry
+    end
+    if #entry.members > 1 or (anchor.levels and not Levels.entryFits(anchor.levels, entry)) then
+        return nil
+    end
+    return entry
+end
+
+-- Under the anchor's class wishes: every player chosen gets a place their
+-- class may take; the anchor's own players (and places held for invites) go
+-- without a class, as their places go without a wish.
+local function keepsWishes(rules, chosen, size)
+    if not rules then
+        return true
+    end
+    local members = {}
+    for i, entry in ipairs(chosen) do
+        for j, member in ipairs(entry.members) do
+            members[#members + 1] = { class = i > 1 and j == 1 and not member.reserved and entry.class or nil }
+        end
+    end
+    return Compose.fitsQuest(rules.masks, size, members)
+end
+
+-- For the engine (Engine:proposalKeepsMyWishes): whether a proposal's
+-- players ({ class, anyClass }) fit a leader's wishes in a group for key.
+function QuestMatch.fitsWishes(rules, members, key)
+    local _, size = QuestMatch.parse(key)
+    return size ~= nil and Compose.fitsQuest(rules.masks, size, members)
 end
 
 local function removeNames(entry, names)
@@ -91,8 +164,9 @@ end
 -- nil when no group of this size can be formed around the anchor; a party
 -- that is already big enough for the quest needs nobody.
 -- The candidates are the entries after the anchor: list[from] onwards; for a
--- leader with a level limit every entry, since those before cannot take that
--- leader in (Matchmaker.candidateFor leaves the leader itself out).
+-- leader (a level limit, wishes, Lead or a party) every entry, since those
+-- before cannot take that leader in (Matchmaker.candidateFor leaves the
+-- leader itself out, keyIn its key of another size).
 -- Depth-first, include-first over the candidates in that order, so the
 -- first set that fills the quest's size wins. At most one party per group:
 -- a player still in another party cannot accept the invite.
@@ -103,12 +177,14 @@ local function groupFor(anchor, list, from, key, size, taken, budget)
         return nil
     end
     local candidates = {}
-    for i = (anchor.levels or anchor.rules) and 1 or from, #list do
-        local entry = Matchmaker.candidateFor(anchor, list[i])
-        if entry and has(entry, key) and not shares(entry, taken) and not (anchorParty and #entry.members > 1)
-            and Languages.compatible(anchor.language, entry.language) then
+    for i = flexible(anchor) and from or 1, #list do
+        local entry = candidateFor(anchor, list[i])
+        local own = entry and entry ~= anchor and keyIn(entry, key)
+        if own and not shares(entry, taken) and not (anchorParty and #entry.members > 1)
+            and Languages.compatible(anchor.language, entry.language)
+            and keepsWishes(anchor.rules, { anchor, entry }, size) then
             candidates[#candidates + 1] = { entry = entry, overlap = overlap(anchor, entry), heals = canHeal(entry),
-                holds = holds(entry, key) }
+                holds = holds(entry, own) }
         end
     end
     local anchorHolds = holds(anchor, key)
@@ -138,7 +214,7 @@ local function groupFor(anchor, list, from, key, size, taken, budget)
             if players + #entry.members <= size and not (big and party) and not shares(entry, names)
                 and Languages.fitsAll(chosen, entry) then
                 chosen[#chosen + 1] = entry
-                if bestAssignment(chosen, size) then
+                if bestAssignment(chosen, size) and keepsWishes(anchor.rules, chosen, size) then
                     addNames(entry, names)
                     if search(i + 1, players + #entry.members, party or big,
                         holders + (candidates[i].holds and 1 or 0)) then
@@ -178,7 +254,7 @@ local function finish(group, size)
             end
         end
         parts[i] = { id = entry.id, members = list, size = #entry.members, source = entry.source,
-            composer = entry.levels ~= nil }
+            composer = entry.levels ~= nil or entry.rules ~= nil }
     end
     local leader, assigned, sources, members = Matchmaker.orderByLeader(parts)
     return {
@@ -201,6 +277,7 @@ function QuestMatch.findGroups(entries, _, now)
         sorted[i] = {
             id = entry.id, dungeons = entry.dungeons, members = members, rank = i,
             players = #members, source = entry, levels = now and Levels.active(entry.levels, now) or nil,
+            rules = now and Compose.active(entry.compose, now) or nil, class = (Specs.decode(entry.spec)),
             language = Languages.decode(entry.language), lacking = entry.lacking,
         }
     end

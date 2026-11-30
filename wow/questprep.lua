@@ -64,11 +64,13 @@ function QuestPrep.mapName(map)
 end
 
 -- Only a quest to get has a place to go (its chain's open step when it has
--- one); a quest in the log shows its own quest giver.
+-- one); a quest in the log shows its own quest giver. A chain step in the
+-- log stands under its own name, leading to the dungeon's quest.
 local function line(entry)
     local quest = entry.quest
     local toGet = entry.status == "get"
-    local place = toGet and DungeonQuests.place(entry) or quest
+    local logStep = entry.status == "log" and entry.step or nil
+    local place = (toGet or logStep) and DungeonQuests.place(entry) or quest
     local step = toGet and entry.step and DungeonQuests.step(entry.step)
     local zone
     if place.map then
@@ -76,8 +78,11 @@ local function line(entry)
     elseif place.inside then
         zone = L["Inside the dungeon"]
     end
-    local progress = entry.status == "log" and ns.QuestGroup.progressOf(quest.id)
-    return { entry = entry, id = quest.id, name = QuestPrep.title(quest.id, quest.name), status = entry.status,
+    local id = logStep or quest.id
+    local progress = entry.status == "log" and ns.QuestGroup.progressOf(id)
+    return { entry = entry, id = id,
+        name = QuestPrep.title(id, logStep and (DungeonQuests.step(logStep) or {}).name or quest.name),
+        leadsTo = logStep and QuestPrep.title(quest.id, quest.name) or nil, status = entry.status,
         complete = progress and progress.complete or false,
         giver = place.giver or place.starter, zone = zone, fromItem = place.giver == nil and place.starter ~= nil,
         stepName = step and QuestPrep.title(entry.step, step.name) or nil,

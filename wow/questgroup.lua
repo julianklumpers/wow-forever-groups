@@ -133,14 +133,16 @@ end
 
 -- A questing group formed (view.dungeon is its quest key).
 function QuestGroup.start(view)
-    local questId = tonumber((ns.QuestMatch.parse(view.dungeon)))
+    local id, size = ns.QuestMatch.parse(view.dungeon)
+    local questId = tonumber(id)
     if not questId then
         return
     end
     reports = {}
     -- core: the quest the group formed for; quests also gets the others'
-    -- shared quests, for the progress list only.
-    setContext({ quests = { questId }, core = { questId }, turnedIn = {}, seen = {}, startedAt = GetServerTime() })
+    -- shared quests, for the progress list only. size: the players it asks for.
+    setContext({ quests = { questId }, core = { questId }, size = tonumber(size), turnedIn = {}, seen = {},
+        startedAt = GetServerTime() })
     ns.GroupView.forget()
     sendSoon()
     ns.ProgressWindow.show(true)

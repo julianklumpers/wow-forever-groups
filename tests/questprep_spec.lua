@@ -241,6 +241,8 @@ describe("a dungeon row's quests", function()
         client.questLog[#client.questLog + 1] = { "The Deadmines", true }
         client.questLog[#client.questLog + 1] = { "Ghostly Errand", nil, 8 }
         client.questLog[#client.questLog + 1] = { "Step Two", nil, 101, nil, nil, nil, true }
+        client.questTitles[101] = "Step Two"
+        client.loadedQuests = { [101] = true }
         client:fire("QUEST_LOG_UPDATE")
         world:advance(1)
         assert.is_not_nil(client:find("Button", TO_GET .. "1"))
@@ -248,18 +250,24 @@ describe("a dungeon row's quests", function()
         assert.are.same({ ["!"] = 1, ["?"] = 2 }, marks(cell))
         assert.is_nil(client:findText("^No Undead$"))
         assert.is_nil(client:findText("Do first: "))
-        local errand, chained = rowOf(client, "^Get from Ghost"), rowOf(client, "^Get from End Giver")
+        assert.is_nil(client:findText("^Chained"))
+        assert.is_not_nil(client:findText("^Step Two  .*Leads to: Chained %(quest%)"))
+        local errand, step = rowOf(client, "^Get from Ghost"), rowOf(client, "^Get from Thomas")
         assert.are.equal("In quest log", errand.note.text)
-        assert.are.equal("In quest log", chained.note.text)
+        assert.are.equal("|cff4fd06aComplete|r", step.note.text)
+        assert.is_false(rowOf(client, "^Step Two").icon.desaturated)
         assert.is_false(errand.waypoint.shown)
+        assert.is_true(rowOf(client, "^Ghostly Errand$").icon.desaturated)
         client.questLog[#client.questLog - 1][7] = true
+        client.questLog[#client.questLog][7] = nil
         client:fire("QUEST_LOG_UPDATE")
         world:advance(1)
         assert.are.equal("|cff4fd06aComplete|r", rowOf(client, "^Get from Ghost").note.text)
-        assert.are.equal("?", mark(rowOf(client, "^Chained")))
-        assert.is_true(rowOf(client, "^Chained").icon.desaturated)
+        assert.are.equal("?", mark(rowOf(client, "^Step Two")))
+        assert.is_true(rowOf(client, "^Step Two").icon.desaturated)
+        assert.are.equal("In quest log", rowOf(client, "^Get from Thomas").note.text)
         assert.is_false(rowOf(client, "^Ghostly Errand$").icon.desaturated)
-        assert.is_not_nil(client:findText("^Get from End Giver .*Stormwind City"))
+        assert.is_not_nil(client:findText("^Get from Thomas .*Stormwind City"))
         local bandanas = rowOf(client, "[Bb]andanas$")
         assert.are.equal("!", mark(bandanas))
         assert.is_false(bandanas.icon.desaturated)

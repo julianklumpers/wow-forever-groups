@@ -61,10 +61,10 @@ local function showTooltip(row)
     elseif item.status == "log" then
         GameTooltip:AddLine(L["In your quest log"], 0.4, 1, 0.4)
     end
-    if quest.level then
+    if quest.level and not item.leadsTo then
         GameTooltip:AddLine(string.format(L["Level %d, from level %d"], quest.level, quest.requires or 1), 1, 1, 1)
     end
-    local place = item.status == "get" and DungeonQuests.place(item.entry) or quest
+    local place = (item.status == "get" or item.leadsTo) and DungeonQuests.place(item.entry) or quest
     if place.starter then
         GameTooltip:AddLine(string.format(L["Starts from %s"], place.starter), 1, 1, 1, true)
     end
@@ -171,6 +171,9 @@ local function paintRow(row, shown)
     if item.stepName then
         row.name:SetText(item.name .. "  " .. DS:Colored("textMuted", "- "
             .. string.format(L["Do first: %s (quest)"], item.stepName)))
+    elseif item.leadsTo then
+        row.name:SetText(item.name .. "  " .. DS:Colored("textMuted", "- "
+            .. string.format(L["Leads to: %s (quest)"], item.leadsTo)))
     else
         row.name:SetText(item.name)
     end

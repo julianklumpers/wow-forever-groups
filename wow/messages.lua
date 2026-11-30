@@ -21,8 +21,8 @@ Messages.LIST = {
         default = "Group found for {dungeon}. Inviting you now.",
         keys = { "dungeon" } },
     { id = "questInvite", label = "Inviting a player for a group quest",
-        default = "Inviting you for {quest} ({zone}, group of {size}). I can share the quest.",
-        keys = { "quest", "zone", "size" } },
+        default = "Inviting you for {quest} ({about}). I can share the quest.",
+        keys = { "quest", "about", "zone", "size", "level" } },
     { id = "applyAsk", label = "Asking a group leader to invite you (dungeon)",
         default = "Hi! Level {level} {spec} ({role}) here, could you invite me for {dungeon}?",
         keys = { "level", "spec", "role", "dungeon" }, markAtEnd = true },
@@ -62,16 +62,22 @@ Messages.LIST = {
     { id = "partyComplete", label = "Party chat: the group is complete",
         default = "Group complete for {dungeon}! Meet at the entrance.",
         keys = { "dungeon" } },
+    { id = "partyNext", label = "Party chat: the group goes on to its next dungeon",
+        default = "Next: {dungeon}! Meet at the entrance.",
+        keys = { "dungeon" } },
     { id = "partyReplacement", label = "Party chat: looking for a replacement",
         default = "Looking for a replacement {role}.",
         keys = { "role" } },
+    { id = "partyQuestWelcome", label = "Party chat: welcome to a questing group",
+        default = "Welcome! This group is for {quest} ({about}). Accept the quest share if you don't have it yet.",
+        keys = { "quest", "about" } },
     { id = "partyAskQuests", label = "Party chat: asking for quests to share",
         default = "Anyone have quests for {dungeon}? Please share them with the group.",
         keys = { "dungeon" } },
 }
 
 Messages.PLACEHOLDERS = { "dungeon", "quest", "zone", "size", "role", "roles", "spec", "level", "battleground",
-    "progress" }
+    "progress", "about" }
 
 local byId, known = {}, {}
 for _, message in ipairs(Messages.LIST) do
@@ -150,13 +156,19 @@ function Messages.isOn(id)
     return not (own and own.off)
 end
 
--- The message to send, or nil when the player turned it off.
+-- The message to send, or nil when the player turned it off. values.plain:
+-- the values to use instead when the message would not fit in WoW's 255
+-- bytes (a quest's name instead of its link, which must not be cut).
 function Messages.text(id, values)
     local message = byId[id]
     if not message or not Messages.isOn(id) then
         return nil
     end
-    local body = fill(clean(Messages.template(id)), values or {})
+    values = values or {}
+    local body = fill(clean(Messages.template(id)), values)
+    if values.plain and #MARK + 1 + #body + (message.markAtEnd and 18 or 0) > MAX_BYTES then
+        body = fill(clean(Messages.template(id)), values.plain)
+    end
     if body == "" then
         return nil
     end
@@ -183,6 +195,7 @@ function Messages.sample(id)
     local spec = ns.Spec.myLabel()
     return Messages.text(id, {
         dungeon = "The Deadmines", quest = "Hogger", zone = "Elwynn Forest", size = 3, role = "healer",
+        about = "elite, level 11, Elwynn Forest, group of 3",
         roles = "Healer, DPS", spec = spec ~= nil and spec or "Enhancement Shaman", level = UnitLevel("player"),
         battleground = "Warsong Gulch", progress = "1/6 bosses down, group is inside",
     })

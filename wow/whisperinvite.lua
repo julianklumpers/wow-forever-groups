@@ -163,7 +163,16 @@ end
 -- Whether a player of this class (nil: not known, then only a place open to
 -- any class) fits a free place under the leader's class wishes, next to the
 -- invites still out.
+local function forQuestGroup()
+    return not ns.Filler.isActive() and ns.Listing.listedFor() == "quest"
+end
+
+-- Whether the leader's class wishes have a place of this role for this class:
+-- the dungeon group's, or the questing group's (any role).
 local function fits(role, class)
+    if forQuestGroup() then
+        return not class or not ns.QuestCompose.isBuilder() or ns.QuestCompose.allowsNext(class)
+    end
     return ns.PartyCompose.fits({ { role = role, class = class } })
 end
 
@@ -302,9 +311,7 @@ function WhisperInvite.onWhisper(text, sender, ...)
         return
     end
     local forQuest = goal.invite == inviteForQuest
-    -- The class's places count for a dungeon group (the class wishes); a
-    -- questing group only needs it to pick a role it plays.
-    local class = not forQuest and classOf(sender, guid) or nil
+    local class = classOf(sender, guid)
     -- About our listing: asking to join, or naming the quest we look for.
     local current = forQuest and ns.QuestQueue.entry()
     local namesQuest = current ~= nil and current ~= false and WhisperInvite.namesQuest(text, current.dungeons)
@@ -415,7 +422,7 @@ end
 -- place. Not those already told no place takes them, nor anyone in the party.
 local function tellFull()
     local dungeonId = ns.GroupView.trackedDungeon()
-    if not dungeonId or not IsInGroup() or GetNumGroupMembers() < 5 then
+    if not dungeonId or not IsInGroup() or GetNumGroupMembers() < ns.GroupSize.forDungeon(dungeonId).size then
         return
     end
     local skip = {}

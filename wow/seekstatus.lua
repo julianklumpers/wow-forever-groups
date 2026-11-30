@@ -30,12 +30,12 @@ local function classOf(name)
     return entry and entry.spec and (ns.Specs.decode(entry.spec)) or nil
 end
 
--- The five places in role order, filled with who is there or on the way,
+-- The group's places (five, or ten) in role order, filled with who is there or on the way,
 -- each with its status ("leader", "joined", "invited", "waiting"); the
 -- places left open are "looking". found: the places filled.
 local function placesFrom(players)
     local places = {}
-    for i, role in ipairs(ns.WindowParts.SLOT_ROLES) do
+    for i, role in ipairs(ns.PartyCompose.roles()) do
         places[i] = { role = role, status = "looking" }
     end
     -- Their own role's place first; a player whose role is unknown or taken
@@ -116,7 +116,7 @@ local function joining(leader, role, dungeon)
     local queued = entry and entry.members[1] and entry.members[1].roles
     role = role or (queued and string.sub(queued, 1, 1)) or "D"
     return { kind = "joining", leader = leader, role = role, dungeon = dungeon, places = alone(role), found = 1,
-        total = #ns.WindowParts.SLOT_ROLES }
+        total = #ns.PartyCompose.roles() }
 end
 
 -- Forming shows who is found without a word under them; the open places
@@ -141,9 +141,10 @@ end
 local function leading()
     local seating = ns.PartyCompose.seating()
     local places, found = {}, 0
-    for i, role in ipairs(ns.WindowParts.SLOT_ROLES) do
+    local flexPlace, flexRoles = ns.PartyCompose.flexPlace(), ns.PartyCompose.flexRoles()
+    for i, role in ipairs(ns.PartyCompose.roles()) do
         local person = seating[i]
-        local place = { role = role, status = "open" }
+        local place = { role = role, status = "open", roles = i == flexPlace and #flexRoles > 1 and flexRoles or nil }
         if person then
             place.name, place.class, place.self = person.name, person.class, person.self
             place.leader, place.status, place.invited = person.self == true, nil, person.coming == true

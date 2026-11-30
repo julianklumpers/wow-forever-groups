@@ -91,6 +91,7 @@ local function cmdJoin(rest)
         Log.warn(err)
         return
     end
+    ids = ns.GroupSize.apart(ids)
     ns.PartyLevels.noteStart("dungeons")
     local ok, joinErr = ns.join({ { name = ns.selfName, roles = roles, level = UnitLevel("player") } }, ids)
     if not ok then
@@ -293,6 +294,11 @@ function Slash.init()
     SlashCmdList.FOREVERGROUPS = function(input)
         local name, rest = string.match(input or "", "^%s*(%S*)%s*(.-)%s*$")
         name = string.lower(name or "")
+        --@do-not-package@
+        if ns.Comm.devCommand(name) then
+            return
+        end
+        --@end-do-not-package@
         for _, command in ipairs(COMMANDS) do
             if command[1] == name then
                 command[3](rest)

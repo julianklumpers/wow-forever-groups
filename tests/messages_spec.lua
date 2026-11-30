@@ -28,6 +28,20 @@ describe("the messages Forever Groups sends", function()
             whispersTo(tank, "Listed Heal"))
     end)
 
+    it("name a quest by its name instead of its link when the link would not fit", function()
+        local _, tank = filling()
+        local Messages = tank.ns.Messages
+        local about = string.rep("long zone name ", 13)
+        local link = "|cffffff00|Hquest:176:20|h[Hogger]|h|r"
+        local short = Messages.text("questInvite", { quest = link, about = "elite",
+            plain = { quest = "Hogger", about = "elite" } })
+        assert.is_truthy(short:find(link, 1, true))
+        local long = Messages.text("questInvite", { quest = link, about = about,
+            plain = { quest = "Hogger", about = about } })
+        assert.is_nil(long:find("|H", 1, true))
+        assert.is_truthy(long:find("Inviting you for Hogger", 1, true))
+    end)
+
     it("still invites, without the whisper, when that message is turned off", function()
         local world, tank = filling()
         tank.ns.Messages.setOn("fillInvite", false)

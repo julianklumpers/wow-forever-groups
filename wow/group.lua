@@ -61,6 +61,25 @@ local function inPartyWith(name)
     return false
 end
 
+-- The queue forms at most five players; a group of ten fills the rest from
+-- the Group Finder: the view with the places open of the ten, else nil.
+local function raidView(view)
+    local layout = ns.GroupSize.forDungeon(view.dungeon)
+    if layout ~= ns.GroupSize.RAID then
+        return nil
+    end
+    local counts = {}
+    for _, member in ipairs(view.members) do
+        counts[member.role] = (counts[member.role] or 0) + 1
+    end
+    local copy = {}
+    for key, value in pairs(view) do
+        copy[key] = value
+    end
+    copy.missing = ns.Roles.fromCounts(ns.GroupSize.open(layout, counts, ns.Filler.flex()))
+    return copy
+end
+
 -- view.queue is "quests" for a questing group and "battlegrounds" for a
 -- battleground group: no dungeon to follow and no places for the dungeon
 -- filler.
@@ -112,12 +131,14 @@ function Group.formed(view)
             role = "leader", leader = ns.selfName, dungeon = view.dungeon, total = #others, startedAt = GetServerTime(),
         }
     end
-    if not quest and ns.Features.fill() and not ns.Filler.adopt(view) and view.missing and view.missing ~= "" then
+    local fillView = not quest and raidView(view) or view
+    if not quest and ns.Features.fill() and not ns.Filler.adopt(fillView) and fillView.missing
+        and fillView.missing ~= "" then
         local names = {}
         for _, member in ipairs(view.members) do
             names[#names + 1] = member.name
         end
-        ns.Filler.start({ dungeon = view.dungeon, missing = view.missing, members = names })
+        ns.Filler.start({ dungeon = view.dungeon, missing = fillView.missing, members = names })
     end
     if fakes > 0 then
         Log.info("%d fake players are not invited.", fakes)
@@ -131,7 +152,14 @@ function Group.formed(view)
     local english = (view.queue == nil and ns.Dungeons.englishName(view.dungeon))
         or (view.queue == "battlegrounds" and ns.Battlegrounds.englishName(ns.Battlegrounds.parseKey(view.dungeon)))
         or dungeon
-    local text = ns.Messages.text("groupInvite", { dungeon = english, spec = ns.Spec.myLabel(mine) })
+    local values = { dungeon = english, spec = ns.Spec.myLabel(mine) }
+    -- A questing group: the quest as a link, the plain name when it won't fit.
+    local questId = view.queue == "quests" and ns.QuestMatch.parse(view.dungeon)
+    if questId then
+        local link = ns.Quests.linkOf(questId, english)
+        values = { dungeon = link, spec = values.spec, plain = values }
+    end
+    local text = ns.Messages.text("groupInvite", values)
     local roleOf = {}
     for _, member in ipairs(view.members) do
         roleOf[member.name] = member.role

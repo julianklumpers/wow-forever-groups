@@ -71,6 +71,84 @@ describe("whisper invites while building a group", function()
         assert.are.equal(2, invites)
     end)
 
+    it("invites a player once more who was in a group at the first invite and whispers after leaving it", function()
+        local world = World.new()
+        local tank = world:addClient("Tanky Mctank", { level = 20 })
+        world:list("Busy Heal", "H", 799, 20, 200)
+        world:advance(8)
+        tank:slash("/dq join tank dm")
+        tank:slash("/dq fill")
+        world:advance(3)
+        assert.is_true(invited(tank, "Busy Heal"))
+        tank:system("Busy Heal is already in a group.")
+        world:advance(5)
+        tank:whisperFrom("Busy Heal", "inv", "PRIEST")
+        world:advance(3)
+        local invites = 0
+        for _, name in ipairs(tank.invites) do
+            if name == "Busy Heal" then
+                invites = invites + 1
+            end
+        end
+        assert.are.equal(2, invites)
+        assert.is_true(tank:logged("Busy Heal is looking again; they may be invited again%."))
+    end)
+
+    it("still invites a once-grouped player who whispered while in their group, once they whisper again", function()
+        local world = World.new()
+        local tank = world:addClient("Tanky Mctank", { level = 20 })
+        world:list("Busy Heal", "H", 799, 20, 200)
+        world:advance(8)
+        tank:slash("/dq join tank dm")
+        tank:slash("/dq fill")
+        world:advance(3)
+        tank:system("Busy Heal is already in a group.")
+        world:advance(5)
+        tank:whisperFrom("Busy Heal", "sorry, already in a group atm", "PRIEST")
+        world:advance(3)
+        tank:system("Busy Heal is already in a group.")
+        world:advance(5)
+        tank:whisperFrom("Busy Heal", "left them, inv", "PRIEST")
+        world:advance(3)
+        local invites = 0
+        for _, name in ipairs(tank.invites) do
+            if name == "Busy Heal" then
+                invites = invites + 1
+            end
+        end
+        assert.are.equal(3, invites)
+    end)
+
+    it("holds a once-grouped whisperer back while another invite holds the place, then invites them", function()
+        local world = World.new()
+        local tank = world:addClient("Tanky Mctank", { level = 20 })
+        world:list("Busy Heal", "H", 799, 20, 200)
+        world:list("Other Heal", "H", 799, 20, 10)
+        world:advance(8)
+        tank:slash("/dq join tank dm")
+        tank:slash("/dq fill")
+        world:advance(3)
+        assert.is_false(invited(tank, "Other Heal"))
+        tank:system("Busy Heal is already in a group.")
+        world:advance(3)
+        assert.is_true(invited(tank, "Other Heal"))
+        tank:whisperFrom("Busy Heal", "inv heal", "PRIEST")
+        world:advance(2)
+        assert.is_true(tank:logged("Busy Heal whispered you for a Healer place, but it is held by an open invite"))
+        local count = 0
+        for _, name in ipairs(tank.invites) do
+            count = count + (name == "Busy Heal" and 1 or 0)
+        end
+        assert.are.equal(1, count)
+        tank:system("Other Heal declines your group invitation.")
+        world:advance(3)
+        count = 0
+        for _, name in ipairs(tank.invites) do
+            count = count + (name == "Busy Heal" and 1 or 0)
+        end
+        assert.are.equal(2, count)
+    end)
+
     it("reads roles and join requests from a whisper", function()
         local _, tank = building()
         local W = tank.ns.WhisperInvite

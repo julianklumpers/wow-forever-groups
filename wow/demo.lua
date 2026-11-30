@@ -254,7 +254,7 @@ local STEPS = ns.Locale.mark({
             end,
         },
         {
-            text = { "Choose a party of five or a premade of ten.",
+            text = { "Choose a party of five or a premade of ten (fifteen for the bigger battlegrounds).",
                 "A battleground group is signed up by its leader at a battlemaster." },
             target = function()
                 local _, ui = parts()

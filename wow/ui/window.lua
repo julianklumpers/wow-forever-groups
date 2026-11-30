@@ -33,7 +33,7 @@ end
 function W.fitHeight(y)
     W.scroll:SetContentHeight(-y + W.SPACE.xl)
     local previous
-    for _, button in ipairs({ ui.join, ui.endRun, ui.fill, ui.takeLead, ui.delist }) do
+    for _, button in ipairs({ ui.join, ui.nextDungeon, ui.endRun, ui.fill, ui.takeLead, ui.delist }) do
         if button:IsShown() then
             button:ClearAllPoints()
             if previous then
@@ -187,8 +187,11 @@ local function refreshDungeonsTab(y, state)
     local entry = engine and engine.myEntry
     local searching = entry ~= nil or ns.Filler.isActive()
     local canLead = state == "solo" or state == "leader"
+    if W.pickingNext and (state ~= "leader" or searching or ns.GroupView.isTracking()) then
+        W.pickingNext = nil
+    end
     local composition = ns.GroupView.composition()
-    local full = state ~= "solo" and #composition.members >= 5
+    local full = state ~= "solo" and #composition.members >= 5 and not W.raidChoice() and not W.pickingNext
     -- In a run Forever Groups follows, an open place calls for a
     -- replacement, not for ticking dungeons.
     local following = ns.GroupView.isActive()
@@ -235,8 +238,10 @@ local function refreshDungeonsTab(y, state)
 
     local replace = open ~= ""
     fitJoin((following or complete) and not searching)
+    ui.nextDungeon:SetShown((following or complete) and not searching and state == "leader")
     ui.join:SetText(L[searching and "Stop searching" or not engine and "Connecting..."
         or (replace and (#open > 1 and "Find replacements" or "Find replacement"))
+        or (W.goesAsItIs() and "Go")
         or (W.leads("dungeons") and "Create group" or "Find group")])
     ui.join:SetQuiet(searching)
     ui.join:SetShown(searching or listed or replace)
@@ -309,6 +314,7 @@ local function refreshMain()
         ui.takeLead:Hide()
         ui.fill:Hide()
         ui.delist:Hide()
+        ui.nextDungeon:Hide()
         fitJoin(false)
         W.paintSearchLine(nil)
         W.hideGroupPanel()
@@ -383,6 +389,19 @@ function Window.onJoinClicked()
         Window.stopDungeonSearch()
         return
     end
+    if W.goesAsItIs() then
+        local ids = W.selectedVisibleIds()
+        if #ids > 1 then
+            W.setHint(L["Choose one dungeon for your group."])
+            return
+        end
+        W.pickingNext = nil
+        W.setHint("")
+        ns.Run.startOver()
+        ns.GroupView.goOn(ids[1])
+        Window.refresh()
+        return
+    end
     local members, err = W.collectMembers()
     if not members then
         W.setHint(err)
@@ -391,6 +410,11 @@ function Window.onJoinClicked()
     local ids = W.selectedVisibleIds()
     if #ids == 0 then
         W.setHint(L["Choose at least one dungeon."])
+        return
+    end
+    W.pickingNext = nil
+    if #members > ns.Config.MAX_PREMADE then
+        Window.startFill()
         return
     end
     ns.PartyLevels.noteStart("dungeons")
@@ -496,12 +520,15 @@ function W.build()
     W.buildStatus()
     W.buildRoles()
     W.buildCompose()
+    W.buildQuestCompose()
+    W.buildBgCompose()
     W.buildLevels()
     W.buildPlaystyle()
     W.buildDungeons()
     W.buildQuests()
     W.buildBattlegrounds()
     W.buildGroupPanel()
+    W.buildQuestPanel()
     local footer = frame.footer
     ui.joinSummary = DS:Text(footer, "bodyLarge", "")
     ui.joinSummary:SetPoint("BOTTOMLEFT", footer, "LEFT", DS.space.xxl, 2)
@@ -537,6 +564,18 @@ function W.build()
     DS:Tooltip(ui.endRun, "End run", "The run is over: Forever Groups stops looking for replacements. You stay in "
         .. "your group.")
     ui.endRun:Hide()
+    -- Next dungeon: the group stays together for another dungeon (or the
+    -- same again); the list comes back to pick it.
+    ui.nextDungeon = DS:CreateButton(footer, "Next dungeon", "secondary")
+    ui.nextDungeon:SetScript("OnClick", function()
+        ns.Run.endFollowing()
+        W.pickingNext = true
+        W.setHint("")
+        Window.refresh()
+    end)
+    DS:Tooltip(ui.nextDungeon, "Next dungeon", "Choose the next dungeon for this group, or the same one again. A "
+        .. "full group goes as it is; open places are filled.")
+    ui.nextDungeon:Hide()
     ui.fill = DS:CreateButton(footer, "Fill from Group Finder", "secondary")
     ui.fill:SetScript("OnClick", Window.startFill)
     DS:Tooltip(ui.fill, "Fill from Group Finder", "Invites players listed in WoW's Group Finder for the "

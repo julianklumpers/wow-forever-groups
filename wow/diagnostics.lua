@@ -10,6 +10,7 @@ local Diagnostics = {}
 
 local MAX_ERRORS = 10
 local REPORT_LOG_LINES = 40
+local REPORT_JOURNAL_LINES = 60
 
 local function has(path)
     local node = _G
@@ -170,6 +171,14 @@ function Diagnostics.report()
         add("  %s", line)
     end
     add("")
+    local journal = ns.ChannelLog.lines(REPORT_JOURNAL_LINES)
+    if #journal > 0 then
+        add("Channel journal (last %d lines):", #journal)
+        for _, line in ipairs(journal) do
+            add("  %s", line)
+        end
+        add("")
+    end
     local list = errors()
     add("Errors (%d):", #list)
     for _, item in ipairs(list) do

@@ -12,7 +12,7 @@ local ASK_VALID = 600
 local askedAt, askedLeader
 
 local function leaderName()
-    for _, unit in ipairs({ "party1", "party2", "party3", "party4" }) do
+    for _, unit in ipairs(ns.Party.units()) do
         if UnitExists(unit) and UnitIsGroupLeader(unit) then
             return ns.Party.unitName(unit)
         end

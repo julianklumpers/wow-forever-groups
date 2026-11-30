@@ -9,7 +9,8 @@ local Battlegrounds = ns.Battlegrounds
 -- battleground in the same bracket form a party; its leader then fills it
 -- from WoW's Group Finder (wow/bgfinder.lua) up to the chosen size. A party
 -- leader waits with the party, up to five players; past that (a raid) the
--- Group Finder alone fills it.
+-- Group Finder alone fills it. A leader's free places go with the entry
+-- (wow/bgcompose.lua), so the queue only brings players who fit them.
 local BgQueue = {}
 
 
@@ -160,6 +161,7 @@ function BgQueue.join(ids, members, joinedAt)
     if #keys == 0 then
         return false, "choose a battleground for your level"
     end
+    bg:setCompose(ns.BgCompose.wireText())
     return bg:join(members, keys, joinedAt)
 end
 
@@ -268,6 +270,7 @@ function BgQueue.sync()
         Log.detail("Left the battleground queue: %s.", why)
         return
     end
+    engine():setCompose(ns.BgCompose.wireText())
     local same = #members == #entry.members and reserved == (entry.reserved or "")
     for i, member in ipairs(members) do
         same = same and entry.members[i] ~= nil and entry.members[i].name == member.name

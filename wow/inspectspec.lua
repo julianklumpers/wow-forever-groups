@@ -54,8 +54,7 @@ end
 local function nextUnit()
     local now = GetTime()
     local far
-    for i = 1, 4 do
-        local unit = "party" .. i
+    for _, unit in ipairs(ns.Party.units()) do
         local name = ns.Party.unitName(unit)
         local due = not ns.Spec.learnedThisSession(name)
             or (inspectedAt[name] ~= nil and now - inspectedAt[name] >= REFRESH)

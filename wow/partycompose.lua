@@ -8,13 +8,81 @@ local Compose = ns.Compose
 -- they go with the dungeon queue entry, and the filler only invites players
 -- whose class has a free place. They hold for as long as the queue entry
 -- does (untilAt 0).
+-- A group of ten has its own ten places and wishes (charDb.composeRaid).
 local PartyCompose = {}
 
+local function isRaid()
+    return ns.Raid.isOn()
+end
+
+-- The role of each place of the group being built (core/groupsize.lua).
+function PartyCompose.roles()
+    return ns.GroupSize.roles(ns.Raid.layout(), PartyCompose.flex())
+end
+
+-- The place of a group of ten whose role the leader chooses, a healer or a
+-- DPS (its third healer place); nil for a party.
+function PartyCompose.flexPlace()
+    local layout = ns.Raid.layout()
+    return layout.least and layout.slots.T + layout.least.H + 1 or nil
+end
+
+local FLEX_ROLES = { H = true, D = true, HD = true }
+
+-- The roles the leader ticked for that place: "H" (the default), "D" or
+-- "HD" (either: the filler takes the one that fills it soonest).
+function PartyCompose.flexRoles()
+    local saved = ns.charDb.composeRaid
+    local roles = type(saved) == "table" and saved.flex
+    return FLEX_ROLES[roles] and roles or "H"
+end
+
+-- The role that place has now: the one ticked, or with both the filler's
+-- pick (Filler.flex).
+function PartyCompose.flex()
+    local roles = PartyCompose.flexRoles()
+    if #roles == 1 then
+        return roles
+    end
+    return ns.Filler.flexPick()
+end
+
+-- Ticks or unticks a role of that place (one stays ticked); its classes
+-- keep only those that play a role still ticked.
+function PartyCompose.toggleFlex(role)
+    local place = PartyCompose.flexPlace()
+    if not place or (role ~= "H" and role ~= "D") then
+        return
+    end
+    local roles = PartyCompose.flexRoles()
+    local has = string.find(roles, role, 1, true) ~= nil
+    local nextRoles = has and string.gsub(roles, role, "") or (role == "H" and "H" .. roles or roles .. "D")
+    if nextRoles == "" then
+        return
+    end
+    local saved = PartyCompose.settings()
+    saved.flex = nextRoles
+    local kept = {}
+    for _, class in ipairs(Compose.classesOf(saved.masks[place] or 0)) do
+        if ns.Classes.canPlay(class, "H") and string.find(nextRoles, "H", 1, true)
+            or ns.Classes.canPlay(class, "D") and string.find(nextRoles, "D", 1, true) then
+            kept[#kept + 1] = class
+        end
+    end
+    saved.masks[place] = Compose.maskOf(kept)
+    ns.Filler.recompute()
+    PartyCompose.apply()
+end
+
 function PartyCompose.settings()
-    local saved = ns.charDb.compose
+    local key = isRaid() and "composeRaid" or "compose"
+    local saved = ns.charDb[key]
     if type(saved) ~= "table" or type(saved.masks) ~= "table" then
-        saved = { masks = { 0, 0, 0, 0, 0 } }
-        ns.charDb.compose = saved
+        saved = { masks = {} }
+        for i = 1, #PartyCompose.roles() do
+            saved.masks[i] = 0
+        end
+        ns.charDb[key] = saved
     end
     return saved
 end
@@ -81,7 +149,7 @@ end
 -- unknown class does).
 local function roleTakes(role, class)
     local masks = PartyCompose.masks() or {}
-    for slot, slotRole in ipairs(Compose.SLOT_ROLES) do
+    for slot, slotRole in ipairs(PartyCompose.roles()) do
         if slotRole == role and (not class or Compose.allows(masks[slot] or 0, class)) then
             return true
         end
@@ -197,7 +265,7 @@ local function seatGroup(members, coming, remember)
     for _, person in ipairs(people) do
         person.slot = not person.self and memory[person.name] or nil
     end
-    local seat = Compose.seat(PartyCompose.masks(), people, coming)
+    local seat = Compose.seat(PartyCompose.masks(), people, coming, PartyCompose.roles(), PartyCompose.flexPlace())
     seat.people = people
     if remember then
         local kept = {}
@@ -269,7 +337,7 @@ end
 -- window's cards).
 function PartyCompose.chosenMasks()
     local saved, fixed, masks = PartyCompose.settings(), PartyCompose.fixed(), {}
-    for slot = 1, #Compose.SLOT_ROLES do
+    for slot = 1, #PartyCompose.roles() do
         masks[slot] = fixed[slot] and 0 or (saved.masks[slot] or 0)
     end
     return masks
@@ -277,8 +345,12 @@ end
 
 -- The wishes as they go with the queue entry: every place already taken
 -- without a wish. nil without wishes left or when the player does not build
--- the group; nil, true while a name is loading.
+-- the group; nil, true while a name is loading. A group of ten keeps its
+-- wishes to the Group Finder: the queue knows a party's five places only.
 function PartyCompose.wireText()
+    if isRaid() then
+        return nil
+    end
     local seat, loading = layout()
     if not seat then
         return nil, loading
@@ -340,7 +412,7 @@ function PartyCompose.describe(english)
             for _, class in ipairs(Compose.classesOf(mask)) do
                 names[#names + 1] = english and ns.Spec.englishClass(class) or ns.Spec.className(class)
             end
-            parts[#parts + 1] = { role = Compose.SLOT_ROLES[slot], text = table.concat(names, "/") }
+            parts[#parts + 1] = { role = PartyCompose.roles()[slot], text = table.concat(names, "/") }
         end
     end
     return parts

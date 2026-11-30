@@ -144,7 +144,7 @@ end
 
 local function onEnteringWorld()
     local inInstance, kind = IsInInstance()
-    if not inInstance or kind ~= "party" or not last or GetTime() - last.at > FRESH then
+    if not inInstance or (kind ~= "party" and kind ~= "raid") or not last or GetTime() - last.at > FRESH then
         return
     end
     local name = GetInstanceInfo()

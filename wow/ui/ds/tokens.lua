@@ -209,7 +209,7 @@ DS.space = { xxs = 2, xs = 4, s = 6, m = 8, ml = 10, l = 12, xl = 16, xxl = 20, 
 
 DS.size = {
     width = 1400,
-    height = 780,
+    height = 875,
     headerHeight = 56,
     footerHeight = 72,
     columnLeft = 264,
@@ -239,6 +239,9 @@ DS.size = {
     -- a portrait in the group panel; when choosing the party
     portraitGroup = 92,
     portraitParty = 96,
+    -- places in rows of five: a battleground leader's (up to fifteen), a group
+    -- of ten's
+    portraitCompact = 62,
     bossBadge = 26,
     -- a boss's portrait and the number in its corner
     bossPortrait = 40,

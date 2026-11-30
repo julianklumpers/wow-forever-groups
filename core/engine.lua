@@ -443,7 +443,7 @@ end
 -- place of its role; else the same proposal would come back every round.
 function Engine:proposalKeepsMyWishes(proposal)
     local mine, now = self.myEntry, self:now()
-    local rules = mine.compose and Compose.active(mine.compose, now)
+    local rules = mine.compose and (self.matcher.activeWishes or Compose.active)(mine.compose, now)
     local limit = mine.levels and Levels.active(mine.levels, now)
     if not rules and not limit then
         return true
@@ -463,13 +463,22 @@ function Engine:proposalKeepsMyWishes(proposal)
                 return false
             end
             local class = not own and i == 1 and known and (Specs.decode(known.spec)) or nil
-            members[#members + 1] = { role = member.role, class = class, anyClass = unseen and i == 1 or nil }
+            members[#members + 1] = { role = member.role, class = class, anyClass = unseen and i == 1 or nil,
+                own = own or nil }
         end
     end
     for letter in string.gmatch(mine.reserved or "", ".") do
-        members[#members + 1] = { role = letter }
+        members[#members + 1] = { role = letter, own = true }
     end
-    return not rules or Compose.fits(rules, members)
+    if not rules then
+        return true
+    end
+    -- Questing groups seat by class alone (QuestMatch.fitsWishes),
+    -- battleground groups in the leader's free places (BgMatch.fitsWishes).
+    if self.matcher.fitsWishes then
+        return self.matcher.fitsWishes(rules, members, proposal.dungeon)
+    end
+    return Compose.fits(rules, members)
 end
 
 -- Whether the proposal was built from the current version of our entry:

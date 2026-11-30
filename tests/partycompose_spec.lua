@@ -790,7 +790,7 @@ describe("the place cards", function()
     local function heights(cards)
         local seen, count = {}, 0
         for _, card in ipairs(cards) do
-            if not seen[card.height] then
+            if card.shown and not seen[card.height] then
                 seen[card.height], count = true, count + 1
             end
         end
@@ -821,7 +821,7 @@ describe("the place cards", function()
         assert.are.equal(1, heights(W.composeCards))
         local friend
         for _, place in ipairs(W.composeCards) do
-            if place.title.text == "Maximiliana Longname" then
+            if place.shown and place.title.text == "Maximiliana Longname" then
                 friend = place
             end
         end

@@ -220,11 +220,18 @@ function QuestQueue.join(keys, members, joinedAt)
     if #keys == 0 then
         return false, "choose at least one quest"
     end
+    -- Building the group: the leader's size in the keys, their class wishes
+    -- in the entry (wow/questcompose.lua).
+    local builder = ns.QuestCompose.isBuilder()
+    if builder then
+        keys = ns.QuestCompose.keysFor(keys)
+    end
     keys = QuestQueue.keysFor(keys, #members)
     if #keys == 0 then
         return false, "your party is already big enough for these quests"
     end
     quests:setLevels(ns.PartyLevels.wireText("quests"))
+    quests:setCompose(builder and ns.QuestCompose.wireText() or nil)
     quests:setLanguage(ns.MatchLanguages.wireText())
     quests:setLacking(QuestQueue.lackingOf(keys))
     local ok, err = quests:join(members, keys, joinedAt)
@@ -247,6 +254,8 @@ function QuestQueue.join(keys, members, joinedAt)
         end
     end
     if ok and not joinedAt then
+        -- The party queuing with the player knows the quest already.
+        ns.QuestWelcome.markParty()
         Log.info("Looking for a questing group for: %s.", QuestQueue.describe(keys))
         ns.Spec.checkRoles(members[1].roles)
     end
@@ -353,6 +362,10 @@ function QuestQueue.sync(members, keys)
     end
     if not quests.myEntry then
         return
+    end
+    -- The players who joined take their places: the wishes left go out.
+    if ns.QuestCompose.isBuilder() then
+        quests:setCompose(ns.QuestCompose.wireText())
     end
     local ok, err = quests:updateEntry(members, reserved, keys)
     if not ok and err == "proposal open" then

@@ -271,7 +271,15 @@ describe("a party member on another channel", function()
         world:advance(2)
     end
 
-    it("is pointed out once: they can group, but not see each other in the queue", function()
+    local function noted(client, who)
+        local n = 0
+        for _, line in ipairs(client.ns.db.log or {}) do
+            n = n + (line:find(who .. " runs Forever Groups but is not on our channel", 1, true) and 1 or 0)
+        end
+        return n
+    end
+
+    it("is noted once in the log, not in the chat", function()
         local world = World.new()
         local me = world:addClient("Roos Bieff")
         local other = world:addClient("Mexy Tem")
@@ -285,23 +293,15 @@ describe("a party member on another channel", function()
         world:advance(61)
         me.ns.Party.members = members
         world:advance(359)
-        assert.is_false(me:said("Mexy Tem uses Forever Groups"))
+        assert.are.equal(0, noted(me, "Mexy Tem"))
         world:advance(120)
-        assert.is_true(me:said("Mexy Tem uses Forever Groups but is not on your channel: you can group, but you "
-            .. "won't see each other in the queue%."))
-        local count = 0
-        for _, line in ipairs(me.chat) do
-            count = count + (line:find("Mexy Tem uses Forever Groups", 1, true) and 1 or 0)
-        end
+        assert.are.equal(1, noted(me, "Mexy Tem"))
+        assert.is_false(me:said("Mexy Tem"))
         world:advance(600)
-        local later = 0
-        for _, line in ipairs(me.chat) do
-            later = later + (line:find("Mexy Tem uses Forever Groups", 1, true) and 1 or 0)
-        end
-        assert.are.equal(count, later)
+        assert.are.equal(1, noted(me, "Mexy Tem"))
     end)
 
-    it("is not pointed out when they went offline but stay in the party", function()
+    it("is not noted when they went offline but stay in the party", function()
         local world = World.new()
         local me = world:addClient("Roos Bieff")
         local other = world:addClient("Kruugor Deathhowl")
@@ -312,10 +312,10 @@ describe("a party member on another channel", function()
         other:logout()
         me.offline["Kruugor Deathhowl"] = true
         world:advance(1200)
-        assert.is_false(me:said("uses Forever Groups but is not on your channel"))
+        assert.are.equal(0, noted(me, "Kruugor Deathhowl"))
     end)
 
-    it("is not pointed out when they share the channel", function()
+    it("is not noted when they share the channel", function()
         local world = World.new()
         local me = world:addClient("Roos Bieff")
         local other = world:addClient("Kruugor Deathhowl")
@@ -323,7 +323,234 @@ describe("a party member on another channel", function()
         party(world, me, other)
         world:advance(900)
         assert.is_true(me.ns.Presence.isOnline("Kruugor Deathhowl"))
-        assert.is_false(me:said("uses Forever Groups but is not on your channel"))
+        assert.are.equal(0, noted(me, "Kruugor Deathhowl"))
+    end)
+end)
+
+-- Asking players to log out and in does not get them to do it, so none of
+-- this goes to the chat: the connection status says it.
+describe("a player WoW moved to another server", function()
+    local MOVED = "WoW moved you to another server; log out to the character screen and back in (/reload does not "
+        .. "help)"
+
+    local function quiet(client)
+        for _, line in ipairs(client.chat) do
+            assert.is_nil(line:find("Forever Groups channel", 1, true), line)
+            assert.is_nil(line:find("another server", 1, true), line)
+            assert.is_nil(line:find("/reload", 1, true), line)
+        end
+    end
+
+    -- The bar says Connected (the Group Finder goes on); the detail says why.
+    local function cutOff(client)
+        local connection = client.ns.Comm.connection()
+        assert.are.equal("connected", connection.state)
+        assert.truthy(connection.detail:find("WoW cut you off from the Forever Groups channel", 1, true),
+            connection.detail)
+        assert.is_true(client.ns.Comm.isDead())
+    end
+
+    local function back(client)
+        assert.are.equal("connected", client.ns.Comm.connection().state)
+        assert.is_false(client.ns.Comm.isDead())
+        assert.is_nil(client.ns.Comm.connection().detail:find("cut you off", 1, true))
+    end
+
+    -- 2026-11-29: Kruugor invited Brad, WoW moved Brad to Kruugor's server, and
+    -- from then on nothing of the channel reached Brad, not even his own messages.
+    local function invitedAndMoved()
+        local world = World.new()
+        local leader = world:addClient("Kruugor Deathhowl")
+        local brad = world:addClient("Brad Totempaal")
+        world:advance(CONNECT)
+        brad:invitedBy(leader.name)
+        brad.env.AcceptGroup()
+        brad.channelDead = true
+        leader.party = { brad.name }
+        leader.isLeader = true
+        leader:fire("GROUP_ROSTER_UPDATE")
+        return world, leader, brad
+    end
+
+    it("notices within 25 seconds of the invite, joins again unasked, then shows the fix in the status only",
+        function()
+            local world, leader, brad = invitedAndMoved()
+            local attempts = brad.joinAttempts
+            world:advance(25)
+            assert.is_true(brad:logged("dead %(our own messages do not come back%); leaving it, joining again in 10 s"))
+            world:advance(11)
+            assert.are.equal(attempts + 1, brad.joinAttempts)
+            world:advance(60)
+            cutOff(brad)
+            brad.joinRefused = "YOU_LEFT"
+            world:advance(900)
+            cutOff(brad)
+            brad.channelDead, brad.joinRefused = false, nil
+            world:advance(320)
+            back(brad)
+            quiet(brad)
+            quiet(leader)
+        end)
+
+    it("is back without a trace in the status when joining again brings the channel back", function()
+        local world, _, brad = invitedAndMoved()
+        for _ = 1, 60 do
+            world:advance(1)
+            if brad:logged("channel: dead %(") then
+                break
+            end
+        end
+        brad.channelDead = false
+        world:advance(30)
+        assert.is_true(brad:logged("our messages come through again"))
+        back(brad)
+        quiet(brad)
+    end)
+
+    it("takes WoW's INVALID_NAME while in the channel as the move (seen on leaving the group)", function()
+        local world = World.new()
+        local client = world:addClient("Brad Totempaal")
+        world:advance(CONNECT)
+        local attempts = client.joinAttempts
+        world:channelNotice({ client }, "CHAT_MSG_CHANNEL_NOTICE_USER", name(client), "INVALID_NAME")
+        world:advance(1)
+        assert.is_nil(client.channels[name(client)])
+        assert.is_true(client:logged("dead %(WoW: INVALID_NAME%)"))
+        world:advance(11)
+        assert.are.equal(attempts + 1, client.joinAttempts)
+        assert.is_not_nil(client.channels[name(client)])
+        world:advance(60)
+        back(client)
+    end)
+
+    -- 2026-11-29 12:08: Brad left the group, WoW sent INVALID_NAME, and every
+    -- join after it was refused until he logged out and in.
+    it("keeps trying when every join after the move is refused, the fix in the status, never in the chat",
+        function()
+            local world = World.new()
+            local client = world:addClient("Brad Totempaal")
+            world:advance(CONNECT)
+            client.joinRefused = "INVALID_NAME"
+            client.refusalEvent = "CHAT_MSG_CHANNEL_NOTICE_USER"
+            world:channelNotice({ client }, "CHAT_MSG_CHANNEL_NOTICE_USER", name(client), "INVALID_NAME")
+            world:advance(12)
+            cutOff(client)
+            world:advance(600)
+            assert.is_true(client.joinAttempts >= 4)
+            client.joinRefused = nil
+            world:advance(320)
+            back(client)
+            quiet(client)
+        end)
+
+    for _, case in ipairs({
+        { code = "INVALID_NAME", event = "CHAT_MSG_CHANNEL_NOTICE_USER" },
+        { code = "INVALID_NAME", event = "CHAT_MSG_CHANNEL_NOTICE" },
+        { code = "YOU_LEFT", event = "CHAT_MSG_CHANNEL_NOTICE" },
+    }) do
+        it("takes " .. case.code .. " as " .. case.event .. " while joining as the move, not as no answer",
+            function()
+                local world = World.new()
+                local client = world:addClient("Brad Totempaal")
+                client.joinRefused = case.code
+                client.refusalEvent = case.event
+                world:advance(7)
+                cutOff(client)
+                assert.are.equal("Brad Totempaal", client.ns.selfName)
+                assert.is_not_nil(client.ns.engine)
+                assert.truthy(client.ns.Diagnostics.report():find("not joined after attempt 1 (" .. MOVED .. ")", 1,
+                    true))
+                quiet(client)
+            end)
+    end
+
+    it("says Not connected, with the fix, when the Group Finder is turned off", function()
+        local world, _, brad = invitedAndMoved()
+        brad.ns.db.noGroupFinder = true
+        world:advance(25)
+        local connection = brad.ns.Comm.connection()
+        assert.are.equal("failed", connection.state)
+        assert.are.equal(MOVED, connection.detail)
+        quiet(brad)
+    end)
+
+    it("still warns in the chat when WoW gives another reason", function()
+        local world = World.new()
+        local client = world:addClient("Brad Totempaal")
+        client.joinRefused = "INVALID_NAME"
+        world:advance(7)
+        client.joinRefused = "BANNED"
+        world:advance(31)
+        assert.are.equal(1, warnings(client, "you are banned from it"))
+        client.joinRefused = nil
+        world:advance(65)
+        assert.is_true(client:said("Connected to the Forever Groups channel again%."))
+    end)
+
+    it("joins again after a handshake without an answer, the fix in the status instead of /reload", function()
+        local world = World.new()
+        world:addClient("Other Player")
+        world:advance(CONNECT)
+        local client = world:addClient("Brad Totempaal")
+        client.channelDead = true
+        world:advance(65)
+        assert.is_true(client:logged("dead %(no answer to the handshake%)"))
+        world:advance(70)
+        cutOff(client)
+        assert.are.equal("Brad Totempaal", client.ns.selfName)
+        assert.is_not_nil(client.ns.engine)
+        client.channelDead = false
+        world:advance(320)
+        back(client)
+        quiet(client)
+    end)
+
+    it("does not take an answer held up by a boss fight's lockdown for a dead channel", function()
+        local world = World.new()
+        local client = world:addClient("Boss Fighter")
+        world:advance(CONNECT)
+        client.channelDead = true
+        client.ns.Version.announce()
+        client.ns.Comm.flush()
+        client.lockdown = true
+        world:advance(180)
+        client.channelDead = false
+        client.lockdown = false
+        world:advance(60)
+        assert.is_false(client:logged("dead %("))
+        back(client)
+    end)
+
+    it("starts one round of rejoining when WoW refuses the name during the handshake", function()
+        local world = World.new()
+        local client = world:addClient("Brad Totempaal")
+        client.channelDead = true
+        world:advance(8)
+        world:channelNotice({ client }, "CHAT_MSG_CHANNEL_NOTICE_USER", name(client), "INVALID_NAME")
+        world:advance(50)
+        local dead = 0
+        for _, line in ipairs(client.ns.db.log) do
+            dead = dead + (line:find("channel: dead %(") and 1 or 0)
+        end
+        assert.are.equal(1, dead)
+    end)
+
+    it("never sounds the alarm while the channel works, through groups, queueing and quiet hours", function()
+        local world = World.new()
+        local a = world:addClient("Roos Bieff")
+        local b = world:addClient("Mexy Tem")
+        world:advance(CONNECT)
+        a:slash("/fg join dps all")
+        world:advance(600)
+        b:invitedBy(a.name)
+        b.env.AcceptGroup()
+        a.party = { b.name }
+        a:fire("GROUP_ROSTER_UPDATE")
+        world:advance(1800)
+        for _, client in ipairs({ a, b }) do
+            assert.is_false(client:logged("dead %("), client.name)
+            assert.are.equal(1, client.joinAttempts, client.name)
+        end
     end)
 end)
 

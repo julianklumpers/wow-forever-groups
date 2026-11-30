@@ -205,11 +205,11 @@ end
 
 function World:route(from, prefix, text, chatType, target)
     assert(#text <= 255, "addon message over 255 bytes: " .. text)
-    if chatType == "PARTY" then
+    if chatType == "PARTY" or chatType == "RAID" then
         for _, client in ipairs(self.clients) do
             if client.online and (client == from or inParty(from, client) or inParty(client, from)) then
                 self.inbox[#self.inbox + 1] = {
-                    to = client, event = "CHAT_MSG_ADDON", args = { prefix, text, "PARTY", from.name, n = 4 },
+                    to = client, event = "CHAT_MSG_ADDON", args = { prefix, text, chatType, from.name, n = 4 },
                 }
             end
         end
@@ -225,8 +225,14 @@ function World:route(from, prefix, text, chatType, target)
         end
     end
     assert(channelName, "sent to a channel the client is not in")
+    -- client.channelDead: WoW moved the client to another server; the channel
+    -- delivers nothing to or from it, not even its own messages.
+    if from.channelDead then
+        return
+    end
     for _, client in ipairs(self.clients) do
-        if client.online and client.channels[channelName] and client.shard == from.shard then
+        if client.online and client.channels[channelName] and client.shard == from.shard
+            and not client.channelDead then
             self.inbox[#self.inbox + 1] = {
                 to = client, event = "CHAT_MSG_ADDON",
                 args = { prefix, text, "CHANNEL", from.name, "", 0, client.channels[channelName], channelName, 0,
@@ -759,6 +765,9 @@ local function buildEnv(world, client)
     env.UnitExists = function(unit)
         return unitName(unit) ~= nil
     end
+    env.UnitIsUnit = function(a, b)
+        return unitName(a) ~= nil and unitName(a) == unitName(b)
+    end
     -- WoW draws the round portrait of a creature's model on the texture.
     env.SetPortraitTextureFromCreatureDisplayID = function(texture, display)
         texture.portrait = display
@@ -790,6 +799,15 @@ local function buildEnv(world, client)
     end
     env.GetInstanceInfo = function()
         return client.instanceName
+    end
+    -- A quest in the log as a chat link, as WoW gives it.
+    env.GetQuestLink = function(id)
+        for _, entry in ipairs(client.questLog) do
+            if entry[3] == id then
+                return string.format("|cffffff00|Hquest:%d:%d|h[%s]|h|r", id, entry.level or 20, entry[1])
+            end
+        end
+        return nil
     end
     local function vector(x, y)
         return { GetXY = function()
@@ -972,7 +990,7 @@ local function buildEnv(world, client)
         return client.inRaid == true
     end
     env.GetNumGroupMembers = function()
-        return #client.party > 0 and #client.party + 1 or 0
+        return #client.party > 0 and #client.party + 1 or (client.inGroup and 1 or 0)
     end
     env.UnitIsGroupLeader = function(unit)
         if unit == nil or unit == "player" then
@@ -1051,6 +1069,9 @@ local function buildEnv(world, client)
     end
     function methods.SetupMenu(widget, generator)
         widget.menuGenerator = generator
+    end
+    function methods.CloseMenu(widget)
+        widget.menuClosed = (widget.menuClosed or 0) + 1
     end
     function methods.RegisterEvent(widget, event)
         widget.events[event] = true
@@ -1207,6 +1228,9 @@ local function buildEnv(world, client)
     end
     function methods.SetWidth(widget, width)
         widget.width = width
+    end
+    function methods.SetSize(widget, width, height)
+        widget.width, widget.height = width, height
     end
     function methods.SetFrameLevel(widget, level)
         widget.frameLevel = level
@@ -1525,6 +1549,11 @@ local function buildEnv(world, client)
             end
             local sentAt = world.time + 0.2
             client.heldInvites[name] = sentAt
+            -- client.inviteMakesParty: as in WoW, the first invite makes a
+            -- party of one with the player as its leader.
+            if client.inviteMakesParty and #client.party == 0 then
+                client.inGroup, client.isLeader = true, true
+            end
             client.invites[#client.invites + 1] = name
             -- WoW confirms an invite that went out, and reports one left
             -- unanswered as declined when it expires (/fgp invitewatch);
@@ -1708,6 +1737,9 @@ local function buildEnv(world, client)
                 generalPlaystyle1 = false }
         end,
         GetSearchResultMemberCounts = function(id)
+            if world.listings[id].counts then
+                return world.listings[id].counts
+            end
             local r = world.listings[id].remaining
             if r then
                 return { TANK = 1 - r.T, HEALER = 1 - r.H, DAMAGER = 3 - r.D }
@@ -1780,7 +1812,8 @@ local function buildEnv(world, client)
     env.ERR_ALREADY_IN_GROUP_S = "%s is already in a group."
     env.ERR_BAD_PLAYER_NAME_S = "Cannot find player '%s'."
     -- client.joinRefused: a code ("BANNED", ...) the server answers every
-    -- join with, or true for no answer at all.
+    -- join with, or true for no answer at all; client.refusalEvent: the event
+    -- that brings it (CHAT_MSG_CHANNEL_NOTICE by default).
     env.JoinTemporaryChannel = function(name, password)
         client.joinAttempts = (client.joinAttempts or 0) + 1
         local state = world:channel(name, client.shard)
@@ -1791,7 +1824,7 @@ local function buildEnv(world, client)
             or (#state.members > 0 and state.password ~= nil and state.password ~= password and "WRONG_PASSWORD")
         if refused then
             if refused ~= true then
-                world:channelNotice({ client }, "CHAT_MSG_CHANNEL_NOTICE", name, refused)
+                world:channelNotice({ client }, client.refusalEvent or "CHAT_MSG_CHANNEL_NOTICE", name, refused)
             end
             return 0
         end

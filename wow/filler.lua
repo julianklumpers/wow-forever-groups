@@ -241,7 +241,8 @@ local function sendInvite(name)
     end
     pending.sentAt = GetTime()
     ns.Invites.send(name, "filler")
-    Log.detail("Invited %s from the Group Finder as %s.", name, Widgets.ROLE_NAMES[pending.role])
+    Log.detail("Invited %s from the Group Finder as %s (%s).", name, Widgets.ROLE_NAMES[pending.role],
+        pending.where or "zone not known")
 end
 
 -- Places left in the party for new invites: the members, the invites
@@ -265,7 +266,14 @@ local function freePlaces()
             taken = taken + 1
         end
     end
-    return PARTY_SIZE - taken - ns.Invites.held()
+    local held = ns.Invites.held()
+    local free = state.layout.size - taken - held
+    state.converting = nil
+    if free > 0 and not IsInRaid() and PARTY_SIZE - taken - held <= 0 then
+        state.converting = ns.Raid.makeRoom(taken, held) or nil
+        return 0
+    end
+    return math.min(free, IsInRaid() and free or PARTY_SIZE - taken - held)
 end
 
 -- What became of a player invited this fill: { kind, at, again } with kind
@@ -303,11 +311,36 @@ local function reopen(listings)
     end
 end
 
+-- Where a listed player is, for the log: "Durotar, 1 zone from the
+-- dungeon", "Elwynn Forest, another continent or off the map", "zone not
+-- known" (state.dungeon: the dungeon chosen for the group).
+local function whereIs(name)
+    local listing
+    for _, candidate in ipairs((LfgList.listings())) do
+        if candidate.name == name then
+            listing = candidate
+        end
+    end
+    local area = listing and listing.area
+    if not area then
+        return "zone not known"
+    end
+    local steps, most = ns.ZoneMap.areaDistance(state.dungeon, area)
+    if most == nil then
+        return area .. ", distance not known"
+    elseif steps == nil then
+        return area .. ", another continent or off the map"
+    elseif steps == 0 then
+        return area .. ", the dungeon's own zone"
+    end
+    return string.format("%s, %d zone%s from the dungeon", area, steps, steps == 1 and "" or "s")
+end
+
 local function invite(pick)
     state.exclude[pick.name] = true
     setOutcome(pick.name, "invited")
     local role = Widgets.ROLE_NAMES[pick.role]
-    state.pending[pick.name] = { role = pick.role, at = GetTime(), class = pick.class }
+    state.pending[pick.name] = { role = pick.role, at = GetTime(), class = pick.class, where = whereIs(pick.name) }
     state.invited[pick.name] = pick.role
     ns.RoleSync.expect(pick.name, pick.role)
     local whispered = whisper(pick.name, ns.Messages.inviteText(state.dungeon, string.lower(role), "fillInvite", {
@@ -380,6 +413,50 @@ local function addonRoles(needed)
     return covered
 end
 
+local countedMembers
+
+-- The place for a healer or a DPS in a group of ten whose leader ticked
+-- both: it asks for the role with a player listed now beyond those the
+-- other places of that role need (a healer when both have one). It changes
+-- only with no invite out, so an invited player's place stays theirs. True
+-- when the places changed (Filler.recompute then went on).
+local function settleFlex(listings, near)
+    if not state.layout.least or not state.dungeon or next(state.pending) ~= nil
+        or not ns.PartyCompose.isBuilder() or #ns.PartyCompose.flexRoles() < 2 then
+        return false
+    end
+    local members = countedMembers()
+    if not members then
+        return false
+    end
+    local asHealer = Filler.missingFor(members, state.layout, "H") or ""
+    local asDps = Filler.missingFor(members, state.layout, "D") or ""
+    if asHealer == asDps then
+        return false
+    end
+    local function spare(role, open)
+        local need = select(2, string.gsub(open, role, ""))
+        local picks = Fill.pick(listings, { missing = string.rep(role, need + 1), dungeon = state.dungeon,
+            exclude = state.exclude, range = rangeOf(state.dungeon), places = Filler.freePlaces(),
+            levels = ns.PartyLevels.rules("dungeons"), near = near, steps = Filler.zoneSteps,
+            held = Filler.zoneHeld })
+        return #picks > need
+    end
+    local wanted = (spare("H", asDps) and "H") or (spare("D", asHealer) and "D") or state.flex
+    if wanted == state.flex then
+        return false
+    end
+    state.flex = wanted
+    local before = state.open
+    Filler.recompute()
+    if not state or state.open == before then
+        return false
+    end
+    Log.detail(wanted == "H" and "A healer is listed: the healer-or-DPS place asks for a healer."
+        or "A DPS is listed sooner than a healer: the healer-or-DPS place asks for a DPS.")
+    return true
+end
+
 function Filler.step()
     if not state then
         return
@@ -431,10 +508,13 @@ function Filler.step()
         return
     end
     reopen(listings)
+    local near = Filler.groupLevel()
+    if settleFlex(listings, near) then
+        return
+    end
     local picks, open
     local places, avoid, prefer = Filler.freePlaces(), Filler.avoidClasses(), Filler.preferClasses()
     local spread = Filler.spreadClasses()
-    local near = Filler.groupLevel()
     if state.dungeon then
         picks, open = Fill.pick(listings, {
             missing = needed, dungeon = state.dungeon, exclude = state.exclude, range = rangeOf(state.dungeon),
@@ -475,7 +555,8 @@ function Filler.step()
     local room = freePlaces()
     if #picks > 0 and room <= 0 then
         state.waitingForPlace = true
-        setMessage("Waiting for a place: earlier invites are still open in WoW.")
+        setMessage(state.converting and "Turning the group into a raid to make room for ten."
+            or "Waiting for a place: earlier invites are still open in WoW.")
         return
     end
     state.waitingForPlace = #picks > room or nil
@@ -511,6 +592,7 @@ function Filler.start(opts)
         open = opts.missing, dungeon = dungeon, dungeons = dungeons,
         pending = {}, late = {}, exclude = exclude, invited = {}, outcomes = {},
         startedAt = GetServerTime(), variety = not opts.replacement or nil,
+        layout = ns.GroupSize.forDungeons(dungeons), flex = "H",
     }
     if dungeon then
         ns.GroupView.track(dungeon)
@@ -537,6 +619,18 @@ end
 
 function Filler.isActive()
     return state ~= nil
+end
+
+-- What the place for a healer or a DPS in a group of ten asks for: the
+-- leader's choice (PartyCompose.flex), a healer for anyone else.
+function Filler.flex()
+    return ns.PartyCompose.isBuilder() and ns.PartyCompose.flex() or "H"
+end
+
+-- With both roles ticked for that place: the one picked from who is
+-- listed now ("H" until the filler looked).
+function Filler.flexPick()
+    return state and state.flex or "H"
 end
 
 -- The listed players who would fit a place still open but wait, being
@@ -610,17 +704,20 @@ function Filler.excluded()
     return state and state.exclude or {}
 end
 
--- A player whose invite ran out or was declined whispers again ("didnt get
--- inv"): they may be invited once more, as when they list again (reopen).
--- Returns whether they are let back in.
+-- A player whose invite ran out or was declined, or who was in a group
+-- then, whispers ("didnt get inv", "inv"): they may be invited once more,
+-- as when they list again (reopen). Returns whether they are let back in.
+-- One still in a group may say so ("sorry, in a group" reads as a join
+-- word), so that invite does not use up their once.
+local LET_BACK = { noanswer = true, away = true, declined = true, grouped = true }
+
 function Filler.letBack(name)
     local out = state and state.outcomes[name]
-    if not out or out.again or state.pending[name] or not state.exclude[name]
-        or (out.kind ~= "noanswer" and out.kind ~= "away" and out.kind ~= "declined") then
+    if not out or out.again or state.pending[name] or not state.exclude[name] or not LET_BACK[out.kind] then
         return false
     end
     state.exclude[name], state.late[name] = nil, nil
-    state.outcomes[name] = { kind = "back", at = GetTime(), again = true }
+    state.outcomes[name] = { kind = "back", at = GetTime(), again = out.kind ~= "grouped" }
     Log.detail("%s is looking again; they may be invited again.", name)
     return true
 end
@@ -776,12 +873,12 @@ function Filler.searchIfUseful(age)
     return false
 end
 
--- A party member switched roles: the roles still open follow the party as it
--- is now (invites that are still out keep their role).
-function Filler.recompute()
+-- The player and the party as the filler counts them (invites still out
+-- left out), or nil while a name is loading.
+function countedMembers()
     local party = Party.members()
     if not state or party == nil then
-        return
+        return nil
     end
     local me = ns.RoleSync.expected(ns.selfName) or (ns.engine and ns.engine.myEntry
         and ns.engine.myEntry.members[1].roles) or ns.charDb.lastRoles or "D"
@@ -802,6 +899,16 @@ function Filler.recompute()
             counted[member.name] = true
             members[#members + 1] = { name = member.name, roles = ns.PartyRoles.rolesOf(member) }
         end
+    end
+    return members
+end
+
+-- A party member switched roles: the roles still open follow the party as it
+-- is now (invites that are still out keep their role).
+function Filler.recompute()
+    local members = countedMembers()
+    if not members then
+        return
     end
     local missing = Filler.missingFor(members)
     if missing and missing ~= state.open then
@@ -898,7 +1005,7 @@ function Filler.saved()
     end
     return { open = state.open, dungeon = state.dungeon, dungeons = state.dungeons, pending = pending,
         exclude = exclude, invited = invited, startedAt = state.startedAt, variety = state.variety,
-        outcomes = outcomes, held = held }
+        outcomes = outcomes, held = held, flex = state.flex }
 end
 
 -- Fills on after a /reload from Filler.saved(), `away` seconds later; the
@@ -950,6 +1057,7 @@ function Filler.restore(saved, away)
         open = saved.open, dungeon = saved.dungeon, dungeons = saved.dungeons,
         pending = pending, late = late, exclude = exclude, invited = invited, outcomes = outcomes,
         startedAt = tonumber(saved.startedAt) or GetServerTime(), variety = saved.variety == true or nil,
+        layout = ns.GroupSize.forDungeons(saved.dungeons), flex = saved.flex == "D" and "D" or "H",
     }
     if state.dungeon then
         ns.GroupView.track(state.dungeon)
@@ -1260,18 +1368,21 @@ end
 -- tank or healer when its flexible players allow either; the player who can
 -- play several roles takes the one neededSelf picks when the group allows.
 -- Also returns the role each member then plays.
-function Filler.missingFor(members)
+-- layout (core/groupsize.lua): the filling group's, else the search's;
+-- flex: what its place for a healer or a DPS asks for (Filler.flex).
+function Filler.missingFor(members, layout, flex)
+    layout = layout or (state and state.layout) or ns.Raid.layout()
+    flex = flex or Filler.flex()
     local best
     local prefer = neededSelf(members)
-    for _, option in ipairs(Roles.options(members, ns.Config.SLOTS)) do
-        local open = {
-            T = ns.Config.SLOTS.T - option.counts.T, H = ns.Config.SLOTS.H - option.counts.H,
-            D = ns.Config.SLOTS.D - option.counts.D,
-        }
-        local score = open.T * 100 + open.H * 10 + open.D
-        local off = prefer and option.assignment[prefer.index] ~= prefer.role and 1 or 0
-        if not best or off < best.off or (off == best.off and score < best.score) then
-            best = { score = score, off = off, letters = Roles.fromCounts(open), assignment = option.assignment }
+    for _, option in ipairs(Roles.options(members, layout.slots)) do
+        if ns.GroupSize.fits(layout, option.counts) then
+            local open = ns.GroupSize.open(layout, option.counts, flex)
+            local score = open.T * 100 + open.H * 10 + open.D
+            local off = prefer and option.assignment[prefer.index] ~= prefer.role and 1 or 0
+            if not best or off < best.off or (off == best.off and score < best.score) then
+                best = { score = score, off = off, letters = Roles.fromCounts(open), assignment = option.assignment }
+            end
         end
     end
     if best then

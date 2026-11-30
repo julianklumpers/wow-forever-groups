@@ -110,6 +110,31 @@ describe("Filling from WoW's Group Finder", function()
         assert.is_true(invitedNames(tank)["Addon Dps"])
     end)
 
+    it("keeps a freed role for a Forever Groups player while it invites from the Group Finder for another", function()
+        local world = World.new()
+        local tank = world:addClient("Tanky Mctank", { level = 20 })
+        local addon = world:addClient("Addon Dps", { level = 20 })
+        world:list("Listed Heal", "H", 799, 20, 300)
+        for _, name in ipairs({ "Dps A", "Dps B", "Dps C" }) do
+            world:list(name, "D", 799, 20, 200)
+        end
+        world:list("Heal Two", "H", 799, 20, 100)
+        world:list("Dps Late", "D", 799, 20, 100)
+        world:advance(CONNECT)
+        tank:slash("/dq join tank dm")
+        tank:slash("/dq fill")
+        world:advance(2)
+        assert.are.equal(4, #tank.invites)
+        addon:slash("/dq join dps dm")
+        world:advance(2)
+        tank:system("Dps C declines your group invitation.")
+        tank:system("Listed Heal declines your group invitation.")
+        world:advance(3)
+        assert.is_true(tank:logged("Leaving DPS to Forever Groups players in the queue"))
+        assert.is_true(invitedNames(tank)["Heal Two"])
+        assert.is_nil(invitedNames(tank)["Dps Late"])
+    end)
+
     it("logs what WoW counts in the group and the invites on record when it says the party is full", function()
         local world = World.new()
         local tank = world:addClient("Tanky Mctank", { level = 20 })
@@ -433,20 +458,23 @@ describe("Filling from WoW's Group Finder", function()
         return world, tank, invites
     end
 
+    -- WoW's "party is full" answers the invite sent last; both went out in the same moment.
     it("after WoW says the party is full, invites again as soon as a decline frees a place", function()
         local world, tank, invites = fullAfterInvites()
+        local refused = tank.invites[invites]
         tank:system("Someone Else declines your group invitation.")
         world:advance(2)
         assert.are.equal(invites + 1, #tank.invites)
-        assert.are.equal("Dps A", tank.invites[#tank.invites])
+        assert.are.equal(refused, tank.invites[#tank.invites])
     end)
 
     it("after WoW says the party is full, invites again when the group changes", function()
         local world, tank, invites = fullAfterInvites()
-        tank:joins("Listed Heal")
+        local refused = tank.invites[invites]
+        tank:joins(tank.invites[invites - 1])
         world:advance(2)
         assert.are.equal(invites + 1, #tank.invites)
-        assert.are.equal("Dps A", tank.invites[#tank.invites])
+        assert.are.equal(refused, tank.invites[#tank.invites])
     end)
 
     it("after WoW says the party is full, invites again once its own invite ran out, also without WoW's message",
@@ -1950,6 +1978,10 @@ describe("Players closer to the dungeon", function()
         assert.is_false(invited(tank, "Mid Dps"))
         assert.is_false(invited(tank, "Far Dps"))
         assert.is_true(tank:logged("further from the dungeon, waiting a little for someone closer"))
+        assert.is_true(tank:logged("Invited Heal from the Group Finder as Healer "
+            .. "%(Westfall, the dungeon's own zone%)%."))
+        assert.is_true(tank:logged("Invited Near Dps from the Group Finder as DPS "
+            .. "%(Duskwood, 1 zone from the dungeon%)%."))
         listIn(world, "Close Dps", "D", "Westfall", 1)
         world:advance(8)
         tank:press("W")

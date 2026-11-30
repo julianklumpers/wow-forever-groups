@@ -230,6 +230,12 @@ local function styleFits(listing, subject)
     return isQuests(subject) or subject == "battlegrounds" or ns.Playstyle.fits(listing.playstyle, ns.Playstyle.mine())
 end
 
+-- Whether a listed group has room left: ten for a group of ten.
+local function hasRoom(listing)
+    local size = listing.dungeons and ns.GroupSize.forDungeons(listing.dungeons).size or 5
+    return (listing.members or 1) < size
+end
+
 -- Listed groups (not solo, not full) for the wanted dungeons (or, with
 -- subject "quests", in the zones of the wanted quests).
 function QueueWindow.groupFinderGroups(subject)
@@ -243,7 +249,7 @@ function QueueWindow.groupFinderGroups(subject)
         if subject == "battlegrounds" then
             room = (listing.open or 0) > 0
         else
-            room = (listing.members or 1) < 5
+            room = hasRoom(listing)
         end
         if not listing.solo and room and listing.leader ~= ns.selfName
             and matches(listing) and styleFits(listing, subject) then
@@ -277,7 +283,7 @@ local function needingMe(wanted, subject, roles)
         for role in string.gmatch(roles, ".") do
             needs = needs or (listing.remaining and (listing.remaining[role] or 0) > 0)
         end
-        if needs and not listing.solo and (listing.members or 1) < 5 and listing.leader ~= ns.selfName
+        if needs and not listing.solo and hasRoom(listing) and listing.leader ~= ns.selfName
             and sharesDungeon(listing[field], wanted) and styleFits(listing, subject) then
             result[#result + 1] = listing
         end
@@ -728,11 +734,10 @@ local function buildGroupCard(list)
     card.extra:SetPoint("LEFT", card.leader, "RIGHT", S.m, 0)
     card.needsYou = DS:CreatePill(card, "Needs you", "gold")
     card.needsYou:SetText(string.upper(L["Needs you"]))
-    card.needsYou:SetPoint("TOPRIGHT", -CARD_PAD, -CARD_PAD)
     card.dungeon = DS:Text(card, "cardTitle", "")
     DS:SetTextColor(card.dungeon, "gold")
     card.dungeon:SetPoint("TOPLEFT", card.crown, "BOTTOMLEFT", 0, -15)
-    card.range = DS:Text(card, "smallBold", "")
+    card.range = DS:CreatePill(card, "", "levelOk")
     card.range:SetPoint("LEFT", card.dungeon, "RIGHT", S.m, 0)
     card.hasLabel = DS:Text(card, "tiny", string.upper(L["Has"]))
     DS:SetTextColor(card.hasLabel, "textDim")
@@ -748,6 +753,7 @@ local function buildGroupCard(list)
     line:SetPoint("BOTTOMRIGHT", -15, 36)
     card.footer = DS:Text(card, "small", "")
     card.footer:SetPoint("BOTTOMLEFT", 15, 15)
+    card.needsYou:SetPoint("RIGHT", card, "BOTTOMRIGHT", -15, 15 + 6)
     card.source = card:CreateTexture(nil, "ARTWORK")
     card.source:SetSize(10, 10)
     card.source:SetPoint("BOTTOMRIGHT", -15, 16)
@@ -831,8 +837,8 @@ local function paintGroupCard(card, item, mine)
     card.dungeon:SetText(name)
     card.range:SetShown(dungeon ~= nil)
     if dungeon then
+        card.range:SetStyle(DS:LevelColorName(ns.Party.playerLevel(), dungeon.min, dungeon.max))
         card.range:SetText(Dungeons.rangeText(dungeon))
-        DS:SetTextColor(card.range, DS:LevelColorName(ns.Party.playerLevel(), dungeon.min, dungeon.max))
     end
     -- One after the other, a little room between them.
     local classes = item.classes or {}
@@ -1259,8 +1265,8 @@ local function queueItems(rules)
         if #entry.members > 1 then
             -- Quest and battleground groups have no fixed roles, so only a
             -- dungeon party has places of a role still open.
-            needs = mode == "dungeons" and ns.Filler.missingFor(ns.Roles.withReserved(entry.members, entry.reserved))
-                or ""
+            needs = mode == "dungeons" and ns.Filler.missingFor(ns.Roles.withReserved(entry.members, entry.reserved),
+                ns.GroupSize.forDungeons(entry.dungeons)) or ""
             roleCounts = { T = 0, H = 0, D = 0 }
             for _, member in ipairs(entry.members) do
                 for letter in string.gmatch(member.roles, ".") do

@@ -18,38 +18,103 @@ local ui = W.ui
 -- The ticked dungeons; until the player ticks one, those for their level
 -- (kept once changed, W.keepDungeons).
 function W.selectedDungeons()
-    if ns.charDb.lastDungeons then
-        return ns.charDb.lastDungeons
+    local saved = ns.charDb.lastDungeons
+    if saved then
+        local ids = {}
+        for id, ticked in pairs(saved) do
+            if ticked then
+                ids[#ids + 1] = id
+            end
+        end
+        if #ns.GroupSize.apart(ids) < #ids then
+            for id in pairs(saved) do
+                if W.isRaidDungeon(id) then
+                    saved[id] = nil
+                end
+            end
+        end
+        return saved
     end
     local defaults = {}
     for _, dungeon in ipairs(Dungeons.forLevel(Party.playerLevel())) do
-        defaults[dungeon.id] = true
+        if not W.isRaidDungeon(dungeon.id) then
+            defaults[dungeon.id] = true
+        end
     end
     return defaults
+end
+
+-- A dungeon for a group of ten (core/groupsize.lua): searched on its own.
+function W.isRaidDungeon(id)
+    return ns.GroupSize.forDungeon(id) == ns.GroupSize.RAID
+end
+
+-- Ticks or unticks a dungeon. A group of ten is searched on its own:
+-- ticking one unticks the rest, ticking any other unticks it.
+function W.tickDungeon(selected, id, value)
+    if value then
+        local raid = W.isRaidDungeon(id)
+        for other in pairs(selected) do
+            if W.isRaidDungeon(other) ~= raid then
+                selected[other] = nil
+            end
+        end
+    end
+    selected[id] = value or nil
 end
 
 function W.keepDungeons(selected)
     ns.charDb.lastDungeons = selected
 end
 
--- Two lists: the dungeons for the player's level, and the others below the
--- "Other dungeons" toggle: all of them when it is open, else only the ticked
--- ones, so a choice made there stays in sight. Also how many others exist.
+-- Three lists: the dungeons for the player's level, the others below the
+-- "Other dungeons" toggle (all of them when it is open, else only the ticked
+-- ones, so a choice made there stays in sight), and the dungeons for a group
+-- of ten under their own title (shown as the others, and always at their
+-- level). Also how many others exist.
 -- Below level 10 WoW's Group Finder is closed to the player and no dungeon
 -- fits yet, so "Other dungeons" stays away until then.
 W.DUNGEON_LEVEL = 10
 
+-- A party of five to nine is full for a dungeon of five but can still look
+-- for a group of ten: then only those are offered.
+function W.raidOnly()
+    local count = #ns.GroupView.composition().members
+    return not W.pickingNext and Party.state() == "leader" and count >= ns.GroupSize.PARTY.size
+        and count < ns.GroupSize.RAID.size
+end
+
+-- After Next dungeon: the leader of a group that stays together picks its
+-- next dungeon (or the same again) from the whole list; a full party goes
+-- there as it is (Go), one with open places finds players for them.
+W.pickingNext = nil
+
+-- Go instead of a search: the leader picks the next dungeon for a group
+-- already full for it (a group of ten for Upper Blackrock Spire, never for a
+-- dungeon of five).
+function W.goesAsItIs()
+    local ids = W.selectedVisibleIds()
+    if not W.pickingNext or #ids == 0 then
+        return false
+    end
+    return #ns.GroupView.composition().members == ns.GroupSize.forDungeons(ids).size
+end
+
 function W.dungeonSections()
     if (Party.playerLevel() or 0) < W.DUNGEON_LEVEL then
-        return {}, {}, 0
+        return {}, {}, 0, {}
     end
     local forLevel, selected = {}, W.selectedDungeons()
     for _, dungeon in ipairs(Dungeons.forLevel(Party.playerLevel())) do
         forLevel[dungeon.id] = true
     end
-    local levelList, otherList, others = {}, {}, 0
+    local levelList, otherList, others, raidList = {}, {}, 0, {}
     for _, dungeon in ipairs(Dungeons.list) do
-        if forLevel[dungeon.id] then
+        if W.isRaidDungeon(dungeon.id) then
+            if forLevel[dungeon.id] or W.showOthers or selected[dungeon.id] then
+                raidList[#raidList + 1] = dungeon
+            end
+        elseif forLevel[dungeon.id] then
             levelList[#levelList + 1] = dungeon
         else
             others = others + 1
@@ -58,17 +123,29 @@ function W.dungeonSections()
             end
         end
     end
-    return levelList, otherList, others
+    if W.raidOnly() then
+        return {}, {}, 0, raidList
+    end
+    return levelList, otherList, others, raidList
+end
+
+-- Whether a party too big for a dungeon of five has a group of ten to look
+-- for in the list.
+function W.raidChoice()
+    if not W.raidOnly() then
+        return false
+    end
+    local _, _, _, raidList = W.dungeonSections()
+    return #raidList > 0
 end
 
 function W.visibleDungeons()
-    local levelList, otherList = W.dungeonSections()
+    local levelList, otherList, _, raidList = W.dungeonSections()
     local list = {}
-    for _, dungeon in ipairs(levelList) do
-        list[#list + 1] = dungeon
-    end
-    for _, dungeon in ipairs(otherList) do
-        list[#list + 1] = dungeon
+    for _, part in ipairs({ levelList, otherList, raidList }) do
+        for _, dungeon in ipairs(part) do
+            list[#list + 1] = dungeon
+        end
     end
     return list
 end
@@ -99,7 +176,7 @@ function W.neededRole()
     for _, role in ipairs(Widgets.ROLES) do
         if Classes.canPlay(myClass, role) then
             playable = playable + 1
-            local ratio = counts[role] / ns.Config.SLOTS[role]
+            local ratio = counts[role] / ns.Raid.layout().slots[role]
             if not best or ratio < bestRatio then
                 best, bestRatio, tie = role, ratio, false
             elseif ratio == bestRatio then
@@ -174,6 +251,14 @@ function W.collectMembers()
                 class = member.classToken }
         end
     end
+    -- Too big for the queue (its parties hold at most four), a party looking
+    -- for a group of ten fills the rest from the Group Finder only.
+    if #members > ns.Config.MAX_PREMADE and ns.Raid.isOn() then
+        if not ns.Filler.missingFor(members, ns.GroupSize.RAID) then
+            return nil, ERRORS["roles do not fit a group of ten"]
+        end
+        return members
+    end
     local ok, err = Protocol.validateParty(members)
     if not ok then
         return nil, ERRORS[err] or err
@@ -181,10 +266,13 @@ function W.collectMembers()
     return members
 end
 
+-- All ticks the parties' dungeons only; None unticks every one.
 function W.selectVisible(value)
     local selected = W.selectedDungeons()
     for _, dungeon in ipairs(W.visibleDungeons()) do
-        selected[dungeon.id] = value or nil
+        if not (value and W.isRaidDungeon(dungeon.id)) then
+            W.tickDungeon(selected, dungeon.id, value)
+        end
     end
     W.keepDungeons(selected)
     ns.LfgList.searchIfMissing()

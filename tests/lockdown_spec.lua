@@ -155,7 +155,8 @@ describe("chat-messaging lockdown", function()
         local client = world:addClient("Boss Fighter")
         client.lockdown = true
         world:advance(120)
-        assert.is_false(client:said("Could not reach the Forever Groups channel"))
+        assert.is_false(client:said("lost its channel"))
+        assert.is_false(client:logged("dead %("))
         assert.are_not.equal("failed", client.ns.Comm.connection().state)
         client.lockdown = false
         world:advance(15)

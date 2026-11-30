@@ -103,7 +103,7 @@ local function readRoster(attempt)
         local found, moderators, read = false, {}, 0
         for i = 1, (GetNumChannelMembers and GetNumChannelMembers(index) or 0) do
             local ok, name, isOwner, isModerator = pcall(C_ChatInfo.GetChannelRosterInfo, index, i)
-            if ok and type(name) == "string" then
+            if ok and type(name) == "string" and not (issecretvalue and issecretvalue(name)) then
                 read = read + 1
                 if isOwner then
                     found = name

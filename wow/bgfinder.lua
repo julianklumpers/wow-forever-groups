@@ -8,8 +8,10 @@ local Battlegrounds = ns.Battlegrounds
 -- groups in the player's level bracket to invite them, one at a time, and
 -- joins when one does; without an invite (or when the player would like to
 -- lead) it builds the group from listed solo players instead, up to the
--- chosen size, turning the party into a raid past five. Signing up stays
--- the leader's: at a battlemaster, as a group.
+-- chosen size, turning the party into a raid past five: only players who fit
+-- a free place of the leader's (a role they listed with, a class the place
+-- takes: wow/bgcompose.lua). Signing up stays the leader's: at a
+-- battlemaster, as a group.
 local BgFinder = {}
 
 local ASK_WAIT = 20
@@ -152,44 +154,10 @@ local function groupNames()
     return names
 end
 
-local function heals(listing)
-    return string.find(listing.roles or "", "H", 1, true) ~= nil
-end
-
-local HEALER = { HEALER = "H" }
-
--- Healers the group still lacks: one per five players; the player counts
--- when they ticked Healer, invited healers while in the group or on the way,
--- and the others in the group by the role WoW or Forever Groups gave them.
-local function healersShort()
-    local have = string.find(state.roles or "", "H", 1, true) and 1 or 0
-    local names = groupNames()
-    for name in pairs(state.healerNames) do
-        if names[name] or state.pending[name] then
-            have = have + 1
-        end
-    end
-    local prefix, count = "party", 4
-    if IsInRaid() then
-        prefix, count = "raid", 40
-    end
-    for i = 1, count do
-        local unit = prefix .. i
-        local name = ns.Party.unitName(unit)
-        if name and name ~= ns.selfName and not state.healerNames[name] then
-            local role = ns.RoleSync.expected(name) or HEALER[UnitGroupRolesAssigned(unit)]
-            if role == "H" then
-                have = have + 1
-            end
-        end
-    end
-    return math.max(0, math.ceil(state.size / PARTY_SIZE) - have)
-end
-
--- Up to count listed players for the open places (need), longest listed
--- first, but the healers the group lacks before anyone else; the places
--- those healers are still lacking for stay open.
-local function picks(count, need)
+-- Up to count listed players for the free places, longest listed first,
+-- each only while everyone picked still gets a free place of their own (a
+-- role they listed with, a class the place takes).
+local function picks(count)
     local candidates = {}
     for _, listing in ipairs((ns.LfgList.battlegroundListings())) do
         if listing.solo and listing.name ~= ns.selfName and forState(listing) and not state.tried[listing.name] then
@@ -199,19 +167,23 @@ local function picks(count, need)
     table.sort(candidates, function(a, b)
         return (a.age or 0) > (b.age or 0)
     end)
-    local short = healersShort()
-    local result, rest = {}, {}
+    local free = ns.BgCompose.seating().free
+    local result, players = {}, {}
     for _, listing in ipairs(candidates) do
-        if heals(listing) and #result < math.min(count, short) then
+        if #result >= count then
+            break
+        end
+        players[#players + 1] = { roles = listing.roles or "", class = listing.classToken }
+        if ns.Compose.fitsFree(free, players) then
             result[#result + 1] = listing
         else
-            rest[#rest + 1] = listing
+            players[#players] = nil
+            if not state.skipped[listing.name] then
+                state.skipped[listing.name] = true
+                Log.detail("Group Finder: %s (%s) fits none of your free places.", listing.name,
+                    ns.Widgets.describeRolesEnglish(listing.roles or ""))
+            end
         end
-    end
-    short = short - #result
-    local room = math.min(count, need - short) - #result
-    for i = 1, math.min(room, #rest) do
-        result[#result + 1] = rest[i]
     end
     return result
 end
@@ -220,9 +192,7 @@ local function invite(listing)
     state.tried[listing.name] = true
     state.pending[listing.name] = now()
     state.listedRoles[listing.name] = listing.roles
-    if heals(listing) then
-        state.healerNames[listing.name] = true
-    end
+    state.listedClass[listing.name] = listing.classToken
     whisper(listing.name, ns.Messages.text("bgInvite", { battleground = englishName(), size = state.size }))
     ns.Invites.send(listing.name, "battlegrounds")
     Log.detail("Invited %s from the Group Finder for %s.", listing.name, battlegroundName())
@@ -254,7 +224,7 @@ local function fill()
         end
         room = room - math.min(room, ns.BgQueue.soloWaiting())
     end
-    for _, listing in ipairs(picks(room, need)) do
+    for _, listing in ipairs(picks(room)) do
         invite(listing)
     end
     ns.BgQueue.sync()
@@ -274,12 +244,12 @@ local function newState(opts)
         battleground = opts.battleground, size = opts.size, roles = opts.roles, startedAt = now(),
         phase = (IsInGroup() or opts.lead or not ns.Features.apply()) and "build" or "ask",
         asks = ns.Asks.new({ clock = now, find = ns.Whispers.find, wait = ASK_WAIT, promiseWait = PROMISE_WAIT }),
-        pending = {}, tried = {},
-        healerNames = {}, listedRoles = {},
+        pending = {}, tried = {}, skipped = {},
+        listedRoles = {}, listedClass = {}, formedRoles = {},
     }
 end
 
--- opts: battleground (id), size (5 or 10), roles ("HD"), lead (true when
+-- opts: battleground (id), size (the places: 5 to 15), roles ("HD"), lead (true when
 -- the player would like to lead). From a click: it also searches.
 function BgFinder.start(opts)
     if ns.Party.state() == "member" then
@@ -309,7 +279,8 @@ function BgFinder.cancel()
     end
 end
 
--- The group size chosen on the Battlegrounds tab: 5 or 10 (the default).
+-- The group size chosen on the Battlegrounds tab: 5 (Party) or 10
+-- (Premade, the default; how many places it has: wow/bgcompose.lua).
 function BgFinder.chosenSize()
     local size = ns.charDb.bgSize
     return (size == 5 or size == 10) and size or 10
@@ -318,6 +289,38 @@ end
 -- Roles by name of the players the Group Finder brought in.
 function BgFinder.joinedRoles()
     return state and state.listedRoles or {}
+end
+
+-- The role a player of a group formed in the queue was given, while
+-- looking.
+function BgFinder.formedRole(name)
+    return state and state.formedRoles[name] or nil
+end
+
+-- The roles the player looks with, or nil while not looking.
+function BgFinder.myRoles()
+    return state and state.roles or nil
+end
+
+-- The players invited and not in the group yet, { name, roles, class }.
+function BgFinder.coming()
+    local list = {}
+    if not state then
+        return list
+    end
+    local joined = groupNames()
+    local names = {}
+    for name in pairs(state.pending) do
+        if not joined[name] then
+            names[#names + 1] = name
+        end
+    end
+    table.sort(names)
+    for _, name in ipairs(names) do
+        list[#list + 1] = { name = name, roles = state.listedRoles[name] or state.formedRoles[name] or "D",
+            class = state.listedClass[name] }
+    end
+    return list
 end
 
 -- One role letter for each Group Finder invite still on its way ("HDD").
@@ -355,15 +358,13 @@ function BgFinder.onFormed(view)
             mine = member.role
         end
     end
-    state = state or newState({ battleground = id, size = BgFinder.chosenSize(), roles = mine })
+    state = state or newState({ battleground = id, size = ns.BgCompose.size(), roles = mine })
     state.battleground, state.roles, state.phase = id, mine, "build"
     for _, member in ipairs(view.members) do
         if member.name ~= ns.selfName then
             state.pending[member.name] = now()
             state.tried[member.name] = true
-            if member.role == "H" then
-                state.healerNames[member.name] = true
-            end
+            state.formedRoles[member.name] = member.role
         end
     end
     ns.Window.refresh()
@@ -380,13 +381,19 @@ function BgFinder.isRecruiting()
 end
 
 -- For the window's status: { phase, battleground, size, members, asked, invited,
--- healersShort }.
+-- short ({ T, H }: the tank and healer places still free) }.
 function BgFinder.summary()
     if not state then
         return nil
     end
+    local short = { T = 0, H = 0 }
+    for _, place in ipairs(ns.BgCompose.seating().free) do
+        if short[place.role] then
+            short[place.role] = short[place.role] + 1
+        end
+    end
     return { phase = state.phase, battleground = state.battleground, size = state.size, members = members(),
-        asked = asking(), invited = pendingCount(), healersShort = healersShort() }
+        asked = asking(), invited = pendingCount(), short = short }
 end
 
 -- With fresh results: settle the asks, ask the next group or build.

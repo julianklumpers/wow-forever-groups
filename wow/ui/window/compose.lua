@@ -42,38 +42,139 @@ local function colored(class)
         ns.Spec.className(class))
 end
 
-local function chosenIn(place)
-    return Compose.classesOf(PartyCompose.masks()[place] or 0)
+-- Where a class card's choices live: the dungeon composer's places by
+-- default (masks, and the classes that can play a place's role); the
+-- Quests and Battlegrounds tabs pass their own, which can also close a place
+-- (setClosed) or choose its role (role, setRole). A place whose roles are
+-- ticked instead (roleOptions, roleSet, toggleRole): a group of ten's third
+-- healer place takes a healer, a DPS or either.
+local DUNGEON_SOURCE = {
+    masks = function()
+        return PartyCompose.masks()
+    end,
+    classes = function(place)
+        if place == PartyCompose.flexPlace() then
+            local list = {}
+            for _, class in ipairs(Compose.CLASSES) do
+                for role in string.gmatch(PartyCompose.flexRoles(), ".") do
+                    if ns.Classes.canPlay(class, role) and list[#list] ~= class then
+                        list[#list + 1] = class
+                    end
+                end
+            end
+            return list
+        end
+        return Compose.classesFor(PartyCompose.roles()[place] or "D")
+    end,
+    roleOptions = function(place)
+        return place == PartyCompose.flexPlace() and { "H", "D" } or nil
+    end,
+    roleSet = function()
+        return PartyCompose.flexRoles()
+    end,
+    toggleRole = function(_, role)
+        PartyCompose.toggleFlex(role)
+        ns.Window.refresh()
+    end,
+}
+
+local function chosenIn(place, source)
+    return Compose.classesOf((source or DUNGEON_SOURCE).masks()[place] or 0)
+end
+
+local ROLE_CHOICES = { "T", "H", "D" }
+
+-- The role first, when the place has one to choose: Tank, Healer or DPS.
+-- The classes under it are those of the role, so choosing one opens the
+-- menu again with them.
+local function roleChoices(owner, root, place, source)
+    local ticked = source.toggleRole ~= nil
+    local options = (source.roleOptions and source.roleOptions(place)) or (source.role and ROLE_CHOICES)
+    if not options then
+        return
+    end
+    if type(root.CreateTitle) == "function" then
+        root:CreateTitle(L["Role"])
+    end
+    for _, role in ipairs(options) do
+        local isSet = function()
+            if ticked then
+                return string.find(source.roleSet(place), role, 1, true) ~= nil
+            end
+            return source.role(place) == role
+        end
+        local choose = function()
+            if ticked then
+                source.toggleRole(place, role)
+            elseif source.role(place) == role then
+                return MenuResponse and MenuResponse.Refresh
+            else
+                source.setRole(place, role)
+            end
+            if C_Timer and type(owner.OpenMenu) == "function" then
+                C_Timer.After(0, function()
+                    pcall(owner.OpenMenu, owner)
+                end)
+            end
+            return MenuResponse and MenuResponse.CloseAll
+        end
+        if type(root.CreateRadio) == "function" and not ticked then
+            root:CreateRadio(Widgets.roleName(role), isSet, choose)
+        else
+            root:CreateCheckbox(Widgets.roleName(role), isSet, choose)
+        end
+    end
+    if type(root.CreateDivider) == "function" then
+        root:CreateDivider()
+    end
 end
 
 -- WoW's own menu: "Any class" and a check per class in its colour; it stays
--- open while ticking.
-local function classMenu(placeOf, change)
+-- open while ticking. A closable place also has "Not needed", a place with a
+-- role to choose its role first.
+local function classMenu(placeOf, change, source)
+    source = source or DUNGEON_SOURCE
+    local function chosen(place)
+        return chosenIn(place, source)
+    end
     return function(card)
-        card:SetupMenu(function(_, root)
+        card:SetupMenu(function(owner, root)
             W.scaleMenu(root)
             local place = placeOf(card)
             if not place then
                 return
             end
+            roleChoices(owner or card, root, place, source)
             local keep = MenuResponse and MenuResponse.Refresh
+            local closed = source.isClosed and source.isClosed(place)
             root:CreateCheckbox(L["Any class"], function()
-                return #chosenIn(place) == 0
+                return not (source.isClosed and source.isClosed(place)) and #chosen(place) == 0
             end, function()
                 change(place, {})
                 return keep
             end)
-            local classes = Compose.classesFor(Compose.SLOT_ROLES[place])
+            if source.setClosed then
+                local option = root:CreateCheckbox(L["Not needed"], function()
+                    return source.isClosed(place)
+                end, function()
+                    source.setClosed(place, not source.isClosed(place))
+                    return keep
+                end)
+                if option and type(option.SetEnabled) == "function" then
+                    option:SetEnabled(closed or source.canClose(place))
+                end
+            end
+            local classes = source.classes(place)
             table.sort(classes, function(a, b)
                 return ns.Spec.className(a) < ns.Spec.className(b)
             end)
             Widgets.classesByArmor(root, classes, function(menu, class)
                 menu:CreateCheckbox(colored(class), function()
-                    local mask = PartyCompose.masks()[place] or 0
+                    local mask = source.masks()[place] or 0
                     return mask ~= 0 and Compose.allows(mask, class)
                 end, function()
                     local list, found = {}, false
-                    for _, other in ipairs(chosenIn(place)) do
+                    for _, other in ipairs(chosen(place)) do
                         if other == class then
                             found = true
                         else
@@ -87,7 +188,7 @@ local function classMenu(placeOf, change)
                     return keep
                 end)
             end, function(group)
-                local mask = PartyCompose.masks()[place] or 0
+                local mask = source.masks()[place] or 0
                 for _, class in ipairs(group) do
                     if mask == 0 or not Compose.allows(mask, class) then
                         return false
@@ -99,7 +200,7 @@ local function classMenu(placeOf, change)
                 for _, class in ipairs(group) do
                     inGroup[class] = true
                 end
-                for _, other in ipairs(chosenIn(place)) do
+                for _, other in ipairs(chosen(place)) do
                     if not inGroup[other] then
                         list[#list + 1] = other
                     end
@@ -121,8 +222,8 @@ end
 -- placeOf(card) names the place it chooses for (nil: none), change(place,
 -- classes) keeps the choice. Also the open places of a run (card.lua).
 -- portrait: without the place card's parts; the party composer draws its
--- round portrait on it.
-function W.newClassCard(parent, placeOf, change, portrait)
+-- round portrait on it. source: where the choices live (DUNGEON_SOURCE).
+function W.newClassCard(parent, placeOf, change, portrait, source)
     local ok, card = pcall(CreateFrame, "DropdownButton", nil, parent, "BackdropTemplate")
     if not ok or not card then
         ok, card = pcall(CreateFrame, "DropdownButton", nil, parent)
@@ -136,14 +237,14 @@ function W.newClassCard(parent, placeOf, change, portrait)
         card:SetScript("OnClick", function(self)
             local place = placeOf(self)
             if place then
-                ns.ClassMenu.toggle(self, Compose.classesFor(Compose.SLOT_ROLES[place]), chosenIn(place),
+                ns.ClassMenu.toggle(self, (source or DUNGEON_SOURCE).classes(place), chosenIn(place, source),
                     function(list)
                         change(place, list)
                     end)
             end
         end)
     else
-        classMenu(placeOf, change)(card)
+        classMenu(placeOf, change, source)(card)
     end
     card.native = native
     if portrait then
@@ -193,11 +294,11 @@ function W.buildCompose()
         ns.ClassMenu.hide()
         ns.Window.refresh()
     end)
-    for slot, role in ipairs(Compose.SLOT_ROLES) do
+    for slot = 1, W.MAX_PLACES do
         local card = W.newClassCard(W.content, function()
             return slot
         end, changed, true)
-        card.slot, card.role, card.classes = slot, role, {}
+        card.slot, card.role, card.classes = slot, W.SLOT_ROLES[slot] or "D", {}
         card:HookScript("OnEnter", W.showRoleInfo)
         card:HookScript("OnLeave", function()
             if GameTooltip then
@@ -229,7 +330,7 @@ local function paintPortrait(card, person, classes, width)
     card.person, card.classes = person, classes
     card.roleName = person and person.name
     card.roleInfo = person and not person.self and W.memberRoleInfo(person.name) or nil
-    local look = { role = card.role }
+    local look = { role = card.role, roles = not person and card.roles or nil }
     if person then
         look.kind = "member"
         look.member = { name = person.name, self = person.self, classToken = person.class, role = card.role,
@@ -239,7 +340,7 @@ local function paintPortrait(card, person, classes, width)
         look.titleIcon = person.class
     else
         look.arrow = true
-        look.sub = Widgets.roleName(card.role)
+        look.sub = card.roleText or Widgets.roleName(card.role)
         if #classes == 0 then
             look.kind, look.plus = "open", true
             look.title, look.titleColor = L["Any class"], "textMuted"
@@ -271,8 +372,9 @@ function W.layoutCompose(y, locked)
     ui.composeTitle:Show()
     W.place(ui.composeTitle, PAD, y - 2)
     -- "3 of 4 slots chosen": the open places with classes wished for.
+    local roles = PartyCompose.roles()
     local open, chosen = 0, 0
-    for slot = 1, #cards do
+    for slot = 1, #roles do
         if not fixed[slot] then
             open = open + 1
             if (masks[slot] or 0) ~= 0 then
@@ -293,21 +395,38 @@ function W.layoutCompose(y, locked)
     ui.composeReset:ClearAllPoints()
     ui.composeReset:SetPoint("RIGHT", right, "LEFT", -11, 0)
     y = y - 23 - W.SPACE.l
-    local columns = W.columns(#cards, CARD_GAP)
-    local height = 0
+    local columns = W.placeColumns(#roles, CARD_GAP)
+    for slot = #columns + 1, #cards do
+        cards[slot]:Hide()
+        W.closeClassCard(cards[slot])
+    end
+    local rowHeight = {}
     for slot, column in ipairs(columns) do
         local card = cards[slot]
+        card.role = roles[slot]
+        local flexRoles = slot == PartyCompose.flexPlace() and PartyCompose.flexRoles()
+        card.roles = flexRoles and #flexRoles > 1 and flexRoles or nil
+        card.roleText = card.roles and Widgets.describeRoles(card.roles) or nil
         card.sizeWidth = columns[#columns].width
-        card.portraitSize = ns.DS.size.portraitParty
-        height = math.max(height, paintPortrait(card, fixed[slot], Compose.classesOf(masks[slot] or 0), column.width))
+        card.portraitSize = #roles > W.PLACES_PER_ROW and ns.DS.size.portraitCompact or ns.DS.size.portraitParty
+        rowHeight[column.row] = math.max(rowHeight[column.row] or 0,
+            paintPortrait(card, fixed[slot], Compose.classesOf(masks[slot] or 0), column.width))
         if locked then
             Widgets.setEnabled(card, false)
             card.arrow:Hide()
         end
         card:SetAlpha(locked and ns.DS.alpha.locked or 1)
-        W.place(card, column.x, y)
-        card:Show()
     end
-    y = y - height - W.SPACE.xl
+    local top = 0
+    for row = 0, columns[#columns].row do
+        for slot, column in ipairs(columns) do
+            if column.row == row then
+                W.place(cards[slot], column.x, y - top)
+                cards[slot]:Show()
+            end
+        end
+        top = top + (rowHeight[row] or 0) + W.SPACE.m
+    end
+    y = y - (top - W.SPACE.m) - W.SPACE.xl
     return W.layoutLevelsWarning(y, "dungeons", W.selectedVisibleIds())
 end

@@ -238,7 +238,12 @@ function W.hideQuestBlocks()
     end
 end
 
-function W.hideQuestWidgets()
+-- keepCompose: the tab lays itself out again; hiding the places would close
+-- an open class menu after every tick.
+function W.hideQuestWidgets(keepCompose)
+    if not keepCompose then
+        W.hideQuestCompose()
+    end
     for _, widget in ipairs({ ui.questHeader, ui.questTools, ui.questBand, ui.questEmptyBox, ui.questEmpty,
         ui.questOthers }) do
         if widget then
@@ -526,9 +531,10 @@ end
 -- The Quests tab from y down; returns the new y. While searching the roles
 -- and the list stay, locked (Stop to change them).
 function W.layoutQuests(y, state)
-    W.hideQuestWidgets()
+    W.hideQuestWidgets(true)
     W.hideCompose()
     if state ~= "solo" and state ~= "leader" then
+        W.hideQuestCompose()
         W.hideChoices()
         W.hideHeaderLooking()
         W.listScroll:Hide()
@@ -539,7 +545,18 @@ function W.layoutQuests(y, state)
         return y - 30
     end
     W.hideHeaderLooking()
+    if ns.QuestGroup.isQuesting() then
+        -- The choices stay in sight, locked, as in a dungeon group.
+        W.hideQuestCompose()
+        W.hideLevels()
+        W.listScroll:Hide()
+        W.hideStatus()
+        W.refreshRoles(true)
+        W.layoutChoices(y, false, true)
+        return W.layoutQuestPanel(y, ns.QuestGroup.current())
+    end
     if ns.QuestGroup.current() ~= nil then
+        W.hideQuestCompose()
         W.hideChoices()
         W.hideLevels()
         W.listScroll:Hide()
@@ -549,11 +566,15 @@ function W.layoutQuests(y, state)
     W.refreshRoles(W.locked("quests"))
     y = W.layoutChoices(y, false)
     y = W.layoutStatus(y, "quests", state)
-    if queued then
+    -- Leading, the level limit sits on the party's title line.
+    if ns.QuestCompose.isBuilder() then
+        W.hideLevels()
+    elseif queued then
         W.hideLevels()
     else
         y = W.layoutLevels(y, "quests")
     end
+    y = W.layoutQuestCompose(y, W.locked("quests"))
     return layoutList(y - 11, W.locked("quests"))
 end
 
@@ -565,6 +586,15 @@ function W.refreshQuestsTab(y, state)
     local ticked = #W.tickedQuestKeys()
     local ready = queued or (W.selectedRoles() ~= nil and ticked > 0)
     local leading = W.wantsLead("quests") and state == "solo" or state == "leader"
+    if ns.QuestGroup.isQuesting() and not queued then
+        local _, found, total = W.questGroupPlaces(ns.QuestGroup.current())
+        ui.join:Hide()
+        ui.ready:Hide()
+        ui.joinSummary:SetText(table.concat({ L[found >= total and "Group complete" or "In a group"],
+            string.format("%d/%d", math.min(found, total), total) }, "  ·  "))
+        ui.joinSummary:SetShown(true)
+        return y
+    end
     ui.join:SetQuiet(queued)
     ui.join:SetText(L[queued and "Stop searching" or not ns.questEngine and "Connecting..."
         or (W.leads("quests") and "Create group" or "Find group")])

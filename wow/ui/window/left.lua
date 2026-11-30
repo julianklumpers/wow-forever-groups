@@ -22,6 +22,8 @@ local SECTION_PAD, LABEL_LINE = 18, 14
 local LABEL_GAP = ns.DS.space.ml
 -- Join / Lead: its 32 halves in a track 3 wider on each side.
 local TRACK_HEIGHT = ns.DS.size.segment + 6
+W.LEFT_LABEL_LINE, W.LEFT_LABEL_GAP, W.SEGMENT_TRACK = LABEL_LINE, LABEL_GAP, TRACK_HEIGHT
+W.SEGMENT_GAP = SEGMENT_GAP
 
 -- Places a widget in the left column, x from its left edge, y down from
 -- its top.
@@ -33,6 +35,7 @@ end
 local function inner()
     return ns.DS.size.columnLeft - 2 * ns.DS.space.xxl
 end
+W.leftInner = inner
 
 -- The character on top: class icon, class and level, the spec.
 local function refreshCharacter()
@@ -55,6 +58,7 @@ local function paintSegment(button, chosen, locked)
     Widgets.setEnabled(button, not locked)
     button.label:SetAlpha(locked and ns.DS.alpha.lockedText or 1)
 end
+W.paintSegment = paintSegment
 
 -- The roles, shared by the tabs, then join or lead, then the playstyle
 -- (withPlaystyle, dungeons) or the group size (battlegrounds). Lays out

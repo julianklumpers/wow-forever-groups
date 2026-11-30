@@ -18,18 +18,28 @@ in the group, with roles set for you.
 ## What it does
 
 - **Dungeons** — queue for one or more dungeons that fit your level, solo or with your party.
+  Upper Blackrock Spire is a group of ten on Forever: it stands under its own title ("10 players · searched on
+  its own") and is searched alone, so ticking it unticks the other dungeons and the other way round. Its group
+  has two tanks, two healers, five DPS and one place for a healer, a DPS or either, as the leader ticks it
+  (with both, whichever is listed first); Forever Groups fills it up to ten, turning the party into a raid on
+  the way, also for a party of five that wants to go (after Lower Blackrock Spire the complete group's panel
+  offers it in one click), and as the leader you choose the classes for all ten places.
 - **Group quests** — a Quests tab with the group and elite quests in your quest log, each with its zone, how far
   you are, its level and group size, and who is looking; fold one open for its objectives, a Waypoint and Share
   quest, right-click it to open it in your quest log. Under them, "Not in your quest log" lists the group and
   elite quests near your level you could still pick up, with who is looking and a Waypoint to the quest giver;
   tick one to look for a group for it too. A group only forms with someone who has the quest, who shares it with
-  you. Players from WoW's Group Finder are only invited
+  you. Leading, you get five places, as many open as your quests suggest: open more or fewer, and choose the
+  classes for each. Players from WoW's Group Finder are only invited
   when they are within 3 levels of the quest.
 - **Battlegrounds** (beta) — a Battlegrounds tab for Warsong Gulch, Arathi Basin and Darkspear Islands
   in your level bracket: who is looking, and Find group to team up with other Forever Groups
   players, join a group listed in WoW's Group Finder, or build a party of five or a premade of
-  ten (a raid, with at least two healers) from listed players. Sign up at a battlemaster as a
-  group. You can wait for a dungeon, a quest and a battleground at the same time.
+  ten (fifteen for Arathi Basin and Darkspear Islands) from listed players. As the leader you
+  choose a role and classes per place, so you decide how many tanks and healers come. Sign up
+  at a battlemaster as a group. You can wait for a dungeon, a quest and a battleground at the same time.
+- **Next dungeon** — after a run, Next dungeon lets the same group pick another dungeon or the same one again:
+  a full group just goes (Go), with open places Forever Groups finds the players.
 - **Join or lead** — "Join a group" finds you a group; with "Lead a group" you become the leader
   of the group that forms, and Forever Groups builds it for you.
 - **Playstyle** — "Any" by default, so you're grouped with everyone; pick Learning, Relaxed,
@@ -77,7 +87,8 @@ in the group, with roles set for you.
 - **Dungeon quests to pick up** — each dungeon shows WoW's quest icons: a yellow **!** with how many
   of its quests you can still pick up, a **?** with how many are in your quest log. Fold the row open (the arrow
   before its name, or the **!**) to see those quests: quest giver and zone (yours first), a Waypoint button for the
-  arrow to the quest giver, for a chain the first quest you still have to do, and the quests in your log ("Complete" once ready to turn in).
+  arrow to the quest giver, for a chain the first quest you still have to do, and the quests in your log ("Complete" once ready to turn in), also a step of a longer chain under its own
+  name ("Elemental Aid - Leads to: The Tempest's Weapons").
 - **Quick tracker** — inside a dungeon, with the main window closed, a small panel you can drag shows who is
   not inside yet (with a waypoint for them), the bosses (ticked as they die, marked where your quests need them)
   and your quests with their objectives, with the NPC and zone to turn in what's done. Outside it shows the
@@ -161,6 +172,12 @@ minutes. When a leader you asked invites you, you join right away (a setting). I
 asks back for your level, class or spec, Forever Groups answers for you. You can change or turn
 off every message. None of this shows in your chat: you just see "Looking for a group" and then
 your group. Type `/fg debug on` to see everything it does.
+
+**What if WoW cuts me off from the channel?**
+Joining a group can move you to the leader's server, and WoW's chat channels sometimes stop working for you after
+that. Forever Groups notices, keeps finding groups through WoW's Group Finder (nothing in your chat) and gets back on
+the channel by itself once it works again. Logging out to the character screen and back in fixes the channel right
+away (a /reload does not).
 
 **Can I use it without WoW's Group Finder?**
 Yes: turn off "Use WoW's Group Finder" in the settings. Forever Groups then only works with
