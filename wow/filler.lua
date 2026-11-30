@@ -223,8 +223,14 @@ end
 
 -- What the filler waits for, in the saved log (and chat with /fg debug on)
 -- when it changes.
+-- Logged when what it says changes: a class held back counts its seconds
+-- down ("for 299 s more"), which alone is no news.
+local function messageKey(text)
+    return text and (string.gsub(text, "%d+ s more", "s more"))
+end
+
 local function setMessage(text)
-    if text and text ~= state.message then
+    if text and messageKey(text) ~= messageKey(state.message) then
         Log.detail(text)
     end
     state.message = text

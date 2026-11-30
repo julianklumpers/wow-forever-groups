@@ -940,7 +940,8 @@ Levels are a preference too (never a limit; the dungeon's levels and a level lim
 (`Filler.groupLevel`, the player's and the party's average) puts the closest level before the longest listed, after
 single-role players; the matchmaker sorts an anchor's candidates by how far their average level is from the anchor's
 (`Matchmaker.levelPreference`, `averageLevel`), whoever waited `VARIETY_TIME` counting as near, then by queue order. A whisperer held back waits in `wow/whisperinvite.lua` until then; the log counts
-them per role ("of a class your group has in that role or twice, for 95 s more"). The test mock turns it off unless a client
+them per role ("of a class your group has in that role or twice, for 95 s more"), logged again only when more than
+those seconds change (`messageKey`). The test mock turns it off unless a client
 is made with `classVariety` (its listed players are mostly Paladins). Anyone who declines is replaced at
 once; one who does not answer keeps the place until WoW drops the invite, as nobody else could have it meanwhile.
 What WoW shows (`/fgp invitewatch`, 2026-11-18): "You have invited X to join your group." as an invite goes out,

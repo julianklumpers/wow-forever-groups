@@ -7,6 +7,9 @@
   ("ForeverGroups tried to call SetPreferredGamepadInteractTarget()"). WoW's own menus opened by an addon do that,
   so while the Gamepad UI is on these dropdowns open a list of Forever Groups' own with the same choices.
 
+- The log no longer gets the same "Nobody listed for: Tank" line every second while a player of a class your group
+  already has waits out their 5 minutes (only its countdown changed), so a bug report keeps the lines that matter.
+
 ## 0.35.0 (2026-11-30)
 
 - What's new: after an update, Forever Groups shows the version's top changes once, a few seconds after you log

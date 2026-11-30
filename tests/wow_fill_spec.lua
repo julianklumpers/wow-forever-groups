@@ -1623,6 +1623,38 @@ describe("Filling with classes the group lacks first", function()
         assert.is_true(invited(client, "Dps Pala"))
     end)
 
+    it("logs the wait for a held class once, not again every second it counts down", function()
+        local world = World.new()
+        local client = world:addClient("Tanky Mctank", { level = 20, class = "PALADIN", classVariety = true })
+        listClass(world, "Heal", "H", "PALADIN", 900)
+        listClass(world, "Dps Pala", "D", "PALADIN", 800)
+        listClass(world, "Dps War", "D", "WARRIOR", 700)
+        listClass(world, "Dps War Two", "D", "WARRIOR", 600)
+        listClass(world, "Dps Mage", "D", "MAGE", 100)
+        world:advance(CONNECT)
+        client:slash("/dq")
+        client:click("CheckButton", "Tank")
+        client:slash("/dq fill")
+        world:advance(2)
+        for name, class in pairs({ Heal = "PALADIN", ["Dps Mage"] = "MAGE", ["Dps War"] = "WARRIOR" }) do
+            client.partyClasses[name] = class
+            client:joins(name)
+        end
+        local function waits()
+            local count = 0
+            for _, line in ipairs(client.ns.db.log or {}) do
+                if line:find("Nobody listed for", 1, true) then
+                    count = count + 1
+                end
+            end
+            return count
+        end
+        world:advance(5)
+        local before = waits()
+        world:advance(30)
+        assert.are.equal(before, waits())
+    end)
+
     it("counts the players a queue group brought who have not joined yet", function()
         local world = World.new()
         local tank = world:addClient("Tanky Mctank", { level = 20, class = "PALADIN", classVariety = true })
