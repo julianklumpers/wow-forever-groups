@@ -4,16 +4,17 @@ local L = ns.L
 
 local WhatsNew = {}
 
--- This version's top changes, in English: a title and a line each. covers:
--- the versions whose points it counts (0.35.0 is the first with this window,
--- so it tells about 0.34.0 too). A test checks that version is the .toc's
+-- This version's top changes, in English: a title and a line each (up to
+-- three new, three improved and three fixed). covers: the versions whose
+-- points it counts; most players skip versions, so a small one keeps the
+-- highlights of the ones before it. A test checks that version is the .toc's
 -- and changes the number of points in those RELEASES.md sections, so a
 -- release can't go out with last version's.
 WhatsNew.NOTES = {
-    version = "0.35.0",
-    covers = { "0.35.0", "0.34.0" },
+    version = "0.35.1",
+    covers = { "0.35.1", "0.35.0", "0.34.0" },
     date = "November 30, 2026",
-    changes = 23,
+    changes = 24,
     new = {
         { "A fresh new look", "We rebuilt Forever Groups from the ground up: everything in one window, and a lot "
             .. "easier on the eyes." },
@@ -28,6 +29,9 @@ WhatsNew.NOTES = {
             .. "spot, just like for dungeons." },
         { "We speak your language", "Whisper \"Heiler?\" or \"tanque\" and Forever Groups gets it, in Russian, "
             .. "German, French, Spanish and Portuguese too." },
+    },
+    fixed = {
+        { "Controllers welcome", "With WoW's Gamepad UI on, our dropdowns no longer lock up your interact button." },
     },
 }
 
@@ -93,16 +97,22 @@ local function buildContent(content, width)
         card:SetHeight(height + 2 * CARD_PAD)
         y = y + height + 2 * CARD_PAD + CARD_GAP
     end
-    y = section(content, L["Improved"], "success", y + 8)
-    for i, entry in ipairs(notes.improved) do
-        if i > 1 then
-            local line = content:CreateTexture(nil, "ARTWORK")
-            line:SetColorTexture(DS:Color("line"))
-            line:SetHeight(1)
-            line:SetPoint("TOPLEFT", PAD, -(y - ITEM_GAP / 2))
-            line:SetPoint("TOPRIGHT", content, "TOPLEFT", width - PAD, -(y - ITEM_GAP / 2))
+    -- Improved and Fixed: plain rows with a line between them.
+    for _, part in ipairs({ { notes.improved, L["Improved"], "success" }, { notes.fixed, L["Fixed"], "tank" } }) do
+        local list, color = part[1] or {}, part[3]
+        if #list > 0 then
+            y = section(content, part[2], color, y + 8)
+            for i, entry in ipairs(list) do
+                if i > 1 then
+                    local line = content:CreateTexture(nil, "ARTWORK")
+                    line:SetColorTexture(DS:Color("line"))
+                    line:SetHeight(1)
+                    line:SetPoint("TOPLEFT", PAD, -(y - ITEM_GAP / 2))
+                    line:SetPoint("TOPRIGHT", content, "TOPLEFT", width - PAD, -(y - ITEM_GAP / 2))
+                end
+                y = y + item(content, entry, PAD + CARD_PAD, y, width - 2 * PAD - CARD_PAD, color) + ITEM_GAP
+            end
         end
-        y = y + item(content, entry, PAD + CARD_PAD, y, width - 2 * PAD - CARD_PAD, "success") + ITEM_GAP
     end
     -- WoW can't open a web page: the address in a box to copy.
     local label = DS:Text(content, "label", ns.Locale.upper(L["Full changelog on CurseForge"]))

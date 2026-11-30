@@ -828,4 +828,5 @@ ns.Locale.add({ "esES", "esMX" }, {
     ["New"] = "Nuevo",
     ["Shown once per update  ·  %s to open it again"] = "Se muestra una vez por actualización  ·  %s para abrirlo de nuevo",
     ["What's new"] = "Novedades",
+    ["Fixed"] = "Corregido",
 })

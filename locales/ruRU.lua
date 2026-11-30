@@ -828,4 +828,5 @@ ns.Locale.add({ "ruRU" }, {
     ["New"] = "Новое",
     ["Shown once per update  ·  %s to open it again"] = "Показывается раз за обновление  ·  %s откроет снова",
     ["What's new"] = "Что нового",
+    ["Fixed"] = "Исправлено",
 })

@@ -828,4 +828,5 @@ ns.Locale.add({ "deDE" }, {
     ["New"] = "Neu",
     ["Shown once per update  ·  %s to open it again"] = "Einmal pro Update  ·  %s öffnet es erneut",
     ["What's new"] = "Was ist neu",
+    ["Fixed"] = "Behoben",
 })

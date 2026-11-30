@@ -436,8 +436,9 @@ takes over the old `db.minimapAngle`); `db.minimapHidden` hides it. The logo pul
 `/fg style <relaxed | learning | serious | expert>`, `/fg progress`, `/fg demo`, `/fg changelog`.
 
 What's new (`wow/ui/whatsnew.lua`): once per version, 6 s after logging in, a window with this version's top three
-new and top three improved points (`WhatsNew.NOTES`, English only; its fixed words are translated), the number of
-points in the `RELEASES.md` sections it covers (0.35.0, the first with it, covers 0.34.0 too), and the CurseForge files page in a box to copy (WoW can't open a web page). It
+new, improved and fixed points (`WhatsNew.NOTES`, up to three each, a part without points left out; English only,
+its fixed words are translated), the number of points in the `RELEASES.md` sections it covers (a small version
+covers the ones before it too, as most players skip versions), and the CurseForge files page in a box to copy (WoW can't open a web page). It
 waits while in a fight, the demo or a group proposal, and counts as seen once shown (`db.whatsNewSeen`, the
 version). A fresh install gets the version as seen (the demo welcomes a new player). Escape closes it; `/fg
 changelog` opens it again. At the main window's scale, like the proposal popup.
@@ -1842,7 +1843,7 @@ Releases go to CurseForge, Wago and WoWInterface through the BigWigs packager
    full; `RELEASES.md` has the short notes for players (New / Improved / Fixed, one or two lines a point, a link to
    the full changelog), and only those go to the sites as the release notes. Also set `WhatsNew.NOTES` in
    `wow/ui/whatsnew.lua`: the version, its date, the versions it tells about (`covers`, this one first), how many
-   points their `RELEASES.md` sections have, and the top three new and top three improved points in English
+   points their `RELEASES.md` sections have, and up to three new, improved and fixed points in English
    (`tests/whatsnew_spec.lua` fails until they match).
 2. Tag it with the same version and a `v` in front, annotated, and push the tag:
    `git tag -a v1.2.3 -m "v1.2.3" && git push origin v1.2.3`.

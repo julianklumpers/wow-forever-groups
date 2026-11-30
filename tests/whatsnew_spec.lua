@@ -27,7 +27,7 @@ local function shown(client)
 end
 
 describe("what's new", function()
-    it("is about this version, with three new and three improved points", function()
+    it("is about this version, with at most three points in each part", function()
         local client = World.new():addClient("Some Player", { level = 20 })
         local notes = client.ns.WhatsNew.NOTES
         assert.are.equal(tocVersion(), notes.version)
@@ -37,8 +37,8 @@ describe("what's new", function()
             points = points + releasePoints(version)
         end
         assert.are.equal(points, notes.changes)
-        assert.are.equal(3, #notes.new)
-        assert.are.equal(3, #notes.improved)
+        assert.is_true(#notes.new <= 3 and #notes.improved <= 3 and #(notes.fixed or {}) <= 3)
+        assert.is_true(#notes.new + #notes.improved + #(notes.fixed or {}) > 0)
     end)
 
     it("shows once after an update, a few seconds after logging in", function()
@@ -50,6 +50,8 @@ describe("what's new", function()
         assert.is_true(shown(client))
         assert.is_not_nil(client:findText("^Forever Groups " .. tocVersion() .. "$"))
         assert.is_not_nil(client:findText("^Upper Blackrock Spire, all ten of you$"))
+        assert.is_not_nil(client:findText("^FIXED$"))
+        assert.is_not_nil(client:findText("^Controllers welcome$"))
         client:click("Button", "Got it")
         assert.is_false(shown(client))
         local again = world:addClient("Some Player", { level = 20, saved = client:logout() })

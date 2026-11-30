@@ -1,14 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.35.1 (2026-11-30)
 
 - Controller players: with WoW's Gamepad UI on, closing one of Forever Groups' dropdowns (playstyle, class
   places, Filter, the right-click menu on a player) blocked the controller's interact button until a /reload
   ("ForeverGroups tried to call SetPreferredGamepadInteractTarget()"). WoW's own menus opened by an addon do that,
   so while the Gamepad UI is on these dropdowns open a list of Forever Groups' own with the same choices.
 
-- The log no longer gets the same "Nobody listed for: Tank" line every second while a player of a class your group
-  already has waits out their 5 minutes (only its countdown changed), so a bug report keeps the lines that matter.
+- Bug reports stay readable: while Forever Groups waits a few minutes for a class your group doesn't have yet, it
+  no longer writes the same "Nobody listed for: Tank" line to the log every second.
 
 ## 0.35.0 (2026-11-30)
 

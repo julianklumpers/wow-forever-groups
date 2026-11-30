@@ -1,10 +1,13 @@
 # Release notes
 
-## Unreleased
+## 0.35.1 (2026-11-30)
 
 ### Fixed
 
 - **Controller players:** the dropdowns no longer block the controller's interact button with WoW's Gamepad UI on.
+
+The full list of changes is in
+[CHANGELOG.md](https://github.com/julianklumpers/wow-forever-groups/blob/main/CHANGELOG.md).
 
 ## 0.35.0 (2026-11-30)
 
