@@ -84,6 +84,7 @@ wow\ui\widgets.lua
 wow\ui\ds\tokens.lua
 wow\ui\ds\core.lua
 wow\ui\ds\components.lua
+wow\ui\ownmenu.lua
 wow\invites.lua
 wow\partycompose.lua
 wow\questcompose.lua

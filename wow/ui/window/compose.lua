@@ -111,9 +111,9 @@ local function roleChoices(owner, root, place, source)
             else
                 source.setRole(place, role)
             end
-            if C_Timer and type(owner.OpenMenu) == "function" then
+            if C_Timer then
                 C_Timer.After(0, function()
-                    pcall(owner.OpenMenu, owner)
+                    ns.OwnMenu.reopen(owner)
                 end)
             end
             return MenuResponse and MenuResponse.CloseAll
@@ -138,7 +138,7 @@ local function classMenu(placeOf, change, source)
         return chosenIn(place, source)
     end
     return function(card)
-        card:SetupMenu(function(owner, root)
+        ns.OwnMenu.setup(card, function(owner, root)
             W.scaleMenu(root)
             local place = placeOf(card)
             if not place then
@@ -261,8 +261,8 @@ function W.newClassCard(parent, placeOf, change, portrait, source)
 end
 
 function W.closeClassCard(card)
-    if card.native and type(card.CloseMenu) == "function" then
-        pcall(card.CloseMenu, card)
+    if card.native then
+        ns.OwnMenu.close(card)
     end
 end
 

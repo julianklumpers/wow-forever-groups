@@ -293,7 +293,7 @@ end
 -- WoW's own menu (the one of its Group Finder's playstyle dropdown): a radio
 -- per playstyle, with who you are grouped with in its tooltip.
 local function setupMenu(button)
-    button:SetupMenu(function(_, root)
+    ns.OwnMenu.setup(button, function(_, root)
         W.scaleMenu(root)
         for _, id in ipairs(ns.Playstyle.ORDER) do
             local radio = root:CreateRadio(ns.Playstyle.word(id), function(value)
@@ -354,8 +354,8 @@ end
 
 function W.hidePlaystyleMenu()
     local button = ui.playstyleButton
-    if button and button.native and type(button.CloseMenu) == "function" then
-        pcall(button.CloseMenu, button)
+    if button and button.native then
+        ns.OwnMenu.close(button)
     end
     ns.PlaystyleMenu.hide()
 end

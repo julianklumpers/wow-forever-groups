@@ -9,6 +9,7 @@ local wow_read_globals = {
     "LFGInvitePopup",
     "StaticPopupSpecial_Hide",
     "MenuResponse",
+    "InputUtil",
     "GameTooltip_AddNormalLine",
     "GameTooltip_SetTitle",
     "UIDropDownMenu_AddButton",

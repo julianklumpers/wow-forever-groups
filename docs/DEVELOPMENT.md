@@ -457,6 +457,22 @@ and a client turns down a proposal that mixes them. The proposal popup, the stat
 group's playstyles, the one most players picked first (on a tie the calmer one). While the popup asks, the main window
 steps aside (`Window.stepAside`) and comes back once the proposal ends, if it was open (`Window.comeBack`).
 
+**WoW's menus and the Gamepad UI** (`wow/ui/ownmenu.lua`). With WoW's Gamepad UI on (`InputUtil.IsGamepadUIEnabled`),
+any WoW menu an addon opens taints Blizzard's gamepad manager: its close runs `SecureHelper` →
+`FrameControlsManager:SetFallThroughCatcherActive` → … → `MainActionBarFrame:UpdateInteractIcons` in the addon's
+taint, WoW forbids `SetPreferredGamepadInteractTarget()` and the controller's interact button stays blocked until a
+reload (player report on 0.34.0, also BuffFrame's secret `expirationTime` errors after it; LFGForever and OpenMap
+note the same). So every WoW menu goes through `OwnMenu`: `OwnMenu.setup(button, generator)` instead of
+`SetupMenu` (playstyle, class places, Filter) replaces the button's `SetMenuOpen` (what its mouse down and
+`OpenMenu` call), `OwnMenu.context` instead of `MenuUtil.CreateContextMenu` (player menu), `OwnMenu.reopen` /
+`OwnMenu.close` instead of `OpenMenu` / `CloseMenu` (`CloseMenu` only while WoW's menu is open). While the Gamepad UI
+is on they open our list instead, filled by the same generator through a stand-in for WoW's menu description
+(titles, buttons with submenus, checks, radios, dividers, spacers, tooltips, `SetEnabled`, `AddInitializer` with
+`fontString`/`leftTexture1` as WoW's, so `Widgets.classesByArmor`'s headers look the same). A check's click keeps
+it open and builds it again (`MenuResponse.Refresh`, the default for a check), any other click closes it; a click
+elsewhere or the owner hiding closes it. Not on `UISpecialFrames` (no Escape): the Gamepad UI's own closing of
+windows reads that list.
+
 The proposal popup (`wow/ui/proposal.lua`) follows the design: 336 wide at the main window's scale (its size from the grip and its shrinking to fit), the dungeon's picture as a banner with round
 top corners (`DS:CreateRoundedArt` with square bottom corners and `CoverFile` for a texture and its crop from
 `Dungeons.art`; a questing or battleground group has no picture and a shorter banner), a green "GROUP FOUND" pill,
@@ -1258,7 +1274,7 @@ in game). A box without a filter says that "All …"; with one it shows it in go
 class, "Level: 17-23". Up to three class icons, so all four boxes fit on the line with filters on. Kept in `db.whoFilter` (`{ players = { roles, classes,
 near }, groups = { needs, myClass, near } }`); the old `db.queueRoles` is taken over for both tables once. An empty
 filtered table says "Nobody matches your filters." / "No group matches your filters.". Right-clicking a row opens `wow/ui/playermenu.lua`
-(WoW's `MenuUtil` context menu, else a small menu of our own): Whisper and Invite to group for a player; Request to
+(WoW's `MenuUtil` context menu, else a small menu of our own; `OwnMenu.context`): Whisper and Invite to group for a player; Request to
 join and Whisper leader for a group. Request to join whispers the leader the `applyAsk` message
 (`LfgApply.request`); the request is remembered for 5 minutes so the leader's invite is recognised. For a questing group
 it is the `questAsk` message naming a wanted quest in the group's zone (`QuestFinder.request`), kept for 5

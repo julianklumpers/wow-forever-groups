@@ -1,5 +1,11 @@
 # Release notes
 
+## Unreleased
+
+### Fixed
+
+- **Controller players:** the dropdowns no longer block the controller's interact button with WoW's Gamepad UI on.
+
 ## 0.35.0 (2026-11-30)
 
 ### New

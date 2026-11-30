@@ -181,6 +181,10 @@ that. Forever Groups notices, keeps finding groups through WoW's Group Finder (n
 the channel by itself once it works again. Logging out to the character screen and back in fixes the channel right
 away (a /reload does not).
 
+**Does it work with a controller?**
+Yes. With WoW's Gamepad UI on, the dropdowns open a list of Forever Groups' own instead of WoW's menu: WoW's menu
+opened by an addon blocks the controller's interact button until a /reload.
+
 **Can I use it without WoW's Group Finder?**
 Yes: turn off "Use WoW's Group Finder" in the settings. Forever Groups then only works with
 other Forever Groups players.

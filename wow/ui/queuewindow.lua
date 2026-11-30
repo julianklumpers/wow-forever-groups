@@ -2105,7 +2105,7 @@ local function buildFilter(parent)
     button.label:SetPoint("CENTER")
     button:SetFontString(button.label)
     DS:Hover(button, "control", "medium")
-    button:SetupMenu(function(_, root)
+    ns.OwnMenu.setup(button, function(_, root)
         ns.WindowParts.scaleMenu(root)
         for _, entry in ipairs(FILTER_MENUS) do
             local sub = root:CreateButton(L[entry[2]] .. ": " .. (boxText(entry[1])))

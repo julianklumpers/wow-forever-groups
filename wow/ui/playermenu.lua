@@ -12,7 +12,7 @@ local PlayerMenu = {}
 local MENU_WIDTH = 170
 local ITEM_HEIGHT = 20
 
-local fallback
+local fallback, lastOwner
 
 local function canInvite()
     return not IsInGroup() or UnitIsGroupLeader("player") == true
@@ -127,23 +127,24 @@ end
 -- Opens the menu for a player; owner is the row that was clicked.
 function PlayerMenu.open(owner, name, opts)
     local list = actions(name, opts)
-    if type(MenuUtil) == "table" and type(MenuUtil.CreateContextMenu) == "function" then
-        local ok = pcall(MenuUtil.CreateContextMenu, owner, function(_, root)
-            root:CreateTitle(name)
-            for _, action in ipairs(list) do
-                root:CreateButton(action.label, action.run)
-            end
-        end)
-        if ok then
-            return
+    lastOwner = owner
+    local opened = ns.OwnMenu.context(owner, function(_, root)
+        root:CreateTitle(name)
+        for _, action in ipairs(list) do
+            root:CreateButton(action.label, action.run)
         end
+    end)
+    if not opened then
+        showFallback(name, list)
     end
-    showFallback(name, list)
 end
 
 function PlayerMenu.hide()
     if fallback then
         fallback:Hide()
+    end
+    if lastOwner and ns.OwnMenu.isOpen(lastOwner) then
+        ns.OwnMenu.hide()
     end
 end
 

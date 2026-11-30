@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Controller players: with WoW's Gamepad UI on, closing one of Forever Groups' dropdowns (playstyle, class
+  places, Filter, the right-click menu on a player) blocked the controller's interact button until a /reload
+  ("ForeverGroups tried to call SetPreferredGamepadInteractTarget()"). WoW's own menus opened by an addon do that,
+  so while the Gamepad UI is on these dropdowns open a list of Forever Groups' own with the same choices.
+
 ## 0.35.0 (2026-11-30)
 
 - What's new: after an update, Forever Groups shows the version's top changes once, a few seconds after you log
