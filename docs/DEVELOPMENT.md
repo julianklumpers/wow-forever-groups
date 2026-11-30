@@ -1794,7 +1794,10 @@ is always "Aldric Dawnmere", a level 20 Protection Paladin; the others have made
 Releases go to CurseForge, Wago and WoWInterface through the BigWigs packager
 (`.github/workflows/release.yml`, `.pkgmeta`):
 
-1. Set the new version in `ForeverGroups.toc` (`## Version: 1.2.3`) and commit.
+1. Set the new version in `ForeverGroups.toc` (`## Version: 1.2.3`), rename `## Unreleased` to
+   `## 1.2.3 (date)` in both `CHANGELOG.md` and `RELEASES.md`, and commit. `CHANGELOG.md` has every change in
+   full; `RELEASES.md` has the short notes for players (New / Better / Fixed, one or two lines a point, a link to
+   the full changelog), and only those go to the sites as the release notes.
 2. Tag it with the same version and a `v` in front, annotated, and push the tag:
    `git tag -a v1.2.3 -m "v1.2.3" && git push origin v1.2.3`.
 3. The workflow runs luacheck and busted, checks that the tag matches the .toc

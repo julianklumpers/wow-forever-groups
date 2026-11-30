@@ -1,0 +1,40 @@
+# Release notes
+
+## Unreleased
+
+### New
+
+- **A new window.** One window with your settings on the left, the dungeon list in the middle and Who is looking on
+  the right. Drag the bottom right corner to resize it.
+- **Your group at a glance.** Round portraits for every place, with each player's state: Searching, Invited, At
+  entrance, Far away, Left the group.
+- **Bosses.** Once your group is complete, the dungeon's bosses are listed and ticked off as you kill them.
+- **Quick tracker.** A small panel for your search and, inside the dungeon, your group, bosses and quests.
+- **Dungeon quests.** Fold a dungeon open to see the quests you can still pick up, with a waypoint to each quest
+  giver.
+- **Upper Blackrock Spire with ten players.** Upper Blackrock Spire is searched on its own: two tanks, two healers,
+  five DPS, and one place you set to healer or DPS.
+- **Next dungeon.** After a run, keep your group and pick another dungeon, or the same one again.
+- **Battleground groups.** As the leader, choose the role and classes for each place.
+- **Questing groups.** Five places with class choices. Whispers link the quest, and new players get a welcome in
+  party chat.
+- **Settings** open from the gear in the title bar and are sorted by subject.
+
+### Better
+
+- When you lead with several roles ticked, Forever Groups puts you in the role the group needs.
+- Whispers in Russian, German, French, Spanish and Portuguese are understood.
+- The invites wait a little for players close to the dungeon before taking someone far away.
+- Quest levels are coloured as in WoW.
+
+### Fixed
+
+- WoW can move you to another server when you join a group. When that happens, the Forever Groups channel stops
+  working. Forever Groups now notices this and keeps finding groups through WoW's Group Finder.
+- Filling a group no longer stops after "Your party is full" or a /reload.
+- Accepting an invite early no longer breaks the group up for everyone.
+- Your place in the queue survives a /reload.
+- Rare bosses no longer count toward a run's bosses. Blackfathom Deeps counts 6 bosses.
+
+The full list of changes is in
+[CHANGELOG.md](https://github.com/julianklumpers/wow-forever-groups/blob/main/CHANGELOG.md).

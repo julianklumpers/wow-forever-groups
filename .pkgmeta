@@ -19,5 +19,6 @@ ignore:
   - media/source
   - docs
   - CHANGELOG.md
+  - RELEASES.md
   - OVERVIEW.md
   - media/screenshots
