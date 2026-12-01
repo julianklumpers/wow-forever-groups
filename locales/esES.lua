@@ -731,7 +731,7 @@ ns.Locale.add({ "esES", "esMX" }, {
     ["Turn in at %s"] = "Entregar a %s",
     ["%s doesn't use Forever Groups, so their progress isn't shown."] = "%s no usa Forever Groups, así que no se muestra su progreso.",
     ["%s don't use Forever Groups, so their progress isn't shown."] = "%s no usan Forever Groups, así que no se muestra su progreso.",
-    ["Quick tracker closed. /fg progress shows it again."] = "Seguimiento rápido cerrado. /fg progress lo vuelve a mostrar.",
+    ["Quick tracker closed for this run. /fg progress shows it again."] = "Seguimiento rápido cerrado para esta partida. /fg progress lo vuelve a mostrar.",
     ["Get from %s"] = "Recoger de %s",
     ["Do first: %s (quest)"] = "Primero: %s (misión)",
     ["Leads to: %s (quest)"] = "Lleva a: %s (misión)",

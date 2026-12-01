@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Closing the quick tracker with its cross now hides it for this dungeon run only: in your next run (or your next
+  group or search) it's back by itself. Before, it stayed away for good until `/fg progress`, also if you closed it
+  in an older version.
 - Battlegrounds: Forever Groups no longer tries to join its channel inside a battleground or arena, where WoW blocks
   it (BugSack showed `ADDON_ACTION_BLOCKED` for `JoinTemporaryChannel`, several times per battleground). It waits
   until you are out and joins then; meanwhile the connection status says "Paused" and why.

@@ -141,7 +141,7 @@ function Run.current()
     if not run then
         return nil
     end
-    return { dungeon = run.dungeon, kills = killCount(),
+    return { dungeon = run.dungeon, kills = killCount(), startedAt = run.startedAt,
         total = not run.ambiguous and Run.bossTotal(run.dungeon) or nil }
 end
 

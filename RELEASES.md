@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Improved
+
+- **Quick tracker:** closing it hides it for this run only; your next dungeon brings it back.
+
 ### Fixed
 
 - **Battlegrounds:** no more blocked-action errors in BugSack; the channel is joined again once you leave.

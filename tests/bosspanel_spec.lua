@@ -213,18 +213,44 @@ describe("the quick tracker inside the dungeon", function()
         assert.is_not_nil(tank:findText("^BOSSES$"))
     end)
 
-    it("stays closed after its cross, also when a new group opens it, until /fg progress", function()
+    it("stays closed after its cross for this run, until /fg progress", function()
         local world, tank = inside()
         local tracker = tank.ns.ProgressWindow
         local close = tracker.panel().close
         close.scripts.OnClick(close)
         assert.is_false(tracker.isShown())
-        assert.is_true(tank:said("Quick tracker closed%. /fg progress shows it again%."))
+        assert.is_true(tank:said("Quick tracker closed for this run%. /fg progress shows it again%."))
         tracker.show(true)
         world:advance(3)
         assert.is_false(tracker.isShown())
         tank:slash("/fg progress")
         assert.is_true(tracker.isShown())
+    end)
+
+    it("comes back in the next run after its cross closed it in this one", function()
+        local world, tank = inside()
+        local tracker = tank.ns.ProgressWindow
+        local close = tracker.panel().close
+        close.scripts.OnClick(close)
+        world:advance(30)
+        tank.ns.ProgressWindow.refresh()
+        assert.is_false(tracker.isShown())
+        tank.inInstance = false
+        tank:fire("PLAYER_ENTERING_WORLD")
+        tank.ns.Run.startOver()
+        world:advance(60)
+        tank.inInstance = true
+        tank:fire("PLAYER_ENTERING_WORLD")
+        world:advance(3)
+        tank.ns.ProgressWindow.refresh()
+        assert.is_true(tracker.isShown())
+    end)
+
+    it("comes back for a player who closed it for good in an older version", function()
+        local _, tank = inside()
+        tank.ns.db.trackerOff = true
+        tank.ns.ProgressWindow.refresh()
+        assert.is_true(tank.ns.ProgressWindow.isShown())
     end)
 
     it("shows a complete group outside the dungeon in small, its state green", function()

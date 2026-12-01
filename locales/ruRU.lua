@@ -731,7 +731,7 @@ ns.Locale.add({ "ruRU" }, {
     ["Turn in at %s"] = "Сдать: %s",
     ["%s doesn't use Forever Groups, so their progress isn't shown."] = "%s не использует Forever Groups, поэтому прогресс не показан.",
     ["%s don't use Forever Groups, so their progress isn't shown."] = "%s не используют Forever Groups, поэтому их прогресс не показан.",
-    ["Quick tracker closed. /fg progress shows it again."] = "Быстрый трекер закрыт. /fg progress снова покажет его.",
+    ["Quick tracker closed for this run. /fg progress shows it again."] = "Быстрый трекер закрыт до конца этого забега. /fg progress снова покажет его.",
     ["Get from %s"] = "Взять у: %s",
     ["Do first: %s (quest)"] = "Сначала: %s (задание)",
     ["Leads to: %s (quest)"] = "Ведёт к: %s (задание)",

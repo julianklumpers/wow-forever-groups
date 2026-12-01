@@ -699,6 +699,21 @@ local function runDungeon()
     return run and ns.Run.isInside() and run.dungeon or nil
 end
 
+-- What the tracker follows now: the dungeon run, else the group, else the
+-- search. Its cross closes it for that one only; the next brings it back.
+local function scope()
+    local run = ns.Run.current()
+    if run then
+        return "run " .. tostring(run.dungeon) .. " " .. tostring(run.startedAt)
+    end
+    local context = ns.charDb and ns.charDb.groupContext
+    if context and context.dungeon then
+        return "group " .. tostring(context.dungeon) .. " " .. tostring(context.startedAt)
+    end
+    local entry = ns.engine and ns.engine.myEntry
+    return entry and ("search " .. tostring(entry.joinedAt)) or "none"
+end
+
 local function windowOpen()
     local frame = ns.WindowParts and ns.WindowParts.frame
     return frame ~= nil and frame:IsShown() == true
@@ -729,7 +744,7 @@ function ProgressWindow.refresh()
     -- Inside, the main window says it all while open; outside, the search or
     -- the group (the window's group panel in small), and the quests when
     -- unfolded, as they did before the tracker.
-    local off = ns.db.trackerOff == true
+    local off = ns.db.trackerOff == scope()
     local trackInside = dungeon ~= nil and not windowOpen() and not off
     local seek = dungeon == nil and not windowOpen() and not off and ns.SeekStatus.current() or nil
     -- Not for any party the player is in: only while its leader searches.
@@ -836,14 +851,14 @@ function ProgressWindow.hide()
     ProgressWindow.refresh()
 end
 
--- The cross: closed until /fg progress (or the window's Quest progress)
--- shows it again, also in a later dungeon or group.
+-- The cross: closed for this run (or group, or search) until /fg progress
+-- (or the window's Quest progress) shows it again; the next one shows it.
 function ProgressWindow.close()
     if ns.db then
-        ns.db.trackerOff = true
+        ns.db.trackerOff = scope()
     end
     ProgressWindow.refresh()
-    ns.Log.info("Quick tracker closed. /fg progress shows it again.")
+    ns.Log.info("Quick tracker closed for this run. /fg progress shows it again.")
 end
 
 -- /fg progress and the window's Quest progress: off as the cross does
@@ -851,7 +866,7 @@ end
 function ProgressWindow.toggle()
     if ProgressWindow.isShown() then
         if ns.db then
-            ns.db.trackerOff = true
+            ns.db.trackerOff = scope()
             ns.db.progressExpanded = false
         end
         ProgressWindow.refresh()

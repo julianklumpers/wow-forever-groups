@@ -796,9 +796,10 @@ the panel's title with the dungeon, the five places (class icon, the player's ri
 its invite's time left, an open one its role), the panel's line, Looking now (`QueueWindow.lookingCounts` for the
 entry's dungeons) while queued, Open window and Stop (`Window.stopDungeonSearch`, the same as the window's Stop).
 `ProgressWindow.hide` (a group's quests over, from `wow/questgroup.lua`) only folds the outside quests in; the
-tracker itself is off only by its cross or `/fg progress` (`toggle`). Its cross (`ProgressWindow.close`) sets `db.trackerOff`: closed
-inside and outside, and a new group's automatic `show(true)` leaves it closed, until `/fg progress` or the window's
-Quest progress (`show()` clears it). Objectives come through `QuestGroup.objectives`, so the demo can give
+tracker itself is off only by its cross or `/fg progress` (`toggle`). Its cross (`ProgressWindow.close`) sets `db.trackerOff` to what it follows now
+(`scope`: the run, by its dungeon and start, else the group's context, else the queue entry): closed for that one,
+and a new group's automatic `show(true)` leaves it closed, until `/fg progress` or the window's Quest progress
+(`show()` clears it); the next run, group or search shows it again (an older version's `true` matches none). Objectives come through `QuestGroup.objectives`, so the demo can give
 its own; `/fg demo tracker` shows it inside Wailing Caverns with the main window closed. When the player has turned in a
 questing group's quests, a popup asks whether to leave the group.
 
