@@ -11,10 +11,10 @@ local WhatsNew = {}
 -- and changes the number of points in those RELEASES.md sections, so a
 -- release can't go out with last version's.
 WhatsNew.NOTES = {
-    version = "0.35.1",
-    covers = { "0.35.1", "0.35.0", "0.34.0" },
-    date = "November 30, 2026",
-    changes = 24,
+    version = "0.35.2",
+    covers = { "0.35.2", "0.35.1", "0.35.0", "0.34.0" },
+    date = "December 1, 2026",
+    changes = 26,
     new = {
         { "A fresh new look", "We rebuilt Forever Groups from the ground up: everything in one window, and a lot "
             .. "easier on the eyes." },
@@ -27,11 +27,13 @@ WhatsNew.NOTES = {
         { "A Group found worth looking at", "Portraits, specs and a live count of who said yes. No more squinting." },
         { "Pick your crew everywhere", "Leading a quest or battleground group? Choose the role and class for every "
             .. "spot, just like for dungeons." },
-        { "We speak your language", "Whisper \"Heiler?\" or \"tanque\" and Forever Groups gets it, in Russian, "
-            .. "German, French, Spanish and Portuguese too." },
+        { "Your tracker, your call", "Close the quick tracker and it stays out of your way for this run only. "
+            .. "Next dungeon, it's back." },
     },
     fixed = {
         { "Controllers welcome", "With WoW's Gamepad UI on, our dropdowns no longer lock up your interact button." },
+        { "Quiet battlegrounds", "No more blocked-action errors inside a battleground: Forever Groups simply "
+            .. "reconnects once you're out." },
     },
 }
 

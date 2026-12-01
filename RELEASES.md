@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## 0.35.2 (2026-12-01)
 
 ### Improved
 
@@ -9,6 +9,9 @@
 ### Fixed
 
 - **Battlegrounds:** no more blocked-action errors in BugSack; the channel is joined again once you leave.
+
+The full list of changes is in
+[CHANGELOG.md](https://github.com/julianklumpers/wow-forever-groups/blob/main/CHANGELOG.md).
 
 ## 0.35.1 (2026-11-30)
 

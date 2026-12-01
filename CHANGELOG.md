@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.35.2 (2026-12-01)
 
 - Closing the quick tracker with its cross now hides it for this dungeon run only: in your next run (or your next
   group or search) it's back by itself. Before, it stayed away for good until `/fg progress`, also if you closed it
