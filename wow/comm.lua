@@ -84,6 +84,10 @@ local dead = false
 local recoveries = 0
 local deadSince, lastEchoAt, groupChangedAt, groupProbeAt
 local slowNotedAt, slowEchoes = -math.huge, 0
+-- Inside a battleground or arena WoW blocks joining (and maybe leaving) a
+-- channel even under pcall, as ADDON_ACTION_BLOCKED (report 0.35.1). Both
+-- wait until the next loading screen takes the player out.
+local afterPvp, leaveAfterPvp = false, false
 local dev = {}
 --@do-not-package@
 -- The developer copy (a symlink, tested before a release) never tells the old
@@ -115,6 +119,11 @@ end
 
 local function isSecret(value)
     return issecretvalue ~= nil and issecretvalue(value) == true
+end
+
+local function inPvp()
+    local _, kind = IsInInstance()
+    return kind == "pvp" or kind == "arena"
 end
 
 local function isOurChannel(name)
@@ -290,6 +299,11 @@ local function channelDead(why)
         failure = MOVED
     end
     channelId = nil
+    if inPvp() then
+        leaveAfterPvp = true
+        Comm.join()
+        return
+    end
     if type(LeaveChannelByName) == "function" then
         pcall(LeaveChannelByName, Comm.CHANNEL)
     end
@@ -341,7 +355,7 @@ local function startAnyway(why)
 end
 
 local function checkEcho()
-    if not channelId or not Comm.selfName or not unconfirmedSince or ns.Demo.isOn() then
+    if not channelId or not Comm.selfName or not unconfirmedSince or ns.Demo.isOn() or inPvp() then
         return
     end
     -- A boss fight's lockdown holds our messages and may hide the echo.
@@ -450,7 +464,12 @@ local function pollJoined(attempt)
 end
 
 function Comm.join()
-    if joining then
+    if joining or afterPvp then
+        return
+    end
+    if inPvp() then
+        afterPvp = true
+        remember("in a battleground: joining waits until we are out")
         return
     end
     joining = true
@@ -497,7 +516,7 @@ local announcedOld = false
 -- Once per session, released copies only: into the old channel, our version
 -- said once, out again.
 local function announceToOld()
-    if announcedOld or Comm.isDevCopy() or not ns.Version.mine() then
+    if announcedOld or Comm.isDevCopy() or not ns.Version.mine() or inPvp() then
         return
     end
     announcedOld = true
@@ -646,6 +665,11 @@ function Comm.connection()
     -- Cut off (a server move): Forever Groups goes on through the Group
     -- Finder, so the bar does not say "Not connected" (user's choice); the
     -- detail says what happened.
+    if afterPvp then
+        return { state = "paused", text = ns.Locale.mark("Paused"),
+            detail = ns.Locale.mark("WoW does not let addons join a channel in a battleground; Forever Groups "
+                .. "joins once you are out.") }
+    end
     if dead and ns.Features.groupFinder() then
         return { state = "connected", text = ns.Locale.mark("Connected"),
             detail = ns.Locale.mark("WoW cut you off from the Forever Groups channel (it moved you to another "
@@ -751,6 +775,18 @@ function Comm.start()
     ns.on("PLAYER_ENTERING_WORLD", function(isLogin, isReload)
         remember("entering the world (%s), %s", isLogin and "login" or (isReload and "reload" or "loading screen"),
             groupText())
+        if afterPvp and not inPvp() then
+            afterPvp = false
+            if leaveAfterPvp and type(LeaveChannelByName) == "function" then
+                pcall(LeaveChannelByName, Comm.CHANNEL)
+            end
+            leaveAfterPvp = false
+            remember("out of the battleground: joining")
+            C_Timer.After(JOIN_DELAY, Comm.join)
+            if Comm.selfName then
+                C_Timer.After(JOIN_DELAY, announceToOld)
+            end
+        end
     end)
 end
 

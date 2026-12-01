@@ -223,7 +223,11 @@ login, then polled 15 s; WoW's refusal notices (`WRONG_PASSWORD`, `BANNED`, `WRO
 warning and in the connection detail, and the next try waits 30 s, 1, 2, then 5 min (`RETRY_WAITS`); the warning
 comes once per reason, "Connected to the Forever Groups channel again." when it works; a join that raises an error
 is retried the same way. The Group Finder sentence is left out while the Group Finder is turned off. `YOU_LEFT`
-outside a join rejoins after 5 s. Every join
+outside a join rejoins after 5 s. Inside a battleground or arena (`IsInInstance` kind `pvp`/`arena`, `inPvp`) WoW
+blocks `JoinTemporaryChannel` even under pcall (`ADDON_ACTION_BLOCKED`, report 0.35.1 in Warsong Gulch, retried five
+times): there `Comm.join` does nothing but note it (`afterPvp`, connection "Paused" with the reason), the echo check
+is off, a dead channel is not left (`leaveAfterPvp`) and the old-channel announcement waits; the first
+`PLAYER_ENTERING_WORLD` outside leaves if needed and joins after 5 s. Every join
 attempt and every notice of the channel is logged (`channel: …`) and the last ten are in `/fg bugreport`
 (`Comm.diagnostics`); the notices stay out of the chat frames (`hideNotice`, both notice events, also for the old
 `ForeverGroupsNet`). Once per session, after the handshake, a released copy steps into `ForeverGroupsNet`, says its

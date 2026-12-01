@@ -137,6 +137,40 @@ describe("the Forever Groups channel", function()
         assert.is_not_nil(client.channels[channel])
     end)
 
+    -- Report 0.35.1: in Warsong Gulch JoinTemporaryChannel was ADDON_ACTION_BLOCKED, five times, pcall or not.
+    it("does not join or leave inside a battleground, and joins once out of it", function()
+        local world = World.new()
+        local client = world:addClient("Pvp Player")
+        world:advance(CONNECT)
+        local channel = name(client)
+        local attempts = client.joinAttempts
+        local left = 0
+        local leave = client.env.LeaveChannelByName
+        client.env.LeaveChannelByName = function(...)
+            left = left + 1
+            return leave(...)
+        end
+        client.inInstance, client.instanceType = true, "pvp"
+        client:fire("PLAYER_ENTERING_WORLD", false, false)
+        client.channelDead = true
+        client.ns.Version.announce()
+        world:advance(120)
+        assert.are.equal(0, left)
+        world:channelNotice({ client }, "CHAT_MSG_CHANNEL_NOTICE", channel, "YOU_LEFT")
+        world:advance(600)
+        assert.are.equal(attempts, client.joinAttempts)
+        assert.are.equal(0, left)
+        assert.are.equal("paused", client.ns.Comm.connection().state)
+        assert.are.equal(0, warnings(client, "Could not join"))
+        client.inInstance, client.instanceType = false, nil
+        client.channelDead = false
+        client:fire("PLAYER_ENTERING_WORLD", false, false)
+        world:advance(CONNECT)
+        assert.are.equal(attempts + 1, client.joinAttempts)
+        assert.is_not_nil(client.channels[channel])
+        assert.are.equal("connected", client.ns.Comm.connection().state)
+    end)
+
     it("keeps WoW's notices about it and the old channel out of the chat, and only those", function()
         local world = World.new()
         local client = world:addClient("First Player")

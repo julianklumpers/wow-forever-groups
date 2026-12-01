@@ -775,6 +775,7 @@ ns.Locale.add({ "deDE" }, {
     ["Sending..."] = "Sende...",
     ["Joining the Forever Groups channel."] = "Tritt dem Forever-Groups-Kanal bei.",
     ["WoW blocks addon messages right now; they go out later."] = "WoW blockiert gerade Addon-Nachrichten; sie gehen später raus.",
+    ["WoW does not let addons join a channel in a battleground; Forever Groups joins once you are out."] = "WoW lässt Addons auf einem Schlachtfeld keinem Kanal beitreten; Forever Groups tritt bei, sobald du draußen bist.",
     ["Window size"] = "Fenstergröße",
     ["Drag to make the window bigger or smaller. Remembered for this screen size."] = "Ziehen, um das Fenster größer oder kleiner zu machen. Wird für diese Bildschirmgröße gespeichert.",
     ["Capture the flag"] = "Flaggeneroberung",

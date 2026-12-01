@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Battlegrounds: Forever Groups no longer tries to join its channel inside a battleground or arena, where WoW blocks
+  it (BugSack showed `ADDON_ACTION_BLOCKED` for `JoinTemporaryChannel`, several times per battleground). It waits
+  until you are out and joins then; meanwhile the connection status says "Paused" and why.
+
 ## 0.35.1 (2026-11-30)
 
 - Controller players: with WoW's Gamepad UI on, closing one of Forever Groups' dropdowns (playstyle, class

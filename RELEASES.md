@@ -1,5 +1,11 @@
 # Release notes
 
+## Unreleased
+
+### Fixed
+
+- **Battlegrounds:** no more blocked-action errors in BugSack; the channel is joined again once you leave.
+
 ## 0.35.1 (2026-11-30)
 
 ### Fixed
