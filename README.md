@@ -61,7 +61,7 @@ in the group, with roles set for you.
   queue follow the same rule. Of the players who fit, those closest to the dungeon go first,
   counted in zones from the dungeon's own zone outwards; a player further away waits 15 seconds
   for each zone beyond the ones bordering the dungeon (another continent last) in case someone
-  closer shows up. Then those closest to the group's level. With several dungeons ticked, it goes
+  closer shows up, counted from when your search started. Then those closest to the group's level. With several dungeons ticked, it goes
   for the one that suits the group best with who is available right now: tank and healer first,
   then the fewest open places, the shortest walk and the best levels. Joining, it asks a listed
   group when that turns out at least as well as building your own, else builds at once. It

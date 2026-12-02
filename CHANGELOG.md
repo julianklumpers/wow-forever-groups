@@ -7,6 +7,10 @@
   already inside the dungeon. The quick tracker no longer lists the players without Forever Groups under its quests.
 - The quick tracker's quests start folded in each time it appears for a new run, group or search; unfold them and
   they stay open until the next.
+- Filling from the Group Finder: a player further from the dungeon now waits for someone closer counted from when
+  your search started, not from when they listed. A tank 10 zones away who listed after you had searched four
+  minutes waited another 2:15; now they are invited at once. The log names the far player who waits least, with
+  their zone and seconds left. The queue's own matchmaking is unchanged.
 - Who is looking: a group listed for several dungeons is named by the one you are looking for. A group listed for
   City of Dalaran and Shadowfang Keep showed "City of Dalaran" while you had only Shadowfang Keep ticked.
 

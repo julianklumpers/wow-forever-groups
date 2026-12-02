@@ -2032,7 +2032,8 @@ describe("Players closer to the dungeon", function()
         assert.is_true(invited(tank, "Near Dps"))
         assert.is_false(invited(tank, "Mid Dps"))
         assert.is_false(invited(tank, "Far Dps"))
-        assert.is_true(tank:logged("further from the dungeon, waiting a little for someone closer"))
+        assert.is_true(tank:logged("further from the dungeon, waiting a little for someone closer "
+            .. "%[Redridge Mountains, 2 zones away, for %d+ s more%]"))
         assert.is_true(tank:logged("Invited Heal from the Group Finder as Healer "
             .. "%(Westfall, the dungeon's own zone%)%."))
         assert.is_true(tank:logged("Invited Near Dps from the Group Finder as DPS "
@@ -2095,6 +2096,22 @@ describe("Players closer to the dungeon", function()
         assert.is_false(invited(tank, "Away Dps"))
         world:advance(15)
         assert.is_true(invited(tank, "Away Dps"))
+    end)
+
+    it("invites a far player who lists late at once when the search already ran longer than their wait", function()
+        local world = World.new()
+        local tank = world:addClient("Solo Tank", { level = 20 })
+        tank.ns.db.noListing = true
+        zoneMap(tank)
+        listIn(world, "Heal", "H", "Westfall", 300)
+        world:advance(30)
+        tank:slash("/dq join tank dm")
+        world:advance(40)
+        listIn(world, "Far Dps", "D", "Swamp of Sorrows", 1)
+        world:advance(8)
+        tank:press("W")
+        world:advance(2)
+        assert.is_true(invited(tank, "Far Dps"))
     end)
 
     it("holds nobody back when the zones are not known", function()

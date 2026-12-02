@@ -912,9 +912,11 @@ Teldrassil-Darkshore, counts as a border). A Group Finder player's zone is the r
 per member `memberInfo[i].area`); a dungeon's name there (a player inside it) counts as its entrance's zone. Another
 continent and a name not on the map rank after the furthest ring (`Zones.rank`). The closest go first
 (`Fill.pick`'s `steps`, before single-role players and levels), and a player further away waits `Zones.STEP_WAIT`
-(15 s) for each step beyond the first ring, another continent one step after the furthest ring, counted from when
-they showed up (the listing's age) or the search started when that was later (`Zones.waitLeft`; `Fill.pick`'s
-`held`, `Filler.zoneHeld`; the log counts them: "further from the dungeon, waiting a little for someone closer").
+(15 s) for each step beyond the first ring, another continent one step after the furthest ring, counted from the
+search's start, also for a player who listed later: a group that searched that long already gave closer players the
+time (`Filler`'s `zoneWait`; `Fill.pick`'s `held`, `Filler.zoneHeld`; the log counts them and names the one who
+waits least: "further from the dungeon, waiting a little for someone closer [Duskwood, 3 zones away, for 20 s
+more]").
 Each invite's log line says where the player was ("Invited X from the Group Finder as DPS (Durotar, 1 zone from the
 dungeon)", or the dungeon's own zone, another continent or off the map, distance or zone not known; `whereIs`).
 The window shows them too: `Filler.held()` (after the filler's last look, `state.unfilled`/`lastListings`, through
@@ -926,7 +928,8 @@ client) and a dungeon or client without the map are left as they were: no wait, 
 The queue carries the owner's zone as the 14th field of `Q` (a map id, `Engine:setZone` at connect and on
 `ZONE_CHANGED_NEW_AREA`; inside a dungeon its entrance's zone); the matchmaker (`Matchmaker.zoneDistance`, set by
 `wow/main.lua`) sorts each dungeon's candidates by steps and leaves out those still waiting, counted from when they
-joined the queue or the anchor did (`byDistance`); an entry without a zone is neither held nor moved. A solo player
+joined the queue or the anchor did, whichever was later (`byDistance`, `Zones.waitLeft`; unlike the filler, so
+every client's matchmaker keeps deciding the same); an entry without a zone is neither held nor moved. A solo player
 asks the listed group whose furthest member is closest first (`LfgPick.groupsToApply`'s `steps`,
 `Apply.groupSteps`). Tested in `tests/zones_spec.lua`, `tests/fill_spec.lua`, `tests/matchmaker_spec.lua`,
 `tests/lfgpick_spec.lua` and "Players closer to the dungeon" in `tests/wow_fill_spec.lua` (`ZoneMap.setGraph`).

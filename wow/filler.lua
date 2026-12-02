@@ -76,8 +76,8 @@ local function rangeOf(id)
 end
 
 -- Zones between a listed player and the dungeon (wow/zonemap.lua): the
--- closest go first, and one further away waits Zones.STEP_WAIT s a step from
--- when they showed up (or the search started) for someone closer. Nothing
+-- closest go first, and one further away waits Zones.STEP_WAIT s a step,
+-- counted from the search's start, for someone closer. Nothing
 -- changes for a player whose zone is not told, or a dungeon not on the map.
 function Filler.zoneSteps(listing, dungeon)
     local steps, most = ns.ZoneMap.areaDistance(dungeon, listing.area)
@@ -88,15 +88,16 @@ function Filler.zoneSteps(listing, dungeon)
 end
 
 -- Seconds a listed player further from the dungeon still waits for someone
--- closer, and the zones between them; nil for a zone not on the map.
+-- closer, and the zones between them; nil for a zone not on the map. The
+-- wait counts from the search's start, also for a player who listed later:
+-- a group that has searched that long already gave closer players the time.
 local function zoneWait(listing, dungeon)
     local steps, most = ns.ZoneMap.areaDistance(dungeon, listing.area)
     if most == nil or not state then
         return nil
     end
     local now = GetServerTime()
-    local shownAt = now - (listing.age or 0) - (GetTime() - (listing.seenAt or GetTime()))
-    return ns.Zones.waitLeft(steps, most, shownAt, state.startedAt, now), steps
+    return ns.Zones.waitLeft(steps, most, state.startedAt, state.startedAt, now), steps
 end
 
 function Filler.zoneHeld(listing, dungeon)
@@ -175,6 +176,27 @@ local function skipOpts()
         levels = ns.PartyLevels.rules("dungeons"), avoid = Filler.avoidClasses(), held = Filler.zoneHeld }
 end
 
+-- The held player for a role who waits least: " [Duskwood, 3 zones away,
+-- for 20 s more]".
+local function soonestHeld(listings, opts, letter)
+    local best, bestLeft, bestSteps
+    for _, listing in ipairs(listings) do
+        local reason, dungeon = Fill.reason(listing, opts, letter)
+        if reason == "held" then
+            local left, steps = zoneWait(listing, dungeon)
+            if left and (not bestLeft or left < bestLeft) then
+                best, bestLeft, bestSteps = listing, left, steps
+            end
+        end
+    end
+    if not best then
+        return ""
+    end
+    local away = bestSteps and string.format("%d zone%s away", bestSteps, bestSteps == 1 and "" or "s")
+        or "another continent or off the map"
+    return string.format(" [%s, %s, for %d s more]", best.area or "?", away, math.ceil(bestLeft))
+end
+
 local function whyNobody(open, all, listings)
     local opts = open ~= "" and skipOpts()
     if not opts then
@@ -201,7 +223,8 @@ local function whyNobody(open, all, listings)
                 add(why.class, "of a class your class choices leave out")
                 add(why.variety, string.format("of a class your group has in that role or twice, for %d s more",
                     Filler.varietyLeft()))
-                add(why.held, "further from the dungeon, waiting a little for someone closer")
+                add(why.held, "further from the dungeon, waiting a little for someone closer"
+                    .. soonestHeld(listings, opts, letter))
                 add(style, "of another playstyle")
                 add(why.listed - why.excluded - why.level - why.limit - why.class - why.variety - why.held,
                     "picked for another role")

@@ -8,6 +8,8 @@
 
 ### Fixed
 
+- **Far-away players:** after a long search, a player far from the dungeon is invited right away instead of
+  waiting again for someone closer.
 - **Who is looking:** a group listed for several dungeons now shows the dungeon you are looking for.
 
 ## 0.35.2 (2026-12-01)
