@@ -726,7 +726,15 @@ function ProgressWindow.refresh()
         ns.db.trackerFoldScope = following
         folds().quests, folds().questsInside = nil, nil
     end
-    local rows = ns.QuestGroup.trackerRows()
+    -- A quest that only leads to one of the group dungeon's quests (Raptor
+    -- Horns before Smart Drinks) is for the dungeon list, before queueing.
+    local group = ns.QuestGroup.current()
+    local rows = {}
+    for _, row in ipairs((ns.QuestGroup.trackerRows())) do
+        if not (group and group.dungeon and ns.DungeonQuests.leadsTo(row.id, group.dungeon)) then
+            rows[#rows + 1] = row
+        end
+    end
     -- Inside, the main window says it all while open; outside, the search or
     -- the group (the window's group panel in small), and the quests when
     -- unfolded, as they did before the tracker.

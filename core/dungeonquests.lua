@@ -164,6 +164,25 @@ function DungeonQuests.dungeonsOf(id)
     return list
 end
 
+-- The dungeon's quest a quest in the log leads to when it is only a step of
+-- that quest's chain, not one of the dungeon's quests itself; nil otherwise.
+function DungeonQuests.leadsTo(id, dungeon)
+    local own = byId[id]
+    if own and own.dungeon == dungeon then
+        return nil
+    end
+    for _, quest in ipairs(data.quests) do
+        if quest.dungeon == dungeon then
+            for _, stepId in ipairs(quest.chain or {}) do
+                if stepId == id then
+                    return quest
+                end
+            end
+        end
+    end
+    return nil
+end
+
 -- Where to go for an entry: the open chain step's giver, else the quest's.
 -- Returns { giver, starter, map, x, y, inside }.
 function DungeonQuests.place(entry)

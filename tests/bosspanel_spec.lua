@@ -160,6 +160,19 @@ describe("the quick tracker inside the dungeon", function()
         assert.is_true(tracker.isShown())
     end)
 
+    it("leaves out a quest that only leads to one of the dungeon's quests", function()
+        local world, tank = inside()
+        table.insert(tank.questLog, { "Wiley's Errand", false, 135, nil, nil,
+            { { text = "Find Wiley: 0/1", numRequired = 1, numFulfilled = 0 } } })
+        tank:fire("QUEST_LOG_UPDATE")
+        world:advance(3)
+        local quests = tank:findText("^QUESTS$").parent
+        quests.scripts.OnClick(quests)
+        assert.is_not_nil(tank:findText("^1 active  ·  1 ready$"))
+        assert.is_nil(tank:findText("^Wiley's Errand$"))
+        assert.is_nil(tank:findText("^Find Wiley$"))
+    end)
+
     it("folds a part in on a click on its title, and /fg progress hides it", function()
         local _, tank = inside()
         local title = tank:findText("^BOSSES$").parent

@@ -101,6 +101,16 @@ describe("dungeon quests to pick up", function()
         assert.are.equal("6", shown(DungeonQuests.toGet(want, player({ level = 11, done = { [100] = true } }))))
     end)
 
+    it("tells which dungeon quest a chain step leads to, never for one of the dungeon's own quests", function()
+        local quests = data()
+        quests.quests[7].chain = { 100, 8, 101 }
+        DungeonQuests.setData(quests)
+        assert.are.equal(7, DungeonQuests.leadsTo(100, "5").id)
+        assert.is_nil(DungeonQuests.leadsTo(100, "4"))
+        assert.is_nil(DungeonQuests.leadsTo(8, "5"))
+        assert.is_nil(DungeonQuests.leadsTo(1, "5"))
+    end)
+
     it("lists a quest of two dungeons once", function()
         local quests = data()
         quests.quests[#quests.quests + 1] = { id = 1, dungeon = "4", name = "Red Silk Bandanas", level = 20,

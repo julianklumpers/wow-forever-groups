@@ -5,6 +5,8 @@
 ### Improved
 
 - **Quick tracker** is a little smaller, so it is less in the way.
+- **Quick tracker:** quests that only unlock a dungeon quest (like Raptor Horns) no longer show up as something to
+  do in the dungeon.
 
 ### Fixed
 

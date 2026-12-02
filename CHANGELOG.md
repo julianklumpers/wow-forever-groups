@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Quick tracker: a quest that only leads to one of the group dungeon's quests (Raptor Horns before Smart Drinks in
+  Wailing Caverns) is no longer listed; it can't be done inside. The dungeon list still shows it, before you queue.
 - The log says more when WoW doesn't take a role Forever Groups sets for a member (a tank invited as Tank stayed
   DPS): per try whether they were in combat, online, in sight and in range, which roles WoW allows them, and any
   message WoW gave right after. WoW itself never says why, so this should show the cause next time.
