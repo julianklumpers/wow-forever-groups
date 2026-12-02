@@ -246,6 +246,28 @@ describe("the quick tracker inside the dungeon", function()
         assert.is_true(tracker.isShown())
     end)
 
+    it("starts each run with the quests folded in, and keeps them open within the run", function()
+        local world, tank = inside()
+        local tracker = tank.ns.ProgressWindow
+        assert.is_nil(tank:findText("^The Defias Brotherhood$"))
+        local quests = tank:findText("^QUESTS$").parent
+        quests.scripts.OnClick(quests)
+        world:advance(5)
+        tracker.refresh()
+        assert.is_not_nil(tank:findText("^The Defias Brotherhood$"))
+        tank.inInstance = false
+        tank:fire("PLAYER_ENTERING_WORLD")
+        tank.ns.Run.startOver()
+        world:advance(60)
+        tank.inInstance = true
+        tank:fire("PLAYER_ENTERING_WORLD")
+        world:advance(3)
+        tracker.refresh()
+        assert.is_true(tracker.isShown())
+        assert.is_nil(tank:findText("^The Defias Brotherhood$"))
+        assert.is_not_nil(tank:findText("^QUESTS$"))
+    end)
+
     it("comes back for a player who closed it for good in an older version", function()
         local _, tank = inside()
         tank.ns.db.trackerOff = true

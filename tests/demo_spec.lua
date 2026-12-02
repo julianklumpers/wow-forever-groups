@@ -220,7 +220,7 @@ describe("/fg demo", function()
         assert.is_not_nil(client:findText("^Your questing group: who has the quest"))
         assert.is_not_nil(client:findText("^Your group$"))
         assert.is_truthy(ns.Status.current().text:find("^Questing: Wanted: Gath'Ilzogg"))
-        assert.is_not_nil(client:findText("^READY TO TURN IN$"))
+        assert.is_not_nil(client:findText("^QUESTS$"))
 
         nextScreen(client)
         assert.is_not_nil(client:findText("^11/12  ·  Battlegrounds$"))

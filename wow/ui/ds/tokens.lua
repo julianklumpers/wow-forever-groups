@@ -242,6 +242,8 @@ DS.size = {
     -- places in rows of five: a battleground leader's (up to fifteen), a group
     -- of ten's
     portraitCompact = 62,
+    -- the quick tracker, smaller than the window: it stays on screen while playing
+    trackerScale = 0.85,
     bossBadge = 26,
     -- a boss's portrait and the number in its corner
     bossPortrait = 40,

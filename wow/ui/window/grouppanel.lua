@@ -46,7 +46,8 @@ local TEXTS = {
     party = { title = ns.Locale.mark("Your party"), state = ns.Locale.mark("In a party"), look = "gold",
         line = ns.Locale.mark("You are in %s's party. The leader decides what the group does.") },
     complete = { title = ns.Locale.mark("Your group"), state = ns.Locale.mark("Complete"),
-        line = ns.Locale.mark("Everyone is in. Meet at the entrance and share your quests."), look = "success" },
+        line = ns.Locale.mark("Your group is complete. Meet at the entrance and share your quests."),
+        look = "success" },
     -- Players left the group the player leads; the state says how many.
     replacing = { title = ns.Locale.mark("Your group"), look = "danger",
         line = ns.Locale.mark("Choose which classes may fill each open spot, then find replacements. Your progress "

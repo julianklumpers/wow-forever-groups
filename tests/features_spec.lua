@@ -960,6 +960,8 @@ describe("sharing dungeon quests in a new group", function()
         world:advance(5)
         assert.are.same({ 101, 102 }, leader.pushed)
         assert.is_true(leader.ns.ProgressWindow.isShown())
+        local quests = leader:findText("^QUESTS$").parent
+        quests.scripts.OnClick(quests)
         assert.is_not_nil(leader:findText("^Red Silk Bandanas$"))
         leader:click("Button", "Quest progress")
         assert.is_nil(leader:findText("^Red Silk Bandanas$"))

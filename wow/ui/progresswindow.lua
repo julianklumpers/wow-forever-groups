@@ -13,7 +13,7 @@ local L = ns.L
 -- /fg progress or the window's "Quest progress" fold it out or in; it folds
 -- out by itself when a group with quests forms. Inside it shows unless
 -- folded in by hand. The header's chevron folds all of it in, a part's
--- title that part (db.trackerFold); inside, the quests start folded in.
+-- title that part (db.trackerFold); the quests start folded in.
 local ProgressWindow = {}
 
 local WIDTH = 300
@@ -94,6 +94,7 @@ local function build()
     local DS = ns.DS
     panel = CreateFrame("Frame", "ForeverGroupsProgressFrame", UIParent)
     panel:SetSize(WIDTH, 40)
+    panel:SetScale(DS.size.trackerScale)
     panel:SetFrameStrata("MEDIUM")
     panel:SetClampedToScreen(true)
     panel:SetMovable(true)
@@ -551,15 +552,7 @@ local function turnInOf(questId)
     return string.format(L["Turn in at %s"], where)
 end
 
--- "A, B and C".
-local function namesText(names)
-    if #names <= 1 then
-        return names[1] or ""
-    end
-    return table.concat(names, ", ", 1, #names - 1) .. " " .. L["and"] .. " " .. names[#names]
-end
-
-local function layoutQuests(rows, without, y, withBosses)
+local function layoutQuests(rows, y, withBosses)
     local DS = ns.DS
     local inner = WIDTH - 2 * PAD
     local open, ready = {}, {}
@@ -577,7 +570,7 @@ local function layoutQuests(rows, without, y, withBosses)
     end
     local folded
     y, folded = section(withBosses and "questsInside" or "quests", L["Quests"],
-        string.format(L["%d active  ·  %d ready"], #open, #ready), y, withBosses)
+        string.format(L["%d active  ·  %d ready"], #open, #ready), y, true)
     if folded then
         return y
     end
@@ -676,20 +669,6 @@ local function layoutQuests(rows, without, y, withBosses)
             y = y - 7
         end
     end
-    if #without > 0 then
-        local note = text("without", "trackerHint")
-        note:SetWordWrap(true)
-        note:SetWidth(inner)
-        local key = #without == 1 and "%s doesn't use Forever Groups, so their progress isn't shown."
-            or "%s don't use Forever Groups, so their progress isn't shown."
-        note:SetText(string.format(L[key], namesText(without)))
-        DS:SetTextColor(note, "textDim")
-        note:ClearAllPoints()
-        note:SetPoint("TOPLEFT", PAD, y - 2)
-        note:Show()
-        local height = note:GetStringHeight()
-        y = y - 2 - math.max(16, (type(height) == "number" and height or 0) + 4)
-    end
     return y
 end
 
@@ -740,7 +719,14 @@ function ProgressWindow.refresh()
         build()
     end
     local dungeon = runDungeon()
-    local rows, without = ns.QuestGroup.trackerRows()
+    -- Each new run, group or search starts with the quests folded in; what
+    -- the player unfolds stays so until the next.
+    local following = scope()
+    if ns.db.trackerFoldScope ~= following then
+        ns.db.trackerFoldScope = following
+        folds().quests, folds().questsInside = nil, nil
+    end
+    local rows = ns.QuestGroup.trackerRows()
     -- Inside, the main window says it all while open; outside, the search or
     -- the group (the window's group panel in small), and the quests when
     -- unfolded, as they did before the tracker.
@@ -812,7 +798,7 @@ function ProgressWindow.refresh()
         end
         if showQuests then
             nextPart()
-            y = layoutQuests(rows, without, y, trackInside or seek ~= nil)
+            y = layoutQuests(rows, y, trackInside or seek ~= nil)
         end
     end
     hideUnused()

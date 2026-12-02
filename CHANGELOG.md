@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- The quick tracker is a little smaller (85 %), so it is less in the way while you play.
+- A complete group now says "Your group is complete" instead of "Everyone is in", which read as if everyone was
+  already inside the dungeon. The quick tracker no longer lists the players without Forever Groups under its quests.
+- The quick tracker's quests start folded in each time it appears for a new run, group or search; unfold them and
+  they stay open until the next.
+
 ## 0.35.2 (2026-12-01)
 
 - Closing the quick tracker with its cross now hides it for this dungeon run only: in your next run (or your next

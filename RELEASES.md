@@ -1,5 +1,11 @@
 # Release notes
 
+## Unreleased
+
+### Improved
+
+- **Quick tracker** is a little smaller, so it is less in the way.
+
 ## 0.35.2 (2026-12-01)
 
 ### Improved

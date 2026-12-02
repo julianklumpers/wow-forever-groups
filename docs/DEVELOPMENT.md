@@ -784,10 +784,11 @@ it in (`db.trackerFold.all`), a gold line under it. Group, only while not everyo
 icon in the places' order (ring green once inside by `GroupPlaces.of`, the player's gold), "2 of 5 inside the
 dungeon" and Waypoint (`Entrances.shareWithParty`). Bosses: "3 of 8 killed", a bar per main boss, the bosses in two
 columns (killed ticked and struck through, "!" where the player's quests need one). Quests ("2 active · 2 ready",
-folded in at first inside, `questsInside`): per open quest its title, its objectives in WoW's own words with their
+folded in at the start of every run, group or search
+(`db.trackerFoldScope`, the same `scope` as its cross), unfolded by the player until the next): per open quest its title, its objectives in WoW's own words with their
 count (`C_QuestLog.GetQuestObjectives`), "From <boss>" when the data knows the boss; then "Ready to turn in" with
 "Turn in at Nalpak, The Barrens" (`turnin`/`turninMap` of `core/dungeonquestdata.lua`, the zone from
-`C_Map.GetMapInfo`), and a note naming the members without Forever Groups. Outside the dungeon only the quests
+`C_Map.GetMapInfo`). Outside the dungeon only the quests
 show, when unfolded, as before. Rounded (`DS.radius.large`) with the gold-brown `border` edge, fill
 `DS.alpha.trackerFill`, drawn at `DS.size.trackerScale` of WoW's UI scale. It refreshes every 2 s, with the window
 (`Window.refresh`) and when the window closes. Outside a dungeon, while `SeekStatus` has a group-panel kind (not a plain `party` without `queued`) and the window

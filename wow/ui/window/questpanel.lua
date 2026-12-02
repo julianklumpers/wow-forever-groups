@@ -18,7 +18,7 @@ local ZONE_MAP = 3
 local FORMING = ns.Locale.mark({ state = "Forming",
     line = "Players are joining. Forever Groups shares the quest with whoever lacks it." })
 local COMPLETE = ns.Locale.mark({ state = "Complete",
-    line = "Everyone is in. Do the quest together and turn it in when it's ready." })
+    line = "Your group is complete. Do the quest together and turn it in when it's ready." })
 local DONE = ns.Locale.mark({ state = "Done", line = "Your shared quests are done." })
 local LACKS = ns.Locale.mark({ one = "%s lacks the quest.", more = "%s lack the quest." })
 

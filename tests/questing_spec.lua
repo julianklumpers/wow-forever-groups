@@ -533,6 +533,9 @@ describe("a formed questing group", function()
             lines[line.name] = line.text
         end
         assert.are.same({ You = "ready to turn in", ["Bbb Player"] = "0/1", ["Ccc Player"] = "started" }, lines)
+        assert.is_nil(a:findText("^READY TO TURN IN$"))
+        local quests = a:findText("^QUESTS$").parent
+        quests.scripts.OnClick(quests)
         assert.is_not_nil(a:findText("^READY TO TURN IN$"))
         local panel = a.ns.WindowParts.ui.groupPanel
         assert.are.equal("Hogger", panel.dungeon:GetText())
@@ -657,7 +660,7 @@ describe("quest progress in a dungeon group", function()
             ["Red Silk Bandanas"] = { You = "4/10", ["Heally Mcheal"] = "ready to turn in" },
             ["Oh Brother..."] = { You = "started", ["Heally Mcheal"] = "-" },
         }, rows)
-        assert.is_not_nil(leader:findText("^No Addon doesn't use Forever Groups, so their progress isn't shown%.$"))
+        assert.is_nil(leader:findText("use Forever Groups, so their progress isn't shown"))
         leader:slash("/dq")
         assert.is_nil(leader:findText("^Questing group:"))
         leader:fire("QUEST_LOG_UPDATE")
