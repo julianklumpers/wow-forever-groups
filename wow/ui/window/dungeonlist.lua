@@ -344,9 +344,7 @@ local function buildCell()
             W.keepDungeons(selected)
         end
         W.setHint("")
-        if self:GetChecked() and not ns.LfgList.searchIfMissing() then
-            ns.LfgList.searchIfStale(5)
-        end
+        ns.LfgList.searchTicked()
         ns.Window.refresh()
     end)
     return cell

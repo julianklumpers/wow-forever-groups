@@ -1235,8 +1235,11 @@ main window unless the player closed it (the tab, its close button or Escape whi
 `db.whoClosed`); `/fg queue` opens it. A search started with Find group (or Find replacement) on any tab closes it
 (`QueueWindow.collapse`); that is not remembered as closed, so it opens with the main window next time. Opening with the main window doesn't search (that can come from code; a
 search must follow a click), the tab and `/fg queue` do. `Window.refresh` also refreshes it, so it follows the main
-window's tab, roles and dungeons, and so do new Group Finder results (`LfgList.onUpdate`). Ticking a dungeon the
-last search didn't ask for searches at once (`LfgList.searchIfMissing`, from that click); unticking only filters. It moves with the main window and hides with it. No tabs and no part per source: two tables that each hold both sources, **Groups** (Forever Groups' queued
+window's tab, roles and dungeons, and so do new Group Finder results (`LfgList.onUpdate`). Ticking or unticking a
+dungeon searches at once, however recent the last search (`LfgList.searchTicked`, from that click): listings of a
+dungeon outside the searches expire after `KEEP_LISTINGS` s, so one ticked again had none until a later input. Not
+with nothing ticked, nor while filling or queued (the ticks don't decide the search then), so no search uses up the
+server's room that the next tick needs. It moves with the main window and hides with it. No tabs and no part per source: two tables that each hold both sources, **Groups** (Forever Groups' queued
 parties and the Group Finder's listed groups) and then **Players** (queued solo players and solo players listed
 for your dungeons), with "(n  ·  m in Forever Groups)" in the caption while the Group Finder is used. Every row
 has an icon at its far right for where it comes from (the addon's icon or the Group Finder eye, `row.source`; a

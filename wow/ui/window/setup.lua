@@ -280,7 +280,7 @@ function W.selectVisible(value)
         end
     end
     W.keepDungeons(selected)
-    ns.LfgList.searchIfMissing()
+    ns.LfgList.searchTicked()
     ns.Window.refresh()
 end
 

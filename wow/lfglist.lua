@@ -851,14 +851,6 @@ local function searchParts()
     return activitiesOf(ticked), activitiesOf(rest)
 end
 
-local function wantedActivities()
-    local main, rest = searchParts()
-    for _, activity in ipairs(rest) do
-        main[#main + 1] = activity
-    end
-    return main
-end
-
 -- With one role looked for, alone, the server returns only groups with a
 -- place for it (and every solo player): WoW's advanced filter, which needs
 -- the activities' groups. nil when that cannot be built, and for a group of
@@ -939,15 +931,18 @@ function LfgList.isSearched(dungeonId)
     return searchedActivities[dungeon.lfg] == true
 end
 
--- From a click that changed the wanted dungeons: searches again only when
--- one of them was not in the last search (unticking needs no search).
-function LfgList.searchIfMissing()
-    for _, activity in ipairs(wantedActivities()) do
-        if not searchedActivities[activity] then
-            return LfgList.search()
-        end
+-- From a click that changed the ticked dungeons: searches them at once,
+-- however recent the last search (listings of a dungeon outside the searches
+-- expire, KEEP_LISTINGS). Not with nothing ticked, nor while filling or
+-- queued, where the ticks don't decide the search: such a search would only
+-- use up the server's room (BURST) that the next tick needs.
+function LfgList.searchTicked()
+    local filling = ns.Filler and ns.Filler.dungeonIds() or {}
+    if #filling > 0 or (ns.engine and ns.engine.myEntry)
+        or #(ns.Window and ns.Window.selectedDungeonIds() or {}) == 0 then
+        return false
     end
-    return false
+    return LfgList.search()
 end
 
 -- The server allows about two searches (of any kind, from any addon) per

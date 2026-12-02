@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Ticking or unticking a dungeon searches the Group Finder at once. Before, a dungeon searched in the last few
+  seconds (or ever, for ticking) waited for your next click or key press, and its listings could have expired:
+  Who is looking stayed empty for up to ten seconds. With nothing ticked, or while queued or filling, it doesn't
+  search, so the next tick has the server's room.
 - The quick tracker is a little smaller (85 %), so it is less in the way while you play.
 - A complete group now says "Your group is complete" instead of "Everyone is in", which read as if everyone was
   already inside the dungeon. The quick tracker no longer lists the players without Forever Groups under its quests.
