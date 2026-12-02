@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.36.0 (2026-12-02)
 
 - Quick tracker: a quest that only leads to one of the group dungeon's quests (Raptor Horns before Smart Drinks in
   Wailing Caverns) is no longer listed; it can't be done inside. The dungeon list still shows it, before you queue.

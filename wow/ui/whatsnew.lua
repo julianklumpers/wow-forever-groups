@@ -11,29 +11,24 @@ local WhatsNew = {}
 -- and changes the number of points in those RELEASES.md sections, so a
 -- release can't go out with last version's.
 WhatsNew.NOTES = {
-    version = "0.35.2",
-    covers = { "0.35.2", "0.35.1", "0.35.0", "0.34.0" },
-    date = "December 1, 2026",
-    changes = 26,
-    new = {
-        { "A fresh new look", "We rebuilt Forever Groups from the ground up: everything in one window, and a lot "
-            .. "easier on the eyes." },
-        { "Upper Blackrock Spire, all ten of you", "UBRS is a raid on Forever, so now it's a group of ten: two "
-            .. "tanks, two healers, five DPS and one spot you pick." },
-        { "Bosses and one more run", "Watch the bosses drop one by one. Done? Hit Next dungeon and take the same crew "
-            .. "on another run." },
-    },
+    version = "0.36.0",
+    covers = { "0.36.0" },
+    date = "December 2, 2026",
+    changes = 5,
+    new = {},
     improved = {
-        { "A Group found worth looking at", "Portraits, specs and a live count of who said yes. No more squinting." },
-        { "Pick your crew everywhere", "Leading a quest or battleground group? Choose the role and class for every "
-            .. "spot, just like for dungeons." },
-        { "Your tracker, your call", "Close the quick tracker and it stays out of your way for this run only. "
-            .. "Next dungeon, it's back." },
+        { "A calmer quick tracker", "It takes up less of your screen and keeps its quests folded until you want "
+            .. "them." },
+        { "Only quests you can do", "Inside a dungeon the tracker skips quests that merely unlock one, like Raptor "
+            .. "Horns. You'll find those in the dungeon list." },
     },
     fixed = {
-        { "Controllers welcome", "With WoW's Gamepad UI on, our dropdowns no longer lock up your interact button." },
-        { "Quiet battlegrounds", "No more blocked-action errors inside a battleground: Forever Groups simply "
-            .. "reconnects once you're out." },
+        { "Who is looking, right away", "Tick or untick a dungeon and the list refreshes on the spot. No more "
+            .. "staring at an empty list." },
+        { "Far-away players get their turn", "Searched for a while already? A tank far from the dungeon now gets "
+            .. "the invite at once instead of waiting all over again." },
+        { "The right dungeon on the card", "A group listed for several dungeons now shows the one you're looking "
+            .. "for." },
     },
 }
 
@@ -89,7 +84,9 @@ local function buildContent(content, width)
     local DS = ns.DS
     local notes = WhatsNew.NOTES
     local y = 16
-    y = section(content, L["New"], "gold", y)
+    if #notes.new > 0 then
+        y = section(content, L["New"], "gold", y)
+    end
     for _, entry in ipairs(notes.new) do
         local card = CreateFrame("Frame", nil, content)
         card:SetPoint("TOPLEFT", PAD, -y)

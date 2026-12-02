@@ -1,10 +1,10 @@
 # Release notes
 
-## Unreleased
+## 0.36.0 (2026-12-02)
 
 ### Improved
 
-- **Quick tracker** is a little smaller, so it is less in the way.
+- **Quick tracker** is a little smaller and starts with its quests folded in, so it is less in the way.
 - **Quick tracker:** quests that only unlock a dungeon quest (like Raptor Horns) no longer show up as something to
   do in the dungeon.
 
