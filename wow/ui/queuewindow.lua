@@ -811,10 +811,18 @@ local function hasItem(card, i)
     return item
 end
 
--- The dungeon a group is for, by name: its first one.
+-- The dungeon a group is for, by name: the first of them the player looks
+-- for, else its first one.
 local function groupDungeon(item)
     local ids = (item.group and item.group.dungeons) or (item.party and item.party.dungeons) or {}
+    local wanted = mode == "dungeons" and QueueWindow.wantedDungeons() or {}
     local id = ids[1]
+    for _, candidate in ipairs(ids) do
+        if wanted[candidate] then
+            id = candidate
+            break
+        end
+    end
     local dungeon = id and Dungeons.get(id)
     return dungeon, dungeon and Dungeons.name(id) or (areaNames(item)[1] or "")
 end

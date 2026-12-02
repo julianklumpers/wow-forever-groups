@@ -6,6 +6,10 @@
 
 - **Quick tracker** is a little smaller, so it is less in the way.
 
+### Fixed
+
+- **Who is looking:** a group listed for several dungeons now shows the dungeon you are looking for.
+
 ## 0.35.2 (2026-12-01)
 
 ### Improved

@@ -7,6 +7,8 @@
   already inside the dungeon. The quick tracker no longer lists the players without Forever Groups under its quests.
 - The quick tracker's quests start folded in each time it appears for a new run, group or search; unfold them and
   they stay open until the next.
+- Who is looking: a group listed for several dungeons is named by the one you are looking for. A group listed for
+  City of Dalaran and Shadowfang Keep showed "City of Dalaran" while you had only Shadowfang Keep ticked.
 
 ## 0.35.2 (2026-12-01)
 
