@@ -88,6 +88,50 @@ local function loopWait(name, now)
     return LOOP_WINDOW - (now - kept[1])
 end
 
+-- For the log: what may keep WoW from taking a role, as nothing tells when
+-- it doesn't (UnitSetRole returns nothing and no event follows).
+local function yesNo(fn, ...)
+    if type(fn) ~= "function" then
+        return "n/a"
+    end
+    local ok, value = pcall(fn, ...)
+    if not ok or value == nil or ns.isSecret(value) then
+        return "?"
+    end
+    return value and "yes" or "no"
+end
+
+local function unitState(unit)
+    local current = UnitGroupRolesAssigned and UnitGroupRolesAssigned(unit)
+    local allowed = "n/a"
+    if type(UnitGetAvailableRoles) == "function" then
+        local ok, tank, heal, dps = pcall(UnitGetAvailableRoles, unit)
+        if ok and not (ns.isSecret(tank) or ns.isSecret(heal) or ns.isSecret(dps)) then
+            allowed = (tank and "T" or "") .. (heal and "H" or "") .. (dps and "D" or "")
+        else
+            allowed = "?"
+        end
+    end
+    return string.format("WoW has %s; in combat %s, online %s, visible %s, in range %s, dead %s, roles WoW "
+        .. "allows %s", tostring(current), yesNo(UnitAffectingCombat, unit), yesNo(UnitIsConnected, unit),
+        yesNo(UnitIsVisible, unit), yesNo(UnitInRange, unit), yesNo(UnitIsDeadOrGhost, unit), allowed)
+end
+
+-- WoW's messages in the second after a role was set, which may say why it
+-- did not take.
+local WATCH = 1
+local watchUntil, watchName = 0, nil
+
+local function onMessage(first, second)
+    if GetTime() > watchUntil then
+        return
+    end
+    local text = type(first) == "string" and first or second
+    if type(text) == "string" and not ns.isSecret(text) then
+        Log.debug("after setting %s's role, WoW said: %s", tostring(watchName), text)
+    end
+end
+
 local function canSet(unit)
     return unit == "player" or UnitIsGroupLeader("player")
 end
@@ -274,7 +318,9 @@ function RoleSync.apply()
                 ownSets[name] = ownSets[name] or {}
                 ownSets[name][role] = now
             end
-            Log.debug("set role of %s to %s: %s", name, WOW_ROLES[role], ok and "ok" or tostring(err))
+            Log.debug("set role of %s to %s (try %d): %s (%s)", name, WOW_ROLES[role], attempts[name],
+                ok and "ok" or tostring(err), unitState(unit))
+            watchUntil, watchName = GetTime() + WATCH, name
             if LETTERS[UnitGroupRolesAssigned(unit)] == role then
                 -- Taken at once: the next change is answered at once too.
                 settled[name], attemptedAt[name] = true, nil
@@ -285,6 +331,8 @@ function RoleSync.apply()
         elseif current and attempts[name] >= MAX_ATTEMPTS and (name ~= me() or ownChoice(name, current)) then
             -- The role could not be set: a party member plays the one they
             -- have.
+            Log.debug("WoW never took %s for %s in %d tries (%s)", WOW_ROLES[role], name, MAX_ATTEMPTS,
+                unitState(unit))
             settled[name] = true
             changed(name, current)
         end
@@ -460,6 +508,8 @@ function RoleSync.init()
     ns.on("GROUP_ROSTER_UPDATE", onRosterUpdate)
     ns.on("PLAYER_ROLES_ASSIGNED", RoleSync.apply)
     ns.on("ROLE_CHANGED_INFORM", onRoleChanged)
+    ns.on("UI_ERROR_MESSAGE", onMessage)
+    ns.on("CHAT_MSG_SYSTEM", onMessage)
 end
 
 ns.RoleSync = RoleSync

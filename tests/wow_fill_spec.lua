@@ -1125,9 +1125,21 @@ describe("A player who switches roles after joining", function()
         world:advance(2)
         leader.rolesIgnored = { ["Feral Heal"] = true }
         leader.roles["Feral Heal"] = "TANK"
+        leader.env.UnitAffectingCombat = function(unit)
+            return unit ~= "player"
+        end
         leader:joins("Feral Heal")
+        leader:fire("UI_ERROR_MESSAGE", 51, "You can't do that while in combat")
+        leader:fire("CHAT_MSG_SYSTEM", "Feral Heal is busy", "")
         world:advance(10)
+        leader:fire("UI_ERROR_MESSAGE", 51, "Too late to count")
         assert.are.equal("T", leader.ns.RoleSync.expected("Feral Heal"))
+        assert.is_true(leader:logged("set role of Feral Heal to HEALER %(try 1%): ok %(WoW has TANK; in combat yes, "
+            .. "online yes"))
+        assert.is_true(leader:logged("after setting Feral Heal's role, WoW said: You can't do that while in combat"))
+        assert.is_true(leader:logged("after setting Feral Heal's role, WoW said: Feral Heal is busy"))
+        assert.is_false(leader:logged("Too late to count"))
+        assert.is_true(leader:logged("WoW never took HEALER for Feral Heal in 3 tries %(WoW has TANK; in combat yes"))
     end)
 
     it("is set back when WoW gives a role from the spec, also after their /reloads and twice in a row", function()

@@ -1050,7 +1050,12 @@ did not take is never reported, so it does not count longer), so its
 own set-back reported after the leader's change is not taken for one; on the member's own client `ROLE_CHANGED_INFORM`
 names the leader as the one who changed it, `onRoleChanged`, so it is not set back there either), and the filler then looks for the role that became
 free. A player who is not the leader (who cannot set others' roles) takes the member's role over at once, and so
-does the leader when WoW does not take the role it sets. The
+does the leader when WoW does not take the role it sets (3 tries, 2 s apart). WoW never says why: `UnitSetRole`
+returns nothing and no event follows (seen 2026-12-02: a Protection warrior invited as tank stayed DPS through three
+tries, while another took it at once). So each try is logged with what might stop it (`unitState`: the role WoW has,
+in combat, online, visible, in range, dead, the roles `UnitGetAvailableRoles` allows; "n/a" where the client lacks
+the function, "?" where it gives nothing), any `UI_ERROR_MESSAGE` or system message in the second after it, and
+"WoW never took X for Y in 3 tries" before the role is taken over. The
 same goes for the player's own role when it is one they did not queue for:
 the spec decides it elsewhere: Deadly Boss Mods sets the role from the spec 2 s after joining a group or a /reload
 (`DBM:RoleCheck`, first DAMAGER, then the spec's role; found with the probe's role watch, which logs every

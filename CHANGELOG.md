@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The log says more when WoW doesn't take a role Forever Groups sets for a member (a tank invited as Tank stayed
+  DPS): per try whether they were in combat, online, in sight and in range, which roles WoW allows them, and any
+  message WoW gave right after. WoW itself never says why, so this should show the cause next time.
 - Ticking or unticking a dungeon searches the Group Finder at once. Before, a dungeon searched in the last few
   seconds (or ever, for ticking) waited for your next click or key press, and its listings could have expired:
   Who is looking stayed empty for up to ten seconds. With nothing ticked, or while queued or filling, it doesn't
