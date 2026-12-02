@@ -194,6 +194,10 @@ other Forever Groups players.
 Found a bug or have an idea? [Open an issue](https://github.com/julianklumpers/wow-forever-groups/issues)
 and paste the text from `/fg bugreport`.
 
+Enjoying Forever Groups?
+
+<a href="https://ko-fi.com/julianklumpers43513"><img height="36" src="https://storage.ko-fi.com/cdn/kofi2.png?v=6" alt="Buy me a coffee at ko-fi.com"></a>
+
 ## Credits
 
 Dungeon entrance positions are based on the ForeverDungeonJournal addon by Exehn; the
