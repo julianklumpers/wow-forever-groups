@@ -1057,7 +1057,11 @@ returns nothing and no event follows (seen 2026-12-02: a Protection warrior invi
 tries, while another took it at once). So each try is logged with what might stop it (`unitState`: the role WoW has,
 in combat, online, visible, in range, dead, the roles `UnitGetAvailableRoles` allows; "n/a" where the client lacks
 the function, "?" where it gives nothing), any `UI_ERROR_MESSAGE` or system message in the second after it, and
-"WoW never took X for Y in 3 tries" before the role is taken over. The
+"WoW never took X for Y in 3 tries" before the role is taken over. WoW takes no role for a member in combat (seen
+2026-12-02: three tries in combat did nothing, the member's own change ten seconds later took), so while
+`UnitAffectingCombat` says they fight no try is spent: `waitForCombat` looks again every 2 s and sets the role once
+they are out, for up to `COMBAT_WAIT` (60 s, counted per member in `combatSince`); after that the 3 tries go ahead as
+before. The
 same goes for the player's own role when it is one they did not queue for:
 the spec decides it elsewhere: Deadly Boss Mods sets the role from the spec 2 s after joining a group or a /reload
 (`DBM:RoleCheck`, first DAMAGER, then the spec's role; found with the probe's role watch, which logs every

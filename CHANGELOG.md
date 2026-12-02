@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.36.1 (2026-12-03)
+
+- A member invited while fighting keeps the role they were invited for. WoW takes no role for a player in combat, so
+  Forever Groups waits until they are out of it (up to a minute) instead of giving up after three tries within a few
+  seconds. Before, a priest invited as DPS while fighting became the healer, the filler invited another DPS, and the
+  healer still invited held the last place: a tank who whispered had to wait a minute for that invite to run out.
+
 ## 0.36.0 (2026-12-02)
 
 - Quick tracker: a quest that only leads to one of the group dungeon's quests (Raptor Horns before Smart Drinks in

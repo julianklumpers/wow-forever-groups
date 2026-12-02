@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.36.1 (2026-12-03)
+
+### Fixed
+
+- **Roles:** a player invited while fighting keeps the role they were invited for, so the group no longer fills up
+  with the wrong roles.
+
 ## 0.36.0 (2026-12-02)
 
 ### Improved

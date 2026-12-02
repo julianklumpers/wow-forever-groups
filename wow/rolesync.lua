@@ -26,11 +26,17 @@ local LOOP_WINDOW, LOOP_MAX = 10, 6
 -- Seconds between two tries: the server takes a moment to apply a role, and
 -- roster updates come in bursts.
 local RETRY_AFTER = 2
+-- WoW ignores a role set for a member in combat (seen 2026-12-02: three tries
+-- in combat did nothing, the member's own change right after it took), so no
+-- try is spent while they fight, for up to COMBAT_WAIT seconds.
+local COMBAT_WAIT = 60
 
 local expected = {}
 local attempts = {}
 local attemptedAt = {}
 local settled = {}
+-- Per player when the wait for them to leave combat began.
+local combatSince = {}
 -- Per player the times of their set-backs within LOOP_WINDOW, and whether a
 -- pause for a loop was logged.
 local resets = {}
@@ -161,6 +167,7 @@ function RoleSync.expect(name, role)
         attemptedAt[name] = nil
         settled[name] = false
         resets[name] = nil
+        combatSince[name] = nil
         save()
     end
 end
@@ -180,7 +187,7 @@ end
 
 function RoleSync.forget(name)
     expected[name], attempts[name], settled[name], attemptedAt[name], resets[name] = nil, nil, nil, nil, nil
-    paused[name], ownSets[name] = nil, nil
+    paused[name], ownSets[name], combatSince[name] = nil, nil, nil
     save()
 end
 
@@ -270,6 +277,32 @@ local function claimTicked()
     end
 end
 
+local function inCombat(unit)
+    if type(UnitAffectingCombat) ~= "function" then
+        return false
+    end
+    local ok, value = pcall(UnitAffectingCombat, unit)
+    return ok and not ns.isSecret(value) and value == true
+end
+
+-- Whether to hold off setting a role until the player leaves combat.
+local function waitForCombat(name, unit, now)
+    if not inCombat(unit) then
+        combatSince[name] = nil
+        return false
+    end
+    if not combatSince[name] then
+        combatSince[name] = now
+        Log.debug("%s is in combat, when WoW takes no role; setting it once they are out (up to %d s)", name,
+            COMBAT_WAIT)
+    end
+    if now - combatSince[name] < COMBAT_WAIT then
+        retryLater(RETRY_AFTER)
+        return true
+    end
+    return false
+end
+
 function RoleSync.apply()
     if not IsInGroup() then
         return
@@ -308,6 +341,9 @@ function RoleSync.apply()
             retryLater(wait)
         elseif not role or waiting then -- luacheck: ignore 542
             -- Nothing to set, or the last try may still be on its way.
+        elseif type(UnitSetRole) == "function" and canSet(unit) and attempts[name] < MAX_ATTEMPTS
+            and waitForCombat(name, unit, now) then -- luacheck: ignore 542
+            -- In combat: set once they are out of it.
         elseif type(UnitSetRole) == "function" and canSet(unit) and attempts[name] < MAX_ATTEMPTS then
             attempts[name] = attempts[name] + 1
             attemptedAt[name] = now
@@ -488,6 +524,7 @@ local function onRosterUpdate()
             return
         end
         expected, attempts, settled, attemptedAt, resets, paused, ownSets = {}, {}, {}, {}, {}, {}, {}
+        combatSince = {}
         tickHeld = false
         ns.charDb.roleSync, ns.charDb.roleSyncOffered, ns.charDb.roleSyncTick = nil, nil, nil
         return

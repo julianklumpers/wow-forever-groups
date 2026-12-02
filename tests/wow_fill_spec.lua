@@ -1125,20 +1125,74 @@ describe("A player who switches roles after joining", function()
         world:advance(2)
         leader.rolesIgnored = { ["Feral Heal"] = true }
         leader.roles["Feral Heal"] = "TANK"
-        leader.env.UnitAffectingCombat = function(unit)
-            return unit ~= "player"
+        leader.env.UnitAffectingCombat = function()
+            return false
         end
         leader:joins("Feral Heal")
-        leader:fire("UI_ERROR_MESSAGE", 51, "You can't do that while in combat")
+        leader:fire("UI_ERROR_MESSAGE", 51, "You can't do that right now")
         leader:fire("CHAT_MSG_SYSTEM", "Feral Heal is busy", "")
         world:advance(10)
         leader:fire("UI_ERROR_MESSAGE", 51, "Too late to count")
         assert.are.equal("T", leader.ns.RoleSync.expected("Feral Heal"))
-        assert.is_true(leader:logged("set role of Feral Heal to HEALER %(try 1%): ok %(WoW has TANK; in combat yes, "
+        assert.is_true(leader:logged("set role of Feral Heal to HEALER %(try 1%): ok %(WoW has TANK; in combat no, "
             .. "online yes"))
-        assert.is_true(leader:logged("after setting Feral Heal's role, WoW said: You can't do that while in combat"))
+        assert.is_true(leader:logged("after setting Feral Heal's role, WoW said: You can't do that right now"))
         assert.is_true(leader:logged("after setting Feral Heal's role, WoW said: Feral Heal is busy"))
         assert.is_false(leader:logged("Too late to count"))
+        assert.is_true(leader:logged("WoW never took HEALER for Feral Heal in 3 tries %(WoW has TANK; in combat no"))
+    end)
+
+    it("waits for a member in combat and sets the role once they are out of it", function()
+        local world = World.new()
+        local leader = world:addClient("Tanky Mctank", { level = 20 })
+        world:list("Feral Heal", "H", 799, 20, 300)
+        world:advance(CONNECT)
+        leader:slash("/dq")
+        leader:click("CheckButton", "Tank")
+        leader:click("Button", "None")
+        leader:click("CheckButton", "The Deadmines")
+        leader:slash("/dq fill")
+        world:advance(2)
+        local fighting = true
+        leader.rolesIgnored = { ["Feral Heal"] = true }
+        leader.roles["Feral Heal"] = "TANK"
+        leader.env.UnitAffectingCombat = function(unit)
+            return fighting and unit ~= "player"
+        end
+        leader:joins("Feral Heal")
+        world:advance(30)
+        assert.are.equal("H", leader.ns.RoleSync.expected("Feral Heal"))
+        assert.is_false(leader:logged("set role of Feral Heal"))
+        assert.is_true(leader:logged("Feral Heal is in combat, when WoW takes no role"))
+
+        fighting = false
+        leader.rolesIgnored = nil
+        world:advance(3)
+        assert.are.equal("HEALER", leader.roles["Feral Heal"])
+        assert.are.equal("H", leader.ns.RoleSync.expected("Feral Heal"))
+    end)
+
+    it("takes the role over from a member still in combat after a minute", function()
+        local world = World.new()
+        local leader = world:addClient("Tanky Mctank", { level = 20 })
+        world:list("Feral Heal", "H", 799, 20, 300)
+        world:advance(CONNECT)
+        leader:slash("/dq")
+        leader:click("CheckButton", "Tank")
+        leader:click("Button", "None")
+        leader:click("CheckButton", "The Deadmines")
+        leader:slash("/dq fill")
+        world:advance(2)
+        leader.rolesIgnored = { ["Feral Heal"] = true }
+        leader.roles["Feral Heal"] = "TANK"
+        leader.env.UnitAffectingCombat = function(unit)
+            return unit ~= "player"
+        end
+        leader:joins("Feral Heal")
+        world:advance(50)
+        assert.are.equal("H", leader.ns.RoleSync.expected("Feral Heal"))
+        world:advance(30)
+        assert.are.equal("T", leader.ns.RoleSync.expected("Feral Heal"))
         assert.is_true(leader:logged("WoW never took HEALER for Feral Heal in 3 tries %(WoW has TANK; in combat yes"))
     end)
 
