@@ -280,6 +280,17 @@ describe("the channel's owner", function()
         assert.are.equal(password, state(world, owner).password)
     end)
 
+    it("does not keep resetting its own password when WoW names the owner by the first name only", function()
+        local world = World.new()
+        local owner = world:addClient("First Player")
+        owner.firstNameNotices = true
+        world:addClient("Second Player")
+        world:advance(CONNECT)
+        local sets = owner.passwordSets
+        world:advance(60)
+        assert.are.equal(sets, owner.passwordSets)
+    end)
+
     it("lifts a ban and takes moderator away from the others", function()
         local world, owner, member = two()
         world:foreignBan(name(owner), "Some Player", "Bad Owner")

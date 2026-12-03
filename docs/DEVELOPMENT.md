@@ -288,9 +288,9 @@ full name), but a channel can also end up with no owner at all. `wow/channelguar
 roster after joining and after the handshake (`C_ChatInfo.GetChannelRosterInfo`, after `SetSelectedDisplayChannel`,
 read again up to 5 times 2 s apart while WoW has not filled it yet;
 `CHANNEL_OWNER` and `SET_MODERATOR` notices give the first name only) and from `OWNER_CHANGED`. While this client
-owns it: on becoming owner and on every `PASSWORD_CHANGED` not its own (its own = by itself within 5 s of its
-reset; a password typed by hand counts as foreign) it sets the password again, at most once per 10 s so two
-clients can never take turns; `PLAYER_BANNED` is answered with `ChannelUnban`, `SET_MODERATOR` of another player
+owns it: on becoming owner and on every `PASSWORD_CHANGED` not its own (its own = by itself, by full or first
+name, within 5 s of its reset; a password typed by hand counts as foreign) it sets the password again, at most once
+per 10 s so two clients can never take turns; `PLAYER_BANNED` is answered with `ChannelUnban`, `SET_MODERATOR` of another player
 with `ChannelUnmoderator` for every moderator in the roster. All three work from a timer (probe 2026-11-23; unban
 and unmoderator only seen not blocked). With another owner or none it only logs.
 

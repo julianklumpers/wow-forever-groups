@@ -1887,7 +1887,8 @@ local function buildEnv(world, client)
             return
         end
         state.password = password ~= "" and password or nil
-        world:channelNotice(state.members, "CHAT_MSG_CHANNEL_NOTICE_USER", name, "PASSWORD_CHANGED", client.name)
+        local by = client.firstNameNotices and string.match(client.name, "^(%S+)") or client.name
+        world:channelNotice(state.members, "CHAT_MSG_CHANNEL_NOTICE_USER", name, "PASSWORD_CHANGED", by)
     end
     env.ChannelUnban = function(name, target)
         client.channelCalls = client.channelCalls or {}

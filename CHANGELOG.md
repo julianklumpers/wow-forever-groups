@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The player who owns the Forever Groups channel no longer sets its password again every 10 seconds when WoW names
+  them by their first name only in the "password changed" notice.
 - Roles are set once your fight is over, not during it. WoW blocks addons from setting roles while you are in combat
   (measured: a blocked action, the role unchanged; by hand it still works). A healer invited while you were fighting
   stayed DPS, Forever Groups took that over after a few seconds and the group had four DPS; each try was also a

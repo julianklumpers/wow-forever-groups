@@ -137,7 +137,9 @@ function ChannelGuard.onNotice(code, player)
     if code == "OWNER_CHANGED" then
         setOwner(player)
     elseif code == "PASSWORD_CHANGED" then
-        local ours = player == me() and GetTime() - ownChangeAt < OWN_CHANGE_WINDOW
+        -- Some notices name a player by the first name only.
+        local byMe = player == me() or (me() ~= nil and player == string.match(me(), "^(%S+)"))
+        local ours = byMe and GetTime() - ownChangeAt < OWN_CHANGE_WINDOW
         if not ours then
             restorePassword("changed by " .. tostring(player))
         end
