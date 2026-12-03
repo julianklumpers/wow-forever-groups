@@ -6,6 +6,7 @@
 
 - **Roles:** inviting while you're fighting no longer leaves you with four DPS or blocked-action errors; the roles
   are set the moment the fight is over.
+- **Group Finder:** a tank or healer listed for that role only is no longer invited as DPS.
 - **Group Finder:** works also while WoW refuses the Forever Groups channel; before, Find group did nothing then.
 - **Battlegrounds:** a premade no longer gets stuck at 4 players, keeps filling after a /reload, and no longer makes
   the game stutter with 15 places.

@@ -1439,6 +1439,7 @@ describe("Who is looking for group quests", function()
         local world = World.new()
         world:list("Zone Dps", "D", ELWYNN, 20, 300)
         world:list("No Roles", "", ELWYNN, 20, 300)
+        world.listings[#world.listings].assignedRole = "NONE"
         world:list("Solo Player", "D", ELWYNN, 20, 30)
         world.listings[#world.listings].hasSelf = true
         local client = questers(world, { "Solo Player" })[1]

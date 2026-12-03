@@ -140,8 +140,10 @@ local function rolesOf(leader)
             end
         end
     end
+    -- Forever reports assignedRole DAMAGER for nearly every lister, so it
+    -- only stands in when lfgRoles names no role.
     local assigned = ROLE_KEYS[tostring(leader.assignedRole)]
-    if assigned then
+    if assigned and not next(found) then
         found[assigned] = true
     end
     local roles = ""

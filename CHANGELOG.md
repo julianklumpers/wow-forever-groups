@@ -10,6 +10,8 @@
   window shows each player in the role they were invited for, not the one WoW still shows.
 - A role WoW gives that the group has no room for (a fourth DPS, a second tank) is never taken over: Forever Groups
   keeps the role the player was invited for and tries again every 15 seconds.
+- A player listed in WoW's Group Finder as tank only or healer only is no longer invited as DPS. WoW reports nearly
+  every listed player as DPS besides the roles they ticked, and Forever Groups counted that as a role too.
 - Forever Groups now works through WoW's Group Finder also while WoW refuses its channel (banned, a wrong password,
   no answer at all). Before, only a server move did that: otherwise Find group did nothing at all, although the
   warning said the Group Finder still worked.

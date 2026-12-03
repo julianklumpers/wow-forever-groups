@@ -127,7 +127,8 @@ end
 World.PLAYSTYLE = { Learning = 11, FunRelaxed = 12, FunSerious = 13, Expert = 14 }
 
 -- A solo player in WoW's Group Finder. roles: "TD" etc.; playstyle: a key
--- of World.PLAYSTYLE.
+-- of World.PLAYSTYLE. Forever reports assignedRole DAMAGER for nearly every
+-- solo lister, whatever roles they ticked (measured 2026-11-30).
 function World:list(name, roles, activity, level, age, playstyle)
     local lfgRoles = {
         TANK = roles:find("T") ~= nil, HEALER = roles:find("H") ~= nil, DAMAGER = roles:find("D") ~= nil,
@@ -135,7 +136,7 @@ function World:list(name, roles, activity, level, age, playstyle)
     self.listings[#self.listings + 1] = {
         id = #self.listings + 1, leaderName = name, numMembers = 1, activityIDs = { activity or 799 },
         age = age or 60, level = level or 20, lfgRoles = lfgRoles, generalPlaystyle = World.PLAYSTYLE[playstyle],
-        assignedRole = ({ T = "TANK", H = "HEALER", D = "DAMAGER" })[roles:sub(1, 1)],
+        assignedRole = "DAMAGER",
     }
 end
 

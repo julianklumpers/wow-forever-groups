@@ -1140,7 +1140,10 @@ is logged with their names and left to the player. An ask offers one role
 open places unknown (battleground asks, or a listing without them) healer, then DPS, then tank.
 The ask's whisper names only that role and its spec, and the player joins with it, unless the invite asks for other
 roles; then `LfgPick.joinRole` takes DPS while the group has a DPS place, else tank, else healer, from the listing's
-open places, else the invite's flags. Quest and battleground asks do the same. An ask ends early when results that came in after it no longer list the group (by name, or as a
+open places, else the invite's flags. Quest and battleground asks do the same.
+A listing's roles are the leader's `lfgRoles` (`rolesOf` in `wow/lfglist.lua`); `assignedRole` only counts when
+those name none, since Forever reports DAMAGER for nearly every lister (a tank-only lister would otherwise count as
+DPS too). An ask ends early when results that came in after it no longer list the group (by name, or as a
 result id still listed: `LfgList.stillListed`, since a leader's name can arrive late) or show no
 place for the player's roles, or when the leader whispers a clear no; a clear yes gives the leader 30 s more, also
 past the 60 s (`core/replies.lua` reads the answer: refusal and yes words and phrases, "no problem" taken out first;
