@@ -11,10 +11,10 @@ local WhatsNew = {}
 -- and changes the number of points in those RELEASES.md sections, so a
 -- release can't go out with last version's.
 WhatsNew.NOTES = {
-    version = "0.36.1",
-    covers = { "0.36.1", "0.36.0" },
+    version = "0.36.2",
+    covers = { "0.36.2", "0.36.1", "0.36.0" },
     date = "December 3, 2026",
-    changes = 6,
+    changes = 13,
     new = {},
     improved = {
         { "A calmer quick tracker", "It takes up less of your screen and keeps its quests folded until you want "
@@ -23,12 +23,11 @@ WhatsNew.NOTES = {
             .. "Horns. You'll find those in the dungeon list." },
     },
     fixed = {
-        { "The right roles", "A player you invite while they're fighting keeps the role they were invited for, so "
-            .. "the group no longer fills up with the wrong roles." },
-        { "Who is looking, right away", "Tick or untick a dungeon and the list refreshes on the spot. No more "
-            .. "staring at an empty list." },
-        { "Far-away players get their turn", "Searched for a while already? A tank far from the dungeon now gets "
-            .. "the invite at once instead of waiting all over again." },
+        { "Right roles, even mid-fight", "Inviting while you're fighting no longer leaves you with four DPS. "
+            .. "Everyone gets the role they were invited for the moment the fight is over." },
+        { "Tanks stay tanks", "A player listed only as tank or healer is no longer invited as DPS." },
+        { "The Group Finder keeps going", "Even when WoW won't let you into the Forever Groups channel, Find group "
+            .. "still finds you a group through the Group Finder." },
     },
 }
 

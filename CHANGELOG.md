@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.36.2 (2026-12-03)
 
 - The player who owns the Forever Groups channel no longer sets its password again every 10 seconds when WoW names
   them by their first name only in the "password changed" notice.
