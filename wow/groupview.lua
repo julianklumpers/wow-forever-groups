@@ -164,9 +164,11 @@ function GroupView.swapContext(value)
     return old
 end
 
+-- The role a member plays: the one agreed (RoleSync), also while WoW still
+-- shows another (WoW blocks setting it in combat), else WoW's.
 local function roleOf(unit, name)
     local assigned = UnitGroupRolesAssigned and LETTER[UnitGroupRolesAssigned(unit)]
-    return assigned or ns.RoleSync.expected(name) or ns.Filler.roleOf(name)
+    return ns.RoleSync.expected(name) or assigned or ns.Filler.roleOf(name)
 end
 
 -- The followed group's layout (core/groupsize.lua): five, or ten for a

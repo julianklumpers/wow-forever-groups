@@ -14,6 +14,33 @@ local function invitedOnly(client, names)
 end
 
 describe("Filling from WoW's Group Finder", function()
+    it("does not invite a tank-only or healer-only lister as DPS", function()
+        local world = World.new()
+        local tank = world:addClient("Tanky Mctank", { level = 20 })
+        local heal = world:addClient("Heal Er", { level = 20 })
+        local dps1 = world:addClient("Dps One", { level = 20 })
+        world:list("Only Tank", "T", 799, 20, 400)
+        world:list("Only Heal", "H", 799, 20, 400)
+        world:list("Real Dps", "D", 799, 20, 100)
+        world:advance(CONNECT)
+        tank:slash("/dq join tank dm")
+        heal:slash("/dq join heal dm")
+        dps1:slash("/dq join dps dm")
+        world:advance(Config.PARTIAL_AFTER + 10)
+        assert.are.equal("DD", tank:openPlaces())
+        tank:acceptPopup()
+        heal:acceptPopup()
+        dps1:acceptPopup()
+        world:advance(3)
+        local invited = {}
+        for _, name in ipairs(tank.invites) do
+            invited[name] = true
+        end
+        assert.is_true(invited["Real Dps"])
+        assert.is_nil(invited["Only Tank"])
+        assert.is_nil(invited["Only Heal"])
+    end)
+
     it("fills a partial queue group: search on Accept, whisper and invite, replace a decliner", function()
         local world = World.new()
         local tank = world:addClient("Tanky Mctank", { level = 20 })
@@ -1147,7 +1174,7 @@ describe("A player who switches roles after joining", function()
         leader:slash("/dq fill")
         world:advance(2)
         leader.rolesIgnored = { ["Feral Heal"] = true }
-        leader.roles["Feral Heal"] = "TANK"
+        leader.roles["Feral Heal"] = "DAMAGER"
         leader.env.UnitAffectingCombat = function()
             return false
         end
@@ -1156,16 +1183,16 @@ describe("A player who switches roles after joining", function()
         leader:fire("CHAT_MSG_SYSTEM", "Feral Heal is busy", "")
         world:advance(10)
         leader:fire("UI_ERROR_MESSAGE", 51, "Too late to count")
-        assert.are.equal("T", leader.ns.RoleSync.expected("Feral Heal"))
-        assert.is_true(leader:logged("set role of Feral Heal to HEALER %(try 1%): ok %(WoW has TANK; in combat no, "
-            .. "online yes"))
+        assert.are.equal("D", leader.ns.RoleSync.expected("Feral Heal"))
+        assert.is_true(leader:logged("set role of Feral Heal to HEALER %(try 1%): ok %(WoW has DAMAGER; in combat no, "
+            .. "online yes.*; you in combat no"))
         assert.is_true(leader:logged("after setting Feral Heal's role, WoW said: You can't do that right now"))
         assert.is_true(leader:logged("after setting Feral Heal's role, WoW said: Feral Heal is busy"))
         assert.is_false(leader:logged("Too late to count"))
-        assert.is_true(leader:logged("WoW never took HEALER for Feral Heal in 3 tries %(WoW has TANK; in combat no"))
+        assert.is_true(leader:logged("WoW never took HEALER for Feral Heal in 3 tries %(WoW has DAMAGER; in combat no"))
     end)
 
-    it("waits for a member in combat and sets the role once they are out of it", function()
+    it("sets the role of a member who is fighting at once", function()
         local world = World.new()
         local leader = world:addClient("Tanky Mctank", { level = 20 })
         world:list("Feral Heal", "H", 799, 20, 300)
@@ -1176,47 +1203,122 @@ describe("A player who switches roles after joining", function()
         leader:click("CheckButton", "The Deadmines")
         leader:slash("/dq fill")
         world:advance(2)
-        local fighting = true
-        leader.rolesIgnored = { ["Feral Heal"] = true }
-        leader.roles["Feral Heal"] = "TANK"
-        leader.env.UnitAffectingCombat = function(unit)
-            return fighting and unit ~= "player"
-        end
-        leader:joins("Feral Heal")
-        world:advance(30)
-        assert.are.equal("H", leader.ns.RoleSync.expected("Feral Heal"))
-        assert.is_false(leader:logged("set role of Feral Heal"))
-        assert.is_true(leader:logged("Feral Heal is in combat, when WoW takes no role"))
-
-        fighting = false
-        leader.rolesIgnored = nil
-        world:advance(3)
-        assert.are.equal("HEALER", leader.roles["Feral Heal"])
-        assert.are.equal("H", leader.ns.RoleSync.expected("Feral Heal"))
-    end)
-
-    it("takes the role over from a member still in combat after a minute", function()
-        local world = World.new()
-        local leader = world:addClient("Tanky Mctank", { level = 20 })
-        world:list("Feral Heal", "H", 799, 20, 300)
-        world:advance(CONNECT)
-        leader:slash("/dq")
-        leader:click("CheckButton", "Tank")
-        leader:click("Button", "None")
-        leader:click("CheckButton", "The Deadmines")
-        leader:slash("/dq fill")
-        world:advance(2)
-        leader.rolesIgnored = { ["Feral Heal"] = true }
-        leader.roles["Feral Heal"] = "TANK"
+        leader.roles["Feral Heal"] = "DAMAGER"
         leader.env.UnitAffectingCombat = function(unit)
             return unit ~= "player"
         end
         leader:joins("Feral Heal")
-        world:advance(50)
+        world:advance(1)
+        assert.are.equal("HEALER", leader.roles["Feral Heal"])
+    end)
+
+    it("waits as long as the leader fights, takes nothing over meanwhile, and sets the role after", function()
+        local world = World.new()
+        local leader = world:addClient("Tanky Mctank", { level = 20 })
+        world:list("Feral Heal", "H", 799, 20, 300)
+        world:advance(CONNECT)
+        leader:slash("/dq")
+        leader:click("CheckButton", "Tank")
+        leader:click("Button", "None")
+        leader:click("CheckButton", "The Deadmines")
+        leader:slash("/dq fill")
+        world:advance(2)
+        leader.roles["Feral Heal"] = "DAMAGER"
+        leader.inCombat = true
+        leader:joins("Feral Heal")
+        world:advance(120)
         assert.are.equal("H", leader.ns.RoleSync.expected("Feral Heal"))
+        assert.are.equal(0, #leader.roleSets)
+        assert.is_true(leader:logged("roles wait until you are out of combat"))
+        local shown
+        for _, member in ipairs(leader.ns.GroupView.members()) do
+            if member.name == "Feral Heal" then
+                shown = member.role
+            end
+        end
+        assert.are.equal("H", shown)
+
+        leader.inCombat = false
+        leader:fire("PLAYER_REGEN_ENABLED")
+        assert.are.equal("HEALER", leader.roles["Feral Heal"])
+    end)
+
+    it("waits out a boss encounter's restriction too", function()
+        local world = World.new()
+        local leader = world:addClient("Tanky Mctank", { level = 20 })
+        world:list("Feral Heal", "H", 799, 20, 300)
+        world:advance(CONNECT)
+        leader:slash("/dq")
+        leader:click("CheckButton", "Tank")
+        leader:click("Button", "None")
+        leader:click("CheckButton", "The Deadmines")
+        leader:slash("/dq fill")
+        world:advance(2)
+        leader.roles["Feral Heal"] = "DAMAGER"
+        leader.restrictions[leader.env.Enum.AddOnRestrictionType.Encounter] = true
+        leader:joins("Feral Heal")
         world:advance(30)
-        assert.are.equal("T", leader.ns.RoleSync.expected("Feral Heal"))
-        assert.is_true(leader:logged("WoW never took HEALER for Feral Heal in 3 tries %(WoW has TANK; in combat yes"))
+        assert.are.equal(0, #leader.roleSets)
+
+        leader.restrictions = {}
+        leader:fire("ADDON_RESTRICTION_STATE_CHANGED")
+        assert.are.equal("HEALER", leader.roles["Feral Heal"])
+    end)
+
+    it("does not count a try WoW blocked, and tries again later", function()
+        local world = World.new()
+        local leader = world:addClient("Tanky Mctank", { level = 20 })
+        world:list("Feral Heal", "H", 799, 20, 300)
+        world:advance(CONNECT)
+        leader:slash("/dq")
+        leader:click("CheckButton", "Tank")
+        leader:click("Button", "None")
+        leader:click("CheckButton", "The Deadmines")
+        leader:slash("/dq fill")
+        world:advance(2)
+        leader.roles["Feral Heal"] = "DAMAGER"
+        leader.env.C_RestrictedActions = nil
+        leader.restrictions = { [99] = true }
+        leader:joins("Feral Heal")
+        world:advance(10)
+        assert.are.equal("H", leader.ns.RoleSync.expected("Feral Heal"))
+        assert.is_true(leader:logged("WoW blocked setting Feral Heal's role to HEALER"))
+        assert.is_false(leader:logged("set role of Feral Heal"))
+
+        leader.restrictions = {}
+        world:advance(20)
+        assert.are.equal("HEALER", leader.roles["Feral Heal"])
+    end)
+
+    it("keeps the role when the group has no room for the one WoW gives, and tries again", function()
+        local world = World.new()
+        local leader = world:addClient("Tanky Mctank", { level = 20 })
+        world:list("Feral Heal", "H", 799, 20, 300)
+        world:list("Dps A", "D", 799, 20, 200)
+        world:list("Dps B", "D", 799, 20, 200)
+        world:list("Dps C", "D", 799, 20, 200)
+        world:advance(CONNECT)
+        leader:slash("/dq")
+        leader:click("CheckButton", "Tank")
+        leader:click("Button", "None")
+        leader:click("CheckButton", "The Deadmines")
+        leader:slash("/dq fill")
+        world:advance(2)
+        leader:joins("Dps A")
+        leader:joins("Dps B")
+        leader:joins("Dps C")
+        world:advance(1)
+        leader.rolesIgnored = { ["Feral Heal"] = true }
+        leader.roles["Feral Heal"] = "DAMAGER"
+        leader:joins("Feral Heal")
+        world:advance(10)
+        assert.are.equal("H", leader.ns.RoleSync.expected("Feral Heal"))
+        assert.is_true(leader:logged("keeping HEALER, the group has no room for DAMAGER"))
+
+        leader.rolesIgnored = nil
+        world:advance(20)
+        assert.are.equal("HEALER", leader.roles["Feral Heal"])
+        assert.are.equal("H", leader.ns.RoleSync.expected("Feral Heal"))
     end)
 
     it("is set back when WoW gives a role from the spec, also after their /reloads and twice in a row", function()
@@ -1531,6 +1633,19 @@ describe("The player's own role", function()
         leader.roles["Heally Mcheal"] = "TANK"
         leader:fire("ROLE_CHANGED_INFORM")
         world:advance(6)
+        assert.are.equal("HEALER", leader.roles["Heally Mcheal"])
+    end)
+
+    it("is not set back in combat, when WoW would block it, but once the fight is over", function()
+        local world, leader = healerLeader({ "Healer" })
+        local sets = #leader.roleSets
+        leader.inCombat = true
+        leader.env.UnitSetRole("player", "TANK")
+        assert.are.same({ "Heally Mcheal=TANK" }, { unpack(leader.roleSets, sets + 1) })
+        leader.inCombat = false
+        leader.roles["Heally Mcheal"] = "TANK"
+        leader:fire("PLAYER_REGEN_ENABLED")
+        world:advance(1)
         assert.are.equal("HEALER", leader.roles["Heally Mcheal"])
     end)
 

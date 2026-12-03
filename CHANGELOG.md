@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Roles are set once your fight is over, not during it. WoW blocks addons from setting roles while you are in combat
+  (measured: a blocked action, the role unchanged; by hand it still works). A healer invited while you were fighting
+  stayed DPS, Forever Groups took that over after a few seconds and the group had four DPS; each try was also a
+  blocked action in BugSack. Now the roles keep the places they were invited for and are set the moment the fight
+  (or a boss encounter, Mythic+ run or PvP match) ends. Whether a member fights no longer matters. Meanwhile the
+  window shows each player in the role they were invited for, not the one WoW still shows.
+- A role WoW gives that the group has no room for (a fourth DPS, a second tank) is never taken over: Forever Groups
+  keeps the role the player was invited for and tries again every 15 seconds.
 - Forever Groups now works through WoW's Group Finder also while WoW refuses its channel (banned, a wrong password,
   no answer at all). Before, only a server move did that: otherwise Find group did nothing at all, although the
   warning said the Group Finder still worked.

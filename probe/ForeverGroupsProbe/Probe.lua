@@ -3091,6 +3091,86 @@ local function raidStep(text, fnName)
     end)
 end
 
+Extra.ROLE_WORDS = { tank = "TANK", heal = "HEALER", healer = "HEALER", dps = "DAMAGER", damager = "DAMAGER" }
+
+function Extra.restrictionState()
+    local active = C_RestrictedActions and C_RestrictedActions.IsAddOnRestrictionActive
+    local kinds = Enum and Enum.AddOnRestrictionType
+    if type(active) ~= "function" or type(kinds) ~= "table" then
+        return "restrictions n/a"
+    end
+    local parts = {}
+    for _, name in ipairs({ "Combat", "Encounter", "ChallengeMode", "PvPMatch" }) do
+        if kinds[name] ~= nil then
+            local ok, value = pcall(active, kinds[name])
+            parts[#parts + 1] = name .. "=" .. (ok and show(value) or "error")
+        end
+    end
+    return "restrictions " .. table.concat(parts, " ")
+end
+
+function Extra.setRoleTry(unit, wanted, how)
+    log("INFO", "setrole (%s): %s %s has %s, setting %s; leader=%s InCombatLockdown=%s you in combat=%s "
+        .. "%s in combat=%s; %s", how, unit, show(UnitName(unit)), show(UnitGroupRolesAssigned(unit)), wanted,
+        show(UnitIsGroupLeader("player")), show(InCombatLockdown()), show(UnitAffectingCombat("player")), unit,
+        show(UnitAffectingCombat(unit)), Extra.restrictionState())
+    local ok, err = pcall(UnitSetRole, unit, wanted)
+    log(ok and "INFO" or "FAIL", "setrole (%s): UnitSetRole %s", how, ok and "returned without error" or show(err))
+    for _, delay in ipairs({ 0.5, 2 }) do
+        C_Timer.After(delay, function()
+            local now = UnitGroupRolesAssigned(unit)
+            log(now == wanted and "PASS" or "FAIL", "setrole (%s) after %.1f s: %s has %s (wanted %s)", how, delay,
+                unit, show(now), wanted)
+        end)
+    end
+end
+
+-- Whether UnitSetRole from addon code takes while the player fights: from
+-- a timer as Forever Groups calls it, or (now) right in the slash command.
+function Extra.setRole(rest)
+    local unit, wanted, now = "party1", nil, false
+    for word in (rest or ""):lower():gmatch("%S+") do
+        if Extra.ROLE_WORDS[word] then
+            wanted = Extra.ROLE_WORDS[word]
+        elseif word == "now" then
+            now = true
+        elseif word:match("^party%d$") then
+            unit = word
+        end
+    end
+    if not UnitExists(unit) then
+        log("FAIL", "setrole: no %s; be in a party (as its leader)", unit)
+        return
+    end
+    if not wanted then
+        local current = UnitGroupRolesAssigned(unit)
+        local allowed = { TANK = true, HEALER = true, DAMAGER = true }
+        if type(UnitGetAvailableRoles) == "function" then
+            local ok, tank, heal, dps = pcall(UnitGetAvailableRoles, unit)
+            if ok then
+                allowed = { TANK = tank == true, HEALER = heal == true, DAMAGER = dps == true }
+            end
+        end
+        for _, role in ipairs({ "DAMAGER", "HEALER", "TANK" }) do
+            if not wanted and role ~= current and allowed[role] then
+                wanted = role
+            end
+        end
+    end
+    if not wanted then
+        log("FAIL", "setrole: no other role WoW allows for %s; name one (tank, heal, dps)", unit)
+        return
+    end
+    if now then
+        Extra.setRoleTry(unit, wanted, "in the slash command")
+        return
+    end
+    log("INFO", "setrole: setting %s's role to %s in 3 s from a timer, as Forever Groups does", unit, wanted)
+    C_Timer.After(3, function()
+        Extra.setRoleTry(unit, wanted, "from a timer")
+    end)
+end
+
 local function cmdRaid()
     log("INFO", "raid: C_PartyInfo.ConvertToRaid=%s ConvertToRaid=%s C_PartyInfo.ConvertToParty=%s ConvertToParty=%s",
         type(resolve("C_PartyInfo.ConvertToRaid")), type(_G.ConvertToRaid), type(resolve("C_PartyInfo.ConvertToParty")),
@@ -5207,6 +5287,8 @@ local COMMANDS = {
     { "ubrs", "Upper Blackrock Spire: where you are (raid or party), its Group Finder listings and places per role",
         Extra.ubrs },
     { "raid", "as party leader outside an instance: turn the party into a raid and back, from a timer", cmdRaid },
+    { "setrole", "[tank|heal|dps] [party2] [now] as leader: set party1's role from a timer in 3 s (now: at once), "
+        .. "to see if WoW takes it in combat", Extra.setRole },
     { "rescind", "[Name] [expire] invite your target (or Name), take it back on a key press after 5 s", cmdRescind },
     { "autoaccept", "[off] accept the next party invite by itself, without a click (10 min)", cmdAutoAccept },
     { "sharequest", "[later] share the first shareable quest with the party (later: from a timer, no click)",

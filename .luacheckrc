@@ -58,6 +58,7 @@ local wow_read_globals = {
     "UnitIsConnected",
     "UnitIsDeadOrGhost",
     "UnitGetAvailableRoles",
+    "C_RestrictedActions",
     "UnitAffectingCombat",
     "UnitInRange",
     "UnitIsUnit",

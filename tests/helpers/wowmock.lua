@@ -1013,6 +1013,12 @@ local function buildEnv(world, client)
             error("only the leader can set other roles")
         end
         client.roleSets[#client.roleSets + 1] = name .. "=" .. role
+        -- Restricted: from addon code WoW blocks it in combat (measured
+        -- 2026-12-03), and under a restriction such as a boss encounter.
+        if client.inCombat or next(client.restrictions) then
+            client:fire("ADDON_ACTION_BLOCKED", "ForeverGroups", "UNKNOWN()")
+            return
+        end
         if client.rolesIgnored and client.rolesIgnored[name] then
             return
         end
@@ -1410,6 +1416,13 @@ local function buildEnv(world, client)
             AddOnMessageLockdown = 11 },
         LFGEntryGeneralPlaystyle = World.PLAYSTYLE,
         QuestTag = { Group = 1, PvP = 41, Raid = 62, Dungeon = 81 },
+        AddOnRestrictionType = { Combat = 0, Encounter = 1, ChallengeMode = 2, PvPMatch = 3 },
+    }
+    -- restrictions: { [Enum.AddOnRestrictionType value] = true } while on.
+    env.C_RestrictedActions = {
+        IsAddOnRestrictionActive = function(kind)
+            return client.restrictions[kind] == true
+        end,
     }
     -- talents: { { x, ranks } }, nodes of Forever's talent tree.
     env.C_ClassTalents = {
@@ -1955,6 +1968,7 @@ function World:addClient(name, opts)
         noEyeTemplate = opts.noEyeTemplate, noDropdownButton = opts.noDropdownButton, chatFilters = {},
         version = opts.version, talents = opts.talents, trial = opts.trial, locale = opts.locale,
         inCombat = opts.inCombat,
+        restrictions = {},
         questLog = opts.questLog or {}, positions = {}, mapInfo = {}, visible = {}, popups = {}, pushed = {},
         unitQuests = {},
         inspectTalents = {}, inspects = {}, farAway = {},

@@ -26,17 +26,28 @@ local LOOP_WINDOW, LOOP_MAX = 10, 6
 -- Seconds between two tries: the server takes a moment to apply a role, and
 -- roster updates come in bursts.
 local RETRY_AFTER = 2
--- WoW ignores a role set for a member in combat (seen 2026-12-02: three tries
--- in combat did nothing, the member's own change right after it took), so no
--- try is spent while they fight, for up to COMBAT_WAIT seconds.
-local COMBAT_WAIT = 60
+-- UnitSetRole is restricted: from addon code WoW blocks it while the player
+-- is in combat (ADDON_ACTION_BLOCKED inside the call, the role unchanged;
+-- measured 2026-12-03 with /fgp setrole) and, as LFG Forever found, under
+-- these restrictions too. A set by hand in WoW's party frames still works.
+-- So roles wait until none of that is on, and are set when WoW says so.
+local RESTRICTIONS = { "Encounter", "ChallengeMode", "PvPMatch" }
+-- After tries that did not take, a role WoW gives that the group has no room
+-- for is not taken over, and a try WoW blocked is not counted: the tries
+-- start again after HOLD_RETRY seconds.
+local HOLD_RETRY = 15
 
 local expected = {}
 local attempts = {}
 local attemptedAt = {}
 local settled = {}
--- Per player when the wait for them to leave combat began.
-local combatSince = {}
+-- Per player until when no new tries start, after a role that did not fit
+-- or a blocked try.
+local holdUntil = {}
+-- Whether the wait for the end of a fight was logged, and whether WoW
+-- blocked the set in progress.
+local waitLogged = false
+local blocked = false
 -- Per player the times of their set-backs within LOOP_WINDOW, and whether a
 -- pause for a loop was logged.
 local resets = {}
@@ -119,8 +130,9 @@ local function unitState(unit)
         end
     end
     return string.format("WoW has %s; in combat %s, online %s, visible %s, in range %s, dead %s, roles WoW "
-        .. "allows %s", tostring(current), yesNo(UnitAffectingCombat, unit), yesNo(UnitIsConnected, unit),
-        yesNo(UnitIsVisible, unit), yesNo(UnitInRange, unit), yesNo(UnitIsDeadOrGhost, unit), allowed)
+        .. "allows %s; you in combat %s", tostring(current), yesNo(UnitAffectingCombat, unit),
+        yesNo(UnitIsConnected, unit), yesNo(UnitIsVisible, unit), yesNo(UnitInRange, unit),
+        yesNo(UnitIsDeadOrGhost, unit), allowed, yesNo(UnitAffectingCombat, "player"))
 end
 
 -- WoW's messages in the second after a role was set, which may say why it
@@ -167,7 +179,7 @@ function RoleSync.expect(name, role)
         attemptedAt[name] = nil
         settled[name] = false
         resets[name] = nil
-        combatSince[name] = nil
+        holdUntil[name] = nil
         save()
     end
 end
@@ -187,7 +199,7 @@ end
 
 function RoleSync.forget(name)
     expected[name], attempts[name], settled[name], attemptedAt[name], resets[name] = nil, nil, nil, nil, nil
-    paused[name], ownSets[name], combatSince[name] = nil, nil, nil
+    paused[name], ownSets[name], holdUntil[name] = nil, nil, nil
     save()
 end
 
@@ -277,30 +289,75 @@ local function claimTicked()
     end
 end
 
-local function inCombat(unit)
-    if type(UnitAffectingCombat) ~= "function" then
-        return false
-    end
-    local ok, value = pcall(UnitAffectingCombat, unit)
-    return ok and not ns.isSecret(value) and value == true
-end
-
--- Whether to hold off setting a role until the player leaves combat.
-local function waitForCombat(name, unit, now)
-    if not inCombat(unit) then
-        combatSince[name] = nil
-        return false
-    end
-    if not combatSince[name] then
-        combatSince[name] = now
-        Log.debug("%s is in combat, when WoW takes no role; setting it once they are out (up to %d s)", name,
-            COMBAT_WAIT)
-    end
-    if now - combatSince[name] < COMBAT_WAIT then
-        retryLater(RETRY_AFTER)
+-- Whether WoW would block a role set now.
+local function mustWait()
+    if type(InCombatLockdown) == "function" and InCombatLockdown() then
         return true
     end
+    local active = C_RestrictedActions and C_RestrictedActions.IsAddOnRestrictionActive
+    local kinds = Enum and Enum.AddOnRestrictionType
+    if type(active) ~= "function" or type(kinds) ~= "table" then
+        return false
+    end
+    for _, kind in ipairs(RESTRICTIONS) do
+        if kinds[kind] ~= nil then
+            local ok, on = pcall(active, kinds[kind])
+            if ok and on == true then
+                return true
+            end
+        end
+    end
     return false
+end
+
+-- One try to set a member's role. WoW tells nothing when it does not take,
+-- so it is looked at again; a try WoW blocked (a restriction mustWait does
+-- not know) is not counted and waits HOLD_RETRY seconds.
+local function trySet(name, unit, role, now)
+    setting, blocked = true, false
+    local ok, err = pcall(UnitSetRole, unit, WOW_ROLES[role])
+    setting = false
+    if blocked then
+        Log.debug("WoW blocked setting %s's role to %s; trying again in %d s (%s)", name, WOW_ROLES[role],
+            HOLD_RETRY, unitState(unit))
+        holdUntil[name] = now + HOLD_RETRY
+        retryLater(HOLD_RETRY)
+        return
+    end
+    attempts[name] = attempts[name] + 1
+    attemptedAt[name] = now
+    if ok and unit ~= "player" then
+        ownSets[name] = ownSets[name] or {}
+        ownSets[name][role] = now
+    end
+    Log.debug("set role of %s to %s (try %d): %s (%s)", name, WOW_ROLES[role], attempts[name],
+        ok and "ok" or tostring(err), unitState(unit))
+    watchUntil, watchName = GetTime() + WATCH, name
+    if LETTERS[UnitGroupRolesAssigned(unit)] == role then
+        -- Taken at once: the next change is answered at once too.
+        settled[name], attemptedAt[name] = true, nil
+    else
+        retryLater(RETRY_AFTER)
+    end
+end
+
+-- Whether the group has room for this member in this role, the others in
+-- the roles they hold (or WoW gives them). Only for a dungeon group followed;
+-- any other group has room.
+local function hasRoom(name, role, units)
+    if not (ns.GroupView.isTracking() and ns.GroupSize) then
+        return true
+    end
+    local counts = { T = 0, H = 0, D = 0 }
+    for _, unit in ipairs(units) do
+        local other = Party.unitName(unit)
+        local letter = other == name and role
+            or expected[other] or (UnitGroupRolesAssigned and LETTERS[UnitGroupRolesAssigned(unit)])
+        if letter then
+            counts[letter] = counts[letter] + 1
+        end
+    end
+    return ns.GroupSize.fits(ns.GroupView.layout(), counts)
 end
 
 function RoleSync.apply()
@@ -318,9 +375,10 @@ function RoleSync.apply()
         local name = Party.unitName(unit)
         local role = name and expected[name]
         local current = UnitGroupRolesAssigned and LETTERS[UnitGroupRolesAssigned(unit)]
-        local waiting = attemptedAt[name] ~= nil and now - attemptedAt[name] < RETRY_AFTER
+        local waiting = (attemptedAt[name] ~= nil and now - attemptedAt[name] < RETRY_AFTER)
+            or (holdUntil[name] ~= nil and now < holdUntil[name])
         if role and current == role then
-            settled[name] = true
+            settled[name], holdUntil[name] = true, nil
         elseif role and current and settled[name] and (ownChoice(name, current) or not canSet(unit)) then
             -- Theirs, or not ours to set back (only a leader sets others' roles).
             changed(name, current)
@@ -342,28 +400,24 @@ function RoleSync.apply()
         elseif not role or waiting then -- luacheck: ignore 542
             -- Nothing to set, or the last try may still be on its way.
         elseif type(UnitSetRole) == "function" and canSet(unit) and attempts[name] < MAX_ATTEMPTS
-            and waitForCombat(name, unit, now) then -- luacheck: ignore 542
-            -- In combat: set once they are out of it.
+            and mustWait() then
+            if not waitLogged then
+                waitLogged = true
+                Log.debug("roles wait until you are out of combat (WoW blocks them for addons until then): %s %s",
+                    name, WOW_ROLES[role])
+            end
         elseif type(UnitSetRole) == "function" and canSet(unit) and attempts[name] < MAX_ATTEMPTS then
-            attempts[name] = attempts[name] + 1
-            attemptedAt[name] = now
-            setting = true
-            local ok, err = pcall(UnitSetRole, unit, WOW_ROLES[role])
-            setting = false
-            if ok and unit ~= "player" then
-                ownSets[name] = ownSets[name] or {}
-                ownSets[name][role] = now
-            end
-            Log.debug("set role of %s to %s (try %d): %s (%s)", name, WOW_ROLES[role], attempts[name],
-                ok and "ok" or tostring(err), unitState(unit))
-            watchUntil, watchName = GetTime() + WATCH, name
-            if LETTERS[UnitGroupRolesAssigned(unit)] == role then
-                -- Taken at once: the next change is answered at once too.
-                settled[name], attemptedAt[name] = true, nil
-            else
-                -- WoW says nothing when a role does not take: look again.
-                retryLater(RETRY_AFTER)
-            end
+            trySet(name, unit, role, now)
+        elseif current and attempts[name] >= MAX_ATTEMPTS and (name ~= me() or ownChoice(name, current))
+            and not hasRoom(name, current, units) then
+            -- A role the group has no room for (a fourth DPS) is never
+            -- taken over: try again a little later.
+            Log.debug("WoW never took %s for %s in %d tries (%s); keeping %s, the group has no room for %s, "
+                .. "trying again in %d s", WOW_ROLES[role], name, MAX_ATTEMPTS, unitState(unit), WOW_ROLES[role],
+                WOW_ROLES[current], HOLD_RETRY)
+            attempts[name], attemptedAt[name] = 0, nil
+            holdUntil[name] = now + HOLD_RETRY
+            retryLater(HOLD_RETRY)
         elseif current and attempts[name] >= MAX_ATTEMPTS and (name ~= me() or ownChoice(name, current)) then
             -- The role could not be set: a party member plays the one they
             -- have.
@@ -398,7 +452,7 @@ local function onRoleSet(unit, role)
     local name = me()
     local wanted = name and expected[name]
     local letter = LETTERS[role]
-    if not wanted or not letter or letter == wanted or ownChoice(name, letter) then
+    if not wanted or not letter or letter == wanted or ownChoice(name, letter) or mustWait() then
         return
     end
     answering = true
@@ -513,6 +567,22 @@ local function restore()
     save()
 end
 
+-- WoW may allow role sets again: the waiting ones go out now.
+local function canSetAgain()
+    if mustWait() then
+        return
+    end
+    waitLogged = false
+    holdUntil = {}
+    RoleSync.apply()
+end
+
+local function onActionBlocked(addon)
+    if setting and addon == ns.addonName then
+        blocked = true
+    end
+end
+
 -- The roles ticked in the window changed.
 function RoleSync.ticked()
     RoleSync.apply()
@@ -524,7 +594,7 @@ local function onRosterUpdate()
             return
         end
         expected, attempts, settled, attemptedAt, resets, paused, ownSets = {}, {}, {}, {}, {}, {}, {}
-        combatSince = {}
+        holdUntil = {}
         tickHeld = false
         ns.charDb.roleSync, ns.charDb.roleSyncOffered, ns.charDb.roleSyncTick = nil, nil, nil
         return
@@ -547,6 +617,10 @@ function RoleSync.init()
     ns.on("ROLE_CHANGED_INFORM", onRoleChanged)
     ns.on("UI_ERROR_MESSAGE", onMessage)
     ns.on("CHAT_MSG_SYSTEM", onMessage)
+    ns.on("PLAYER_REGEN_ENABLED", canSetAgain)
+    ns.on("ADDON_RESTRICTION_STATE_CHANGED", canSetAgain)
+    ns.on("ADDON_ACTION_BLOCKED", onActionBlocked)
+    ns.on("ADDON_ACTION_FORBIDDEN", onActionBlocked)
 end
 
 ns.RoleSync = RoleSync

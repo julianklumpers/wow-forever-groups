@@ -1067,11 +1067,22 @@ returns nothing and no event follows (seen 2026-12-02: a Protection warrior invi
 tries, while another took it at once). So each try is logged with what might stop it (`unitState`: the role WoW has,
 in combat, online, visible, in range, dead, the roles `UnitGetAvailableRoles` allows; "n/a" where the client lacks
 the function, "?" where it gives nothing), any `UI_ERROR_MESSAGE` or system message in the second after it, and
-"WoW never took X for Y in 3 tries" before the role is taken over. WoW takes no role for a member in combat (seen
-2026-12-02: three tries in combat did nothing, the member's own change ten seconds later took), so while
-`UnitAffectingCombat` says they fight no try is spent: `waitForCombat` looks again every 2 s and sets the role once
-they are out, for up to `COMBAT_WAIT` (60 s, counted per member in `combatSince`); after that the 3 tries go ahead as
-before. The
+"WoW never took X for Y in 3 tries" before the role is taken over. `UnitSetRole` is restricted: from addon code WoW
+blocks it while the player is in combat (measured 2026-12-03 with `/fgp setrole` as leader in combat:
+`ADDON_ACTION_BLOCKED` with function `UNKNOWN()` fires inside the call, `pcall` returns ok, the role stays; by hand in
+the party frames it works, as that is Blizzard's secure code). The member's own combat does not matter. LFG Forever
+found the same and also waits out the Encounter, ChallengeMode and PvPMatch restrictions. So no try is made while
+`mustWait()` (`InCombatLockdown()`, or `C_RestrictedActions.IsAddOnRestrictionActive` for those three); the roles keep
+the place they were taken for, "roles wait until you are out of combat" is logged once, and `PLAYER_REGEN_ENABLED` /
+`ADDON_RESTRICTION_STATE_CHANGED` set them (`canSetAgain`). The player's own role taken by another addon is not
+answered then either. A try WoW still blocks (`ADDON_ACTION_BLOCKED` for this addon while `setting`, in `trySet`) is
+not counted and waits `HOLD_RETRY` (15 s, `holdUntil`). A role WoW gives that the followed dungeon group has no room
+for (`hasRoom`: the others' held roles plus this one, checked with `GroupSize.fits` on `GroupView.layout()`; a fourth
+DPS, a second tank) is never taken over: the role is kept and the 3 tries start again after `HOLD_RETRY`. Other
+groups always have room. While a role waits, the window, the run's replacements and the class mix show the agreed
+role, not WoW's (`roleOf` in `wow/groupview.lua` takes `RoleSync.expected` first, WoW's role only for a player
+Forever Groups agreed nothing with). `unitState` logs "you in combat" too. The mock blocks `UnitSetRole` in combat or under
+`restrictions` the same way. The
 same goes for the player's own role when it is one they did not queue for:
 the spec decides it elsewhere: Deadly Boss Mods sets the role from the spec 2 s after joining a group or a /reload
 (`DBM:RoleCheck`, first DAMAGER, then the spec's role; found with the probe's role watch, which logs every
