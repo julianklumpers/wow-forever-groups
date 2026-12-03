@@ -85,6 +85,20 @@ function W.questOtherTicked()
     return ns.charDb.questOtherTicked
 end
 
+-- Kept by quest id: the key's group size follows what others queue with
+-- (W.otherQuests), so it can change while the tick stays. A tick saved
+-- under the old key still counts.
+function W.isOtherTicked(quest)
+    local ticked = W.questOtherTicked()
+    return ticked[tostring(quest.questID)] == true or ticked[quest.key] == true
+end
+
+function W.setOtherTicked(quest, on)
+    local ticked = W.questOtherTicked()
+    ticked[quest.key] = nil
+    ticked[tostring(quest.questID)] = on and true or nil
+end
+
 -- The group and elite quests not in the quest log, for "Not in your quest
 -- log": near the player's level (core/groupquests.lua), those others wait
 -- for first, then the nearest in level. Each under the key others queue it
@@ -136,7 +150,7 @@ function W.tickedQuestKeys()
     end
     if next(W.questOtherTicked()) then
         for _, quest in ipairs(W.otherQuests()) do
-            if W.questOtherTicked()[quest.key] then
+            if W.isOtherTicked(quest) then
                 keys[#keys + 1] = quest.key
             end
         end
@@ -285,7 +299,7 @@ local function paintCell(cell, quest, locked)
     cell.waitingCount = ns.QuestQueue.waitingFor(key)
     local checked
     if quest.notInLog then
-        checked = W.questOtherTicked()[key] == true
+        checked = W.isOtherTicked(quest)
     else
         checked = not W.questUnticked()[key]
     end
@@ -515,7 +529,7 @@ local function layoutList(y, locked)
         if not open then
             shown = {}
             for _, quest in ipairs(others) do
-                if W.questOtherTicked()[quest.key] then
+                if W.isOtherTicked(quest) then
                     shown[#shown + 1] = quest
                 end
             end
@@ -533,7 +547,7 @@ end
 function W.layoutQuests(y, state)
     W.hideQuestWidgets(true)
     W.hideCompose()
-    if state ~= "solo" and state ~= "leader" then
+    if state ~= "solo" and state ~= "leader" and not ns.QuestGroup.isQuesting() then
         W.hideQuestCompose()
         W.hideChoices()
         W.hideHeaderLooking()
@@ -749,7 +763,7 @@ local function buildCell()
             return
         end
         if self.key and self.quest and self.quest.notInLog then
-            W.questOtherTicked()[self.key] = self:GetChecked() and true or nil
+            W.setOtherTicked(self.quest, self:GetChecked())
         elseif self.key then
             W.questUnticked()[self.key] = not self:GetChecked() or nil
         end

@@ -1,5 +1,39 @@
 # Changelog
 
+## Unreleased
+
+- Forever Groups now works through WoW's Group Finder also while WoW refuses its channel (banned, a wrong password,
+  no answer at all). Before, only a server move did that: otherwise Find group did nothing at all, although the
+  warning said the Group Finder still worked.
+- A group proposal no longer falls apart for its matchmaker when a newcomer logs in during a boss fight: the copy
+  sent again for the newcomer expired, and the matchmaker called off the proposal everyone else still had open.
+- A player told "I'll invite you as soon as it frees up" now gets the place when it frees, not a listed player.
+- Looking for several dungeons: a player invited after whispering is told the dungeon the group then goes to. Before,
+  they could be told Wailing Caverns while the group went to The Deadmines.
+- With "Invite players listed in WoW's Group Finder" off, Forever Groups keeps asking listed groups to invite you
+  after the first minute; before it stopped for good. With the message that asks a leader turned off, it builds your
+  group at once.
+- A player waiting for a place is never invited for a role their class can't play (a Mage who said "or heal").
+- A player WoW refused an invite for ("Your party is full") no longer hears "Inviting you now" a second time.
+- The log names the role of a player who applied to your group in your language.
+- Battlegrounds: a premade no longer stops at 4 players while a solo Forever Groups player waits for the battleground
+  whom none of your free places takes (a healer for an all-DPS premade).
+- Battlegrounds: after a /reload Forever Groups goes on filling your premade from the Group Finder.
+- Battlegrounds: a premade with places 11 to 15 open no longer makes the game stutter for seconds while a listed
+  player fits none of the places.
+- Upper Blackrock Spire: Reset on your ten places clears their class choices. Before, it did nothing.
+- German, Spanish and Russian clients: Forever Groups now recognises the dungeon you are in, so bosses, the entrance
+  and the group's progress are followed there too.
+- A member of a questing group sees the group on the Quests tab, as the leader does, instead of "Your party leader
+  looks for questing groups".
+- Request to join on a questing group: the leader's invite is accepted by itself also when you are not queued.
+- A /reload while an invite for your questing group is out no longer ends the search when that player joins.
+- Closing the quick tracker in one questing group no longer hides it for every later questing group.
+- A quest you ticked under "Not in your quest log" stays ticked when others queue it for another group size.
+- The welcome for a questing group is no longer said in party chat again after a /reload.
+- More messages are translated: why a search could not start, the battleground search's messages and `/fg join`'s
+  errors.
+
 ## 0.36.1 (2026-12-03)
 
 - A member invited while fighting keeps the role they were invited for. WoW takes no role for a player in combat, so

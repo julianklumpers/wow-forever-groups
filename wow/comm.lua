@@ -177,6 +177,10 @@ local function isVersionPing(text)
     return prefix ~= nil and string.sub(text, 1, #prefix) == prefix
 end
 
+-- Our proposals that reached the channel at least once: a resent copy that
+-- expires in the queue does not call them off.
+local proposalsOut = {}
+
 local function transmit(text)
     if C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then
         return "blocked"
@@ -199,6 +203,10 @@ local function transmit(text)
     if outcome == "ok" then
         lastSentAt = GetServerTime()
         unconfirmedSince = unconfirmedSince or GetTime()
+        local proposal = string.match(text, "^(%a%d+|P|%d+)|")
+        if proposal then
+            proposalsOut[proposal] = true
+        end
     end
     return outcome
 end
@@ -240,7 +248,7 @@ end
 -- waits for it and its players are not counted as gone.
 function Comm.onDropped(text)
     local space, seq = string.match(text, "^(%a%d+)|P|(%d+)|")
-    if not space then
+    if not space or proposalsOut[space .. "|P|" .. seq] then
         return
     end
     for _, engine in ipairs(ns.Queues.engines()) do
@@ -413,8 +421,8 @@ local function joinFailed()
             deadSince = GetTime()
         end
         dead = true
-        startAnyway("the channel refuses us")
     end
+    startAnyway("the channel refuses us")
     -- A moved player is only told in the connection status (see channelDead).
     if reason ~= warnedReason and reason ~= MOVED then
         warnedReason, warned = reason, true

@@ -143,6 +143,17 @@ function Filler.choose(plan)
     Log.detail("Chose %s: %s.", Dungeons.name(plan.dungeon), Filler.describeScore(plan.score))
 end
 
+-- A whisperer was invited for this dungeon before the fill chose one: it is
+-- the fill's dungeon from now on.
+function Filler.settle(dungeon)
+    if not state or state.dungeon or not dungeon then
+        return
+    end
+    state.dungeon = dungeon
+    ns.GroupView.track(dungeon)
+    Log.detail("Chose %s: a whisperer was invited for it.", Dungeons.name(dungeon))
+end
+
 -- The levels of the player and their party members.
 function Filler.groupLevels()
     local levels = {}
@@ -372,14 +383,19 @@ local function invite(pick)
     state.pending[pick.name] = { role = pick.role, at = GetTime(), class = pick.class, where = whereIs(pick.name) }
     state.invited[pick.name] = pick.role
     ns.RoleSync.expect(pick.name, pick.role)
-    local whispered = whisper(pick.name, ns.Messages.inviteText(state.dungeon, string.lower(role), "fillInvite", {
-        dungeon = Dungeons.englishName(state.dungeon), role = string.lower(role),
-        spec = ns.Spec.myLabel(ns.RoleSync.expected(ns.selfName)),
-    }))
+    -- Picked again after WoW refused the invite ("Your party is full"): they
+    -- were told "Inviting you now" already.
+    state.told = state.told or {}
+    local whispered = not state.told[pick.name] and whisper(pick.name, ns.Messages.inviteText(state.dungeon,
+        string.lower(role), "fillInvite", {
+            dungeon = Dungeons.englishName(state.dungeon), role = string.lower(role),
+            spec = ns.Spec.myLabel(ns.RoleSync.expected(ns.selfName)),
+        }))
     if not whispered then
         sendInvite(pick.name)
         return
     end
+    state.told[pick.name] = true
     C_Timer.After(AWAY_CHECK, function()
         sendInvite(pick.name)
     end)
@@ -499,6 +515,7 @@ function Filler.step()
         finish("Group complete!")
         return
     end
+    ns.WhisperInvite.inviteWaiting()
     local needed = stillNeeded()
     if needed == "" then
         return

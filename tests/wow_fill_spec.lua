@@ -920,6 +920,29 @@ describe("Filling from WoW's Group Finder", function()
     end)
 end)
 
+describe("An invite WoW refuses as party full", function()
+    it("does not whisper the same player 'Inviting you now' twice", function()
+        local world = World.new()
+        local tank = world:addClient("Solo Tank", { level = 20 })
+        world:list("Dps 1", "D", 799, 20, 900)
+        world:advance(30)
+        tank.ns.charDb.wantsLead = true
+        for i = 1, 4 do
+            tank.heldInvites["Ghost " .. i] = world.time
+        end
+        tank:slash("/dq join tank dm")
+        world:advance(135)
+        local texts = {}
+        for _, w in ipairs(tank.whispers) do
+            if w.target == "Dps 1" then
+                texts[#texts + 1] = w.text
+            end
+        end
+        assert.are.equal(1, #texts)
+        assert.is_true(#tank.refusedInvites + #tank.invites >= 2)
+    end)
+end)
+
 describe("A queued player whose invites took every place", function()
     it("is back in the queue with the places the remaining invites hold when one declines", function()
         local world = World.new()

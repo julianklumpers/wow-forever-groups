@@ -279,3 +279,21 @@ describe("matchmaking with a leader's class wishes", function()
         assert.are.equal(5, seat.coming[5])
     end)
 end)
+
+describe("fitting players into many alike places", function()
+    it("answers at once when a player fits none of them", function()
+        local places = {}
+        for i = 1, 10 do
+            places[i] = { role = "D", mask = 0 }
+        end
+        local players = {}
+        for i = 1, 9 do
+            players[i] = { roles = "D", class = "MAGE" }
+        end
+        players[#players + 1] = { roles = "T", class = "WARRIOR" }
+        local started = os.clock()
+        assert.is_false(Compose.fitsFree(places, players))
+        assert.is_true(os.clock() - started < 0.1)
+    end)
+end)
+

@@ -79,10 +79,7 @@ local function pendingCount()
     return count
 end
 
-local function finish(text)
-    if text then
-        Log.info(text)
-    end
+local function finish()
     state = nil
     ns.Window.refresh()
     ns.Status.refresh()
@@ -222,7 +219,15 @@ local function fill()
             end
             return
         end
-        room = room - math.min(room, ns.BgQueue.soloWaiting())
+        local free, waiters = ns.BgCompose.seating().free, {}
+        room = room - math.min(room, ns.BgQueue.soloWaiting(function(player)
+            waiters[#waiters + 1] = player
+            if ns.Compose.fitsFree(free, waiters) then
+                return true
+            end
+            waiters[#waiters] = nil
+            return false
+        end))
     end
     for _, listing in ipairs(picks(room)) do
         invite(listing)
@@ -232,8 +237,9 @@ end
 
 local function checkDone()
     if members() >= state.size then
-        finish(string.format("Your %s group is complete (%d players). Sign it up at a battlemaster: join as a group.",
-            battlegroundName(), members()))
+        Log.info("Your %s group is complete (%d players). Sign it up at a battlemaster: join as a group.",
+            battlegroundName(), members())
+        finish()
         return true
     end
     return false
@@ -253,10 +259,10 @@ end
 -- the player would like to lead). From a click: it also searches.
 function BgFinder.start(opts)
     if ns.Party.state() == "member" then
-        return false, "your group's leader looks for the group"
+        return false, ns.Locale.mark("your group's leader looks for the group")
     end
     if not ns.Features.groupFinder() then
-        return false, "WoW's Group Finder is turned off in the settings (/fg settings)"
+        return false, ns.Locale.mark("WoW's Group Finder is turned off in the settings (/fg settings)")
     end
     state = newState(opts)
     ns.LfgList.searchBattlegrounds()
@@ -268,14 +274,15 @@ end
 
 function BgFinder.stop()
     if state then
-        finish("Stopped looking for a battleground group.")
+        Log.info("Stopped looking for a battleground group.")
+        finish()
     end
 end
 
 -- Another group formed for the player: no more looking, without a word.
 function BgFinder.cancel()
     if state then
-        finish(nil)
+        finish()
     end
 end
 
@@ -423,7 +430,7 @@ function BgFinder.tick()
     end
     local party = ns.Party.state()
     if party == "member" or (party == "raid" and not UnitIsGroupLeader("player")) then
-        finish(nil)
+        finish()
         return
     end
     for name, at in pairs(state.pending) do
@@ -453,7 +460,8 @@ local function onRoster()
     end
     if not IsInGroup() then
         if state.grouped then
-            finish(string.format("You left your %s group; stopped looking.", battlegroundName()))
+            Log.info("You left your %s group; stopped looking.", battlegroundName())
+            finish()
         end
         return
     end
@@ -551,7 +559,8 @@ function BgFinder.onInvite(inviter)
     if ns.Group.acceptInvite(ns.LfgPick.askRole(roles)) then
         ns.Whispers.stopQuiet(asked)
         requested = {}
-        finish(string.format("Joined %s's battleground group.", asked))
+        Log.info("Joined %s's battleground group.", asked)
+        finish()
     end
 end
 
@@ -601,7 +610,62 @@ local function onRefused(name)
     end
 end
 
+local function copyNames(names)
+    local copy = {}
+    for name, value in pairs(names or {}) do
+        if type(name) == "string" then
+            copy[name] = value
+        end
+    end
+    return copy
+end
+
+-- A /reload keeps the search going, with the invites still out (their ages:
+-- GetTime is not kept over a relog) and who was tried.
+local function persist()
+    if not state then
+        ns.charDb.bgFinder = nil
+        return
+    end
+    local pending = {}
+    for name, at in pairs(state.pending) do
+        pending[name] = now() - at
+    end
+    ns.charDb.bgFinder = { battleground = state.battleground, size = state.size, roles = state.roles,
+        phase = state.phase, pending = pending, tried = copyNames(state.tried),
+        listedRoles = copyNames(state.listedRoles), listedClass = copyNames(state.listedClass),
+        formedRoles = copyNames(state.formedRoles), savedAt = GetServerTime() }
+end
+
+local function restore()
+    local saved = ns.charDb.bgFinder
+    ns.charDb.bgFinder = nil
+    if type(saved) ~= "table" or not Battlegrounds.byId[saved.battleground] or not ns.Features.groupFinder() then
+        return
+    end
+    local away = math.max(0, GetServerTime() - (tonumber(saved.savedAt) or 0))
+    if away > ns.Config.RESTORE_WINDOW then
+        return
+    end
+    state = newState({ battleground = saved.battleground, size = tonumber(saved.size) or BgFinder.chosenSize(),
+        roles = type(saved.roles) == "string" and saved.roles or "D", lead = saved.phase == "build" })
+    state.phase = saved.phase == "ask" and "ask" or "build"
+    for name, age in pairs(copyNames(saved.pending)) do
+        age = tonumber(age)
+        if age and age + away < INVITE_TIMEOUT then
+            state.pending[name] = now() - age - away
+        end
+    end
+    state.tried = copyNames(saved.tried)
+    state.listedRoles = copyNames(saved.listedRoles)
+    state.listedClass = copyNames(saved.listedClass)
+    state.formedRoles = copyNames(saved.formedRoles)
+    Log.detail("Looking for a %s group again after the reload.", battlegroundName())
+end
+
 function BgFinder.init()
+    restore()
+    ns.on("PLAYER_LOGOUT", persist)
     ns.Invites.onRefused("battlegrounds", onRefused)
     ns.on("PLAYER_LOGIN", loadNames)
     ns.LfgList.onUpdate(BgFinder.onResults)

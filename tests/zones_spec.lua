@@ -39,3 +39,18 @@ describe("Zones", function()
         assert.are.equal(4, Zones.rank(nil, 3))
     end)
 end)
+
+describe("the dungeon an area name stands for", function()
+    local Dungeons = require("core.dungeons")
+
+    after_each(function()
+        Dungeons.localNames = {}
+    end)
+
+    it("also knows the name WoW gives it in the client's language", function()
+        assert.are.same({ "5" }, Dungeons.forArea("The Deadmines"))
+        Dungeons.localNames["5"] = "Die Todesminen"
+        assert.are.same({ "5" }, Dungeons.forArea("Die Todesminen"))
+    end)
+end)
+

@@ -273,7 +273,7 @@ function Listing.checkApplicants()
     end
     for _, pick in ipairs(picks) do
         local id = byName[pick.name]
-        local roleName = ns.Widgets.ROLE_NAMES[pick.role]
+        local roleName = ns.Widgets.roleName(pick.role)
         if ns.Filler.trackInvite(pick.name, pick.role, pick.class) then
             -- Only now: one refused while a queue proposal is open is asked again later.
             handled[id] = true

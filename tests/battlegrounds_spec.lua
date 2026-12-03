@@ -586,4 +586,40 @@ describe("a battleground leader's places", function()
         assert.is_falsy(invited:find("Shaman Heal", 1, true), invited)
         assert.is_true(client:logged("Shaman Heal %(Healer%) fits none of your free places"))
     end)
+
+    it("keeps no place open for a queued solo player who fits none of the free places", function()
+        local world = World.new()
+        for i = 1, 10 do
+            world:list("Bg Player" .. i, "D", 920, 22)
+        end
+        local healer = world:addClient("Heal Solo", { level = 25, class = "PRIEST" })
+        local client = world:addClient("Solo Player", { level = 25 })
+        world:advance(CONNECT)
+        assert.is_true(healer.ns.BgQueue.join({ "wsg" }, healer.ns.BgQueue.members("H")))
+        world:advance(5)
+        client:slash("/dq")
+        client:click("Button", "Battlegrounds")
+        client:click("CheckButton", "DPS")
+        world:advance(1)
+        client:click("Button", "Lead")
+        client:click("Button", "CREATE GROUP")
+        world:advance(2)
+        for _ = 1, 6 do
+            for _, name in ipairs(client.invites) do
+                local inParty = false
+                for _, member in ipairs(client.party) do
+                    inParty = inParty or member == name
+                end
+                if not inParty then
+                    client:joins(name)
+                end
+            end
+            client.inClick, client.clickSearched = true, false
+            client.ns.LfgList.searchBattlegrounds()
+            client.inClick = false
+            world:advance(10)
+        end
+        assert.is_true(#client.party + 1 > 4)
+    end)
 end)
+

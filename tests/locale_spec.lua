@@ -92,4 +92,31 @@ describe("translations", function()
         client:click("Button", all.deDE["Quests"])
         assert.is_not_nil(client:findText("^" .. all.deDE["Choose a role and at least one quest."] .. "$"))
     end)
+
+    it("give the reason a start failed in the player's language", function()
+        local world = World.new()
+        local client = world:addClient("Party Leader", { level = 20, locale = "deDE", questLog = {
+            { "Elwynn Forest", true }, { "Hogger", false, 176, 1 },
+        } })
+        world:advance(30)
+        client.party, client.isLeader = { "Mate One", "Mate Two" }, true
+        client:fire("GROUP_ROSTER_UPDATE")
+        world:advance(2)
+        client:slash("/dq")
+        client:click("Button", all.deDE["Quests"])
+        client:click("CheckButton", all.deDE["DPS"])
+        client.ns.WindowParts.onQuestJoinClicked()
+        local hint = client.ns.WindowParts.ui.hint:GetText()
+        assert.truthy(hint:find(all.deDE["your party is already big enough for these quests"], 1, true), hint)
+    end)
+
+    it("say in the player's language that the battleground search stopped", function()
+        local world = World.new()
+        local client = world:addClient("Solo Player", { level = 25, locale = "deDE" })
+        world:advance(30)
+        assert.is_true(client.ns.BgFinder.start({ battleground = "wsg", size = 10, roles = "D" }))
+        client.ns.BgFinder.stop()
+        assert.is_true(client:said(all.deDE["Stopped looking for a battleground group."]))
+    end)
 end)
+

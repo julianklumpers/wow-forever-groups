@@ -366,7 +366,7 @@ end
 
 -- Back to any class everywhere (the switch stays as it is).
 function PartyCompose.reset()
-    ns.charDb.compose = nil
+    ns.charDb[isRaid() and "composeRaid" or "compose"] = nil
     PartyCompose.apply()
 end
 

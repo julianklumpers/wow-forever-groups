@@ -633,8 +633,13 @@ function QuestFinder.onInvite(inviter, tank, healer, dps)
     local current = entry()
     local ask
     ask, inviter = asks:get(inviter)
-    if not ask or not current or #current.members ~= 1 or ns.db.noAutoAcceptAsked or ns.Group.justAccepted()
-        or next(invited) ~= nil or (current.reserved or "") ~= "" then
+    if not ask or ns.db.noAutoAcceptAsked or ns.Group.justAccepted() then
+        return
+    end
+    local queuedAlone = current ~= nil and #current.members == 1 and next(invited) == nil
+        and (current.reserved or "") == ""
+    -- A "Request to join" the player clicked counts also when not queued.
+    if not queuedAlone and not (ask.request and not current and not IsInGroup()) then
         return
     end
     local remaining
@@ -646,7 +651,8 @@ function QuestFinder.onInvite(inviter, tank, healer, dps)
     local invitedRoles = ns.LfgPick.inviteRoles(tank == true, healer == true, dps == true)
     local role = ask.role
     if not role or (invitedRoles and invitedRoles[role] == 0) then
-        role = ns.LfgPick.joinRole(current.members[1].roles, remaining or invitedRoles)
+        role = ns.LfgPick.joinRole(current and current.members[1].roles or ask.role or "D",
+            remaining or invitedRoles)
     end
     if ns.Group.acceptInvite(role) then
         ns.Whispers.stopQuiet(inviter)
@@ -667,7 +673,56 @@ local function onRefused(name)
     end
 end
 
+-- A /reload keeps the invites still out (their ages: GetTime is not kept over
+-- a relog), who was tried and the quest the entry was narrowed to, so an
+-- invitee joining after it is not taken for a stranger. Taken back with the
+-- queue entry (QuestQueue.restore): without one, tick forgets it all.
+local unrestored
+
+local function persist()
+    if unrestored then
+        ns.charDb.questFinder = unrestored
+        return
+    end
+    local now, out = GetTime(), {}
+    for name, pending in pairs(invited) do
+        out[name] = { role = pending.role, age = now - pending.at, key = pending.key, class = pending.class }
+    end
+    if next(out) == nil and not focus then
+        ns.charDb.questFinder = nil
+        return
+    end
+    ns.charDb.questFinder = { invited = out, tried = tried, focus = focus, chosen = chosen,
+        focusJoined = focusJoined, savedAt = GetServerTime() }
+end
+
+function QuestFinder.restore()
+    local saved = unrestored
+    unrestored = nil
+    if type(saved) ~= "table" then
+        return
+    end
+    local away = math.max(0, GetServerTime() - (tonumber(saved.savedAt) or 0))
+    if away > ns.Config.RESTORE_WINDOW then
+        return
+    end
+    local now = GetTime()
+    for name, pending in pairs(type(saved.invited) == "table" and saved.invited or {}) do
+        local age = type(pending) == "table" and tonumber(pending.age)
+        if type(name) == "string" and age and age + away < INVITE_TIMEOUT then
+            invited[name] = { role = pending.role, at = now - age - away, key = pending.key, class = pending.class }
+        end
+    end
+    tried = type(saved.tried) == "table" and saved.tried or {}
+    focus = type(saved.focus) == "string" and saved.focus or nil
+    chosen = type(saved.chosen) == "table" and saved.chosen or nil
+    focusJoined = saved.focusJoined == true
+end
+
 function QuestFinder.init()
+    unrestored = ns.charDb.questFinder
+    ns.charDb.questFinder = nil
+    ns.on("PLAYER_LOGOUT", persist)
     ns.Invites.onRefused("quests", onRefused)
     ns.LfgList.onUpdate(QuestFinder.onResults)
     ns.on("CHAT_MSG_WHISPER", QuestFinder.onWhisper)

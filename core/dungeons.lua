@@ -316,10 +316,14 @@ function Dungeons.forArea(area)
         return ids
     end
     for _, dungeon in ipairs(LIST) do
-        local name = withoutArticle(dungeon.name)
-        if name == wanted or string.sub(name, 1, #wanted + 1) == wanted .. ":"
-            or string.sub(name, -(#wanted + 1)) == " " .. wanted then
-            ids[#ids + 1] = dungeon.id
+        -- WoW names the zone in the client's language (Dungeons.localNames).
+        for _, full in ipairs({ dungeon.name, Dungeons.localNames[dungeon.id] }) do
+            local name = withoutArticle(full)
+            if name == wanted or string.sub(name, 1, #wanted + 1) == wanted .. ":"
+                or string.sub(name, -(#wanted + 1)) == " " .. wanted then
+                ids[#ids + 1] = dungeon.id
+                break
+            end
         end
     end
     return ids

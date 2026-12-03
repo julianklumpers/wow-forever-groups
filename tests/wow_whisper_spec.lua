@@ -636,4 +636,74 @@ describe("whisper invites while building a group", function()
         lead:whisperFrom("Bear Druid", "tank?")
         assert.is_true(invited(lead, "Bear Druid"))
     end)
+
+    it("gives a freed place to the whisperer told to wait, not to a listed player", function()
+        local world = World.new()
+        local tank = world:addClient("Solo Tank", { level = 20 })
+        world:list("Heal A", "H", 799, 20, 900)
+        for i = 1, 3 do
+            world:list("Dps " .. i, "D", 799, 20, 900 - i)
+        end
+        world:list("Dps Spare", "D", 799, 20, 100)
+        world:advance(30)
+        tank.ns.charDb.wantsLead = true
+        tank:slash("/dq join tank dm")
+        world:advance(3)
+        tank:joins("Dps 1")
+        tank:joins("Dps 2")
+        tank:joins("Heal A")
+        world:advance(5)
+        assert.is_true(invited(tank, "Dps 3"))
+        tank:whisperFrom("Whisper Dps", "dps inv?")
+        world:advance(2)
+        assert.truthy(repliesTo(tank, "Whisper Dps")[1]:find("That spot is held by an open invite", 1, true))
+        tank:system("Dps 3 declines your group invitation.")
+        world:advance(5)
+        assert.is_true(invited(tank, "Whisper Dps"))
+        assert.is_false(invited(tank, "Dps Spare"))
+    end)
+
+    it("does not invite a waiting whisperer for a role their class cannot play", function()
+        local world = World.new()
+        local tank = world:addClient("Solo Tank", { level = 20 })
+        world:list("Heal A", "H", 799, 20, 900)
+        for i = 1, 3 do
+            world:list("Dps " .. i, "D", 799, 20, 900 - i)
+        end
+        world:advance(30)
+        tank.ns.charDb.wantsLead = true
+        tank:slash("/dq join tank dm")
+        world:advance(3)
+        assert.are.equal("", tank.ns.Filler.stillNeeded())
+        tank:whisperFrom("Frosty Mage", "dps here, or heal if needed, inv?", "MAGE")
+        world:advance(1)
+        world.listings[1].isDelisted = true
+        tank:system("Heal A declines your group invitation.")
+        world:advance(3)
+        assert.are_not.equal("H", tank.ns.Filler.roleOf("Frosty Mage"))
+    end)
+
+    it("keeps the dungeon a whisperer was told when the fill had not chosen one yet", function()
+        local world = World.new()
+        local tank = world:addClient("Solo Tank", { level = 20 })
+        world:advance(30)
+        tank.ns.charDb.wantsLead = true
+        tank:slash("/dq join tank wc, dm")
+        world:advance(40)
+        assert.is_nil(tank.ns.Filler.dungeon())
+        tank:whisperFrom("Whisper Dps", "dps inv?", "ROGUE")
+        world:advance(2)
+        local told = repliesTo(tank, "Whisper Dps")[1]
+        for _, name in ipairs({ "Heal A", "Dps B", "Dps C" }) do
+            world:list(name, name:sub(1, 1) == "H" and "H" or "D", 799, 20, 300)
+        end
+        world:advance(15)
+        for _ = 1, 3 do
+            tank:press("W")
+            world:advance(1)
+        end
+        world:advance(4)
+        assert.truthy(told:find(tank.ns.Dungeons.englishName(tank.ns.Filler.dungeon()), 1, true), told)
+    end)
 end)
+

@@ -166,15 +166,21 @@ local function match(places, members)
         end
         local member = members[index]
         local roles = member.roles or member.role or ""
+        -- A place like one that failed here fails too: without this, ten
+        -- alike DPS places make a misfit try every order of those before it.
+        local failed = {}
         for _, at in ipairs(order) do
             local place = places[at]
-            if not taken[at] and (place.role == ANY_ROLE or string.find(roles, place.role, 1, true))
+            local kind = place.role .. ":" .. place.mask .. ":" .. tostring(place.last == true)
+            if not taken[at] and not failed[kind]
+                and (place.role == ANY_ROLE or string.find(roles, place.role, 1, true))
                 and (member.anyClass or Compose.allows(place.mask, member.class)) then
                 taken[at], placed[index] = true, at
                 if walk(index + 1) then
                     return true
                 end
                 taken[at], placed[index] = nil, nil
+                failed[kind] = true
             end
         end
         return false

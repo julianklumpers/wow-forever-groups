@@ -43,7 +43,7 @@ local function parseDungeons(text)
             ids[#ids + 1] = dungeon.id
         end
         if #ids == 0 then
-            return nil, "No dungeons for your level. Name them: /fg join dps Deadmines, WC"
+            return nil, ns.L["No dungeons for your level. Name them: /fg join dps Deadmines, WC"]
         end
         return ids
     end
@@ -51,7 +51,7 @@ local function parseDungeons(text)
     for part in string.gmatch(text, "[^,]+") do
         local dungeon = Dungeons.find(trim(part))
         if not dungeon then
-            return nil, "Unknown dungeon '" .. trim(part) .. "'. See /fg dungeons."
+            return nil, string.format(ns.L["Unknown dungeon '%s'. See /fg dungeons."], trim(part))
         end
         if not seen[dungeon.id] then
             seen[dungeon.id] = true

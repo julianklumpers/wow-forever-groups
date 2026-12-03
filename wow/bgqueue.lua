@@ -131,14 +131,14 @@ function BgQueue.members(roles, known)
     local members = { { name = ns.selfName, roles = roles, level = ns.Party.playerLevel() } }
     local state = ns.Party.state()
     if state == "member" then
-        return nil, "only your group's leader can look for players"
+        return nil, ns.Locale.mark("only your group's leader can look for players")
     elseif state == "raid" then
-        return nil, "a raid fills from the Group Finder only"
+        return nil, ns.Locale.mark("a raid fills from the Group Finder only")
     end
     if state == "leader" then
         local party = ns.Party.members()
         if not party then
-            return nil, "party member names are still loading; try again in a moment"
+            return nil, ns.Locale.mark("party member names are still loading; try again in a moment")
         end
         for _, member in ipairs(party) do
             members[#members + 1] = { name = member.name, level = member.level,
@@ -146,7 +146,7 @@ function BgQueue.members(roles, known)
         end
     end
     if #members > ns.Config.MAX_PREMADE then
-        return nil, "your party is full"
+        return nil, ns.Locale.mark("your party is full")
     end
     return members
 end
@@ -155,11 +155,11 @@ end
 function BgQueue.join(ids, members, joinedAt)
     local bg = engine()
     if not bg then
-        return false, "not connected to the channel yet, try again in a few seconds"
+        return false, ns.Locale.mark("not connected to the channel yet, try again in a few seconds")
     end
     local keys = BgQueue.keysFor(ids)
     if #keys == 0 then
-        return false, "choose a battleground for your level"
+        return false, ns.Locale.mark("choose a battleground for your level")
     end
     bg:setCompose(ns.BgCompose.wireText())
     return bg:join(members, keys, joinedAt)
@@ -225,8 +225,9 @@ function BgQueue.waitingFor(key)
 end
 
 -- Solo Forever Groups players waiting for a battleground the player waits
--- for: the Group Finder leaves their places open.
-function BgQueue.soloWaiting()
+-- for: the Group Finder leaves their places open. fits (optional) is asked
+-- for each one ({ roles, class }): one no free place takes is not counted.
+function BgQueue.soloWaiting(fits)
     local mine = BgQueue.entry()
     if not mine then
         return 0
@@ -241,7 +242,8 @@ function BgQueue.soloWaiting()
             shares = shares or wanted[key] == true
         end
         if entry.id ~= ns.selfName and shares and #entry.members == 1 and (entry.reserved or "") == ""
-            and engine():sharesLanguage(entry) then
+            and engine():sharesLanguage(entry)
+            and (not fits or fits({ roles = entry.members[1].roles or "", class = entry.class })) then
             count = count + 1
         end
     end

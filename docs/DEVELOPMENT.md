@@ -111,7 +111,7 @@ The addon by part, with its main files. `/bugscan` scans a part by it, so it nam
   with the dungeon queue entry as its 11th field (`v2|Q|...|<lead>|<until>:<m>.<m>.<m>.<m>.<m>`; older clients
   ignore it) while the player builds the group (party leader, or alone with "Lead a group"; "Choose the classes in
   my party" is a title with the five place cards under it, no switch: a place without choices is "Any class",
-  Reset clears them all; the choices stay in `charDb.compose`, and the old switch `charDb.composeOn` is dropped
+  Reset clears them all (for a group of ten its own, `charDb.composeRaid`); the choices stay in `charDb.compose`, and the old switch `charDb.composeOn` is dropped
   at load, so choices kept while it was off count again; `wow/partycompose.lua`, set on join and on every
   change). While the cards show, they take the place of the party's place rows; a party member's card has the
   same tooltip with the roles they are queued for (`W.memberRoleInfo`, `W.showRoleInfo`). Only when the player saw them when the search began:
@@ -248,7 +248,8 @@ dead the player misses proposals and spoils them for the others) gets a version 
 does not come back within 8 s either, the channel is dead (`channelDead`); also on `INVALID_NAME` while in the channel and when the
 handshake gets no answer 5 times (Forever Groups then starts anyway under `Party.unitName("player")`, so far always
 the name the channel shows, so a player whose channel is dead from the login on still has the Group Finder and the
-party; the same when every join is refused as the move, `startAnyway`). An idle client sends only every 5 min, so 3 s after joining or leaving a group
+party; the same when a join is refused, for any reason or with no answer from WoW, `startAnyway`, while the join is
+retried). An idle client sends only every 5 min, so 3 s after joining or leaving a group
 it announces its version (`onRosterUpdate`): a move is seen about 20 s after the invite. Not while a boss fight's lockdown holds messages, nor in the demo.
 Dead: leave the channel and join again after 10 s, then 2 and 5 min (`RECOVER_WAITS`), never a chat line (asking
 players to log out and in does not get them to do it; user's choice): from the second time the connection detail
@@ -316,7 +317,9 @@ answer after 30 s, a keep-alive after 10 s. A send WoW refuses with a code we do
 retried 2 s later, up to 3 tries, before it is dropped; only an invalid prefix, message or chat type is dropped at
 once. Every refused send is logged with WoW's code (`-> … [retry, code 9]`), version pings too. A proposal of ours
 that expired or was dropped is called off on this client too (`Engine:cancelOwnProposal`, from `Comm.onDropped`):
-its players are free again and nobody counts as gone. While nothing can go out (not on the channel, or a boss fight's
+its players are free again and nobody counts as gone. Only one that never went out: a copy resent for a newcomer
+(`Engine:resendOpenProposals`) that expires does not call off a proposal that reached the channel before
+(`proposalsOut`). While nothing can go out (not on the channel, or a boss fight's
 chat lockdown: `Comm.canSend`, the engine's `canSend` option) the matchmaker proposes no groups at all.
 
 Messages can get lost or arrive late, so a proposal is built to end the same way on every client. While it is open
@@ -612,7 +615,8 @@ answers and questions handled as for dungeons) and joins an asked leader's invit
 off); after 60 s without one (also when no group is listed, so the Forever Groups queue gets its chance first), or
 with the wish to lead, or as a party leader, it builds the group from listed solo
 players in the bracket (the longest listed first, each only while everyone picked still gets a free place: a role
-they listed with, a class the place takes (`Compose.fitsFree` over `BgCompose.seating().free`); a player who fits
+they listed with, a class the place takes (`Compose.fitsFree` over `BgCompose.seating().free`; its search skips a
+place alike one that failed, so many alike DPS places stay fast); a player who fits
 none is logged once ("fits none of your free places"); while healer or tank places are free the status says "Still
 looking for N healers" / "tanks"; the
 `bgInvite` whisper before each invite; a decline frees the place at once, no answer when WoW drops the invite (62 s), read from WoW's own
@@ -639,10 +643,11 @@ leader's engine checks a proposal against its own places too (`BgMatch.activeWis
 `Engine:proposalKeepsMyWishes`, skipping its own players and held places). A party leader waits with the party, and the Group Finder invites on their way keep places (`reserved`, the
 proposal's `missing`); a raid or a party of five leaves the queue, as does joining someone else's group. While solo
 Forever Groups players wait for the same battleground, the Group Finder leaves places open for them
-(`BgQueue.soloWaiting`). Once a group forms the leader invites; for Warsong Gulch the leader's Find group goes on
+(`BgQueue.soloWaiting`, only those a free place of the leader's takes: `Compose.fitsFree`). Once a group forms the leader invites; for Warsong Gulch the leader's Find group goes on
 filling it from the Group Finder up to the chosen size (`BgFinder.onFormed`), for the others the leader is told to
 sign it up at a battlemaster; everyone else stops looking. A `/reload` keeps the place (`charDb.bgQueue`), as for the
-other queues. Queue messages are capped at 255 bytes, so the queue forms parties of at most five; a premade of ten
+other queues, and the Group Finder search with its invites still out and who was tried (`charDb.bgFinder`, saved at
+logout). Queue messages are capped at 255 bytes, so the queue forms parties of at most five; a premade of ten
 or fifteen fills on from the Group Finder as a raid.
 
 A leader on the tab (a party's or raid's leader, or alone with Lead; `wow/bgcompose.lua`) has places: five for
@@ -705,7 +710,8 @@ has no group quests, else as the player left it, `charDb.questOthersOpen`) lists
 and elite quests from `core/groupquestdata.lua` that the player could pick up (`GroupQuests.nearby`: the player's
 faction, `requires` at most the player's level, quest level from 5 under to 6 over it, not in the log, not turned
 in): those others wait for first, then the nearest in level. Each goes under the key others queue it with, else
-its own size (`size`, else 3 as in the quest log). Quest levels are coloured by `DS:QuestLevelColorName` (WoW's quest colours, its green range), not the dungeon ranges' `DS:LevelColorName`. Not ticked until the player ticks it (`charDb.questOtherTicked`);
+its own size (`size`, else 3 as in the quest log). Quest levels are coloured by `DS:QuestLevelColorName` (WoW's quest colours, its green range), not the dungeon ranges' `DS:LevelColorName`. Not ticked until the player ticks it (`charDb.questOtherTicked`, by quest id: the key's size can change with what
+others queue; `W.isOtherTicked`);
 folded open it says "Get from <giver> · <zone>" with Waypoint (`QuestPrep.setWaypoint`). `Quests.forKey` finds a
 key's quest in the log or the data (zone names from `C_Map.GetMapInfo`), for the zones Who is looking and the
 Group Finder search.
@@ -732,7 +738,9 @@ corrections.
 Find group (Create group when leading) queues the player with the chosen
 roles; a party leader queues the whole party (members keep their party roles) for the ticked quests the party is
 not already big enough for, and a party that changes leaves the questing queue. Playstyles do not apply to quests.
-A `/reload` keeps the place in the questing queue (`charDb.questQueue`). For both queues: back within 2 minutes
+A `/reload` keeps the place in the questing queue (`charDb.questQueue`), and the finder's invites still out, who
+was tried and the quest the entry was narrowed to (`charDb.questFinder`, taken back by `QuestFinder.restore` with the
+entry), so an invitee joining after the reload is no stranger. For both queues: back within 2 minutes
 (`Config.ENTRY_TIMEOUT`) keeps the old place; back within 15 minutes (`Config.RESTORE_WINDOW`, a disconnect) queues
 again at the end; later, not at all.
 
@@ -800,7 +808,8 @@ its invite's time left, an open one its role), the panel's line, Looking now (`Q
 entry's dungeons) while queued, Open window and Stop (`Window.stopDungeonSearch`, the same as the window's Stop).
 `ProgressWindow.hide` (a group's quests over, from `wow/questgroup.lua`) only folds the outside quests in; the
 tracker itself is off only by its cross or `/fg progress` (`toggle`). Its cross (`ProgressWindow.close`) sets `db.trackerOff` to what it follows now
-(`scope`: the run, by its dungeon and start, else the group's context, else the queue entry): closed for that one,
+(`scope`: the run, by its dungeon and start, else the group's context, else a questing group by its start, else the
+queue entry): closed for that one,
 and a new group's automatic `show(true)` leaves it closed, until `/fg progress` or the window's Quest progress
 (`show()` clears it); the next run, group or search shows it again (an older version's `true` matches none). Objectives come through `QuestGroup.objectives`, so the demo can give
 its own; `/fg demo tracker` shows it inside Wailing Caverns with the main window closed. When the player has turned in a
@@ -1001,7 +1010,8 @@ group invitation" (an expired invite too, within 60 s) or the group's size chang
 filler's own invites running out (in case WoW's message did not get through, as a secret value in combat); at the
 latest `SILENT_HOLD` after "Your party is full", when a silent invite (any part's) that held the place has lapsed.
 The filler's own sent invites count in `freePlaces` from `Invites.HOLD` on as well, until the tick moves them to
-`state.late`. A pending invite
+`state.late`. A player picked again after "Your party is full" gets no second fill whisper (`state.told`).
+A pending invite
 can't be taken back (`C_PartyInfo.UninviteUnit` is protected and left the invite open in the probe). WoW does not always say anything at the minute: an
 invite with no decline by `INVITE_TIMEOUT` goes to `state.late` as `silent` and still counts as a taken place in
 `freePlaces` until `SILENT_HOLD` (122 s) after it was sent ("Your party is full" came 62-108 s and 70-107 s after
@@ -1098,14 +1108,16 @@ once ("Building your own group: it suits better than asking …" in the log); th
 ("No invite or answer from X within 20 s; asking another group." in the log), so two
 invites never arrive at once; a leader asked automatically is not asked again for 15 min, also in a later queue or
 after a reload (`charDb.askedLeaders`); the questing queue the same), and waits 60 s in all, or less: with no group left to ask and every asked leader clearly done (a no, full or gone),
-building starts at once (`Apply.wantsToBuild`). Replies and invites are matched to the asked leader with or without a
+building starts at once (`Apply.wantsToBuild`). With inviting listed players off (`noFill`) it never builds, so it
+goes on asking past the 60 s; with the `applyAsk` message off it asks nobody and builds at once. Replies and invites are matched to the asked leader with or without a
 realm (`Whispers.find`), and `WhisperInvite` ignores leaders we asked. Every whisper the addon sends is in the log
 with its text ("Whispered X: …", `Whispers.send`; a failed one as "whisper to X failed"). A leader counts as asked only once the whisper
 went out. An ask is over as soon as WoW reports its group delisted (`LFG_LIST_SEARCH_RESULT_UPDATED`, `LfgList.isDelisted`;
 the listeners hear of it within 0.5 s), without waiting for the next search. The battleground and questing finders keep
 their asks in `core/asks.lua` (`Asks`: when, from which result, the role offered, a yes, a no, a question answered);
 the dungeon side keeps its own in `wow/lfgapply.lua`. An asked leader's invite
-is accepted at once while still looking, or for a "Request to join" click (`Group.acceptInvite`; off with
+is accepted at once while still looking, or for a "Request to join" click, also one for a questing group while not
+queued (`Group.acceptInvite`; off with
 `noAutoAcceptAsked`). Several parts may know the inviter (a queue group, an asked leader); the first to accept takes
 the invite and the others leave it alone for 2 s (`Group.justAccepted`). An invite from a listed group brings up WoW's role window (`LFGInvitePopup`, with
 `PARTY_INVITE_REQUEST`'s tank/healer/damage flags) instead of the plain popup, and it stays up after joining
@@ -1214,7 +1226,10 @@ A whisperer whose role's place an open invite holds (every party place held, `Fi
 among the roles invites still out hold, `Filler.pendingRoles`) is told so at once ("That spot is held by an open
 invite right now. I'll invite you as soon as it frees up.", `whisperWait`, once per whisper) and waits; they are
 invited when that place frees (the invite declined, turned down or expired), told what is still needed when their
-role is taken after all, or told the group is full: by what happens, not after a fixed time (`WhisperInvite.tick`).
+role is taken after all, or told the group is full: by what happens, not after a fixed time (`WhisperInvite.tick`;
+`Filler.step` first runs `WhisperInvite.inviteWaiting`, so a freed place goes to them before a listed player). Only for
+a role their class plays (`openFor`). Invited before a fill for several dungeons chose one, the dungeon they are told
+becomes the fill's (`Filler.settle`).
 The roles a whisperer named are kept for the group (`known`): a later line without a role ("didnt get inv") counts
 as the same roles, not a reason to ask again; a whisperer whose invite ran out or was declined, or who was in a group
 when invited ("is already in a group"), is let back in once when they whisper again, unless the whisper is a plain refusal (`Replies.refusesInvite`: "no thanks", "nvm", a bare "no"; not "sorry was afk" or "are you full?", which `Replies.classify` would read as a leader's no) (`Filler.letBack`; one
@@ -1471,9 +1486,11 @@ when a window is built follow a new choice after a /reload, which the settings o
 arguments). `Log.info`/`Log.warn` translate their format themselves (the saved log stays English), and so do the
 widgets for their labels and tooltips (`Widgets.button`, `check`, `header`, `link`, `tab`, `window`, `tooltip`) and
 `W.setHint`; `ns.Locale.count(n, one, many)` picks singular or plural. Texts defined as data are marked with
-`ns.Locale.mark(...)` (returns its argument). Whispers and party messages stay English (`Widgets.describeRolesEnglish`,
+`ns.Locale.mark(...)` (returns its argument), as are the reasons a start or join fails, shown through
+`L[tostring(err)]`. Whispers and party messages stay English (`Widgets.describeRolesEnglish`,
 `Dungeons.englishName`, `Battlegrounds.englishName`); dungeon and battleground names on screen come from the client
-in its language (`GetActivityInfoTable(...).fullName`, `C_PvP.GetBattlegroundInfo`). `tools/localekeys.lua` lists
+in its language (`GetActivityInfoTable(...).fullName`, `C_PvP.GetBattlegroundInfo`); `Dungeons.forArea` knows a
+dungeon by that name too (`Dungeons.localNames`), so a run inside starts on any client. `tools/localekeys.lua` lists
 every key from the source (`lua tools/localekeys.lua`), and `tests/locale_spec.lua` checks that each language has
 all of them with the same placeholders. Not translated: the protocol's own error texts, `/fg selftest` and debug lines.
 
@@ -1492,7 +1509,8 @@ listing shows only its zone: applicants to it are invited when they fit (`Listin
 and `wow/questwelcome.lua` has the leader say the quest in party chat (`partyQuestWelcome`) to whoever joins while
 the questing queue or group lasts, once per player, those joining within 2 s in one line; the party that queued
 with the player counts as told (`QuestWelcome.markParty`). Who was told is kept per character
-(`charDb.questWelcomed`, cleared once solo), so a /reload does not welcome the party again. In the asks to a leader `{spec}` is the spec that plays the
+(`charDb.questWelcomed`, cleared once solo, not while loading: WoW may briefly report no group then), so a /reload
+does not welcome the party again. In the asks to a leader `{spec}` is the spec that plays the
 roles looked for (`Spec.myLabel(roles)`: a Feral druid looking as healer is a Restoration Druid; the class alone when
 several specs could). A sentence whose placeholder is empty is dropped, `|` escapes are stripped and
 the text is cut at 255 bytes. Sent messages start with `[Forever Groups]` (the ask to a leader ends with
@@ -1653,7 +1671,8 @@ place in window order.
   and Quests (`QuestShare.summary`/`mineFor`/`titleOf`: each quest and its holders' class icons; Share my quests,
   Ask for quests = `QuestShare.askNow`). End run (`ui.endRun`, WoW's button) ends the run: no more replacements,
   the player stays in the group (`Run.endFollowing`); it and a new search (`Run.startOver`) forget the group's agreed
-  roles (`RoleSync.forgetAll`). In a questing group (`QuestGroup.isQuesting`) the Quests tab shows the same panel
+  roles (`RoleSync.forgetAll`). In a questing group (`QuestGroup.isQuesting`; the leader and the members alike) the
+  Quests tab shows the same panel
   from `wow/ui/window/questpanel.lua` (`W.layoutQuestPanel`, `W.questGroupPlaces`): "Your group" with the quest as a
   pill in its level colour, Forming (with the time since it formed) / Complete / Done with "x of y" (y: the quest's
   group size, `context.size`), and a place per player: whether they have the quest and how far they are

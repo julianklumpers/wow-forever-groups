@@ -81,6 +81,23 @@ describe("group and elite quests", function()
         assert.are.same({ ["176-3"] = true }, seen.lacking)
     end)
 
+    it("keeps a quest not in the log ticked when others queue it at another group size", function()
+        local world = World.new()
+        local log = { { "Elwynn Forest", true }, { "Princess Must Die!", false, 88 } }
+        local client = world:addClient("Solo Player", { level = 11, questLog = log })
+        world:advance(12)
+        client:slash("/dq")
+        client:click("Button", "Quests")
+        client:click("CheckButton", 'WANTED: "Hogger"')
+        assert.are.same({ "176-3" }, client.ns.WindowParts.tickedQuestKeys())
+        client.ns.questEngine.queue:upsert({ id = "Lead Er", joinedAt = world:serverTime(),
+            dungeons = { "176-5" }, members = { { name = "Lead Er", roles = "T", level = 11 } } },
+            world:serverTime())
+        client.ns.Window.refresh()
+        assert.are.same({ "176-5" }, client.ns.WindowParts.tickedQuestKeys())
+        assert.is_not_nil(client:findText("^1 selected$"))
+    end)
+
     it("are listed in the Quests tab, ticked until unticked", function()
         local world = World.new()
         local client = world:addClient("Solo Player", { level = 20, questLog = questLog() })
@@ -343,6 +360,31 @@ describe("the questing queue after a /reload", function()
         assert.is_true(again:said("Back in the questing queue; your place was kept"))
     end)
 
+    it("keeps looking when a player invited before the reload joins after it", function()
+        local world = World.new()
+        world:list("Zone Dps", "D", 9001, 20, 300)
+        local client = world:addClient("Solo Player", { level = 20, questLog = questLog() })
+        world:advance(12)
+        client:slash("/dq")
+        client:click("CheckButton", "DPS")
+        client:click("Button", "Quests")
+        client:click("CheckButton", "The Big Four")
+        client:click("Button", "FIND GROUP")
+        world:advance(3)
+        for _ = 1, 2 do
+            client:press("A")
+            world:advance(11)
+        end
+        assert.are.same({ "Zone Dps" }, client.invites)
+        local again = world:addClient("Solo Player", { level = 20, questLog = questLog(), saved = client:logout() })
+        world:advance(12)
+        assert.are.equal("D", again.ns.questEngine.myEntry.reserved)
+        again:joins("Zone Dps")
+        world:advance(1)
+        assert.is_true(again.ns.QuestQueue.isQueued())
+        assert.is_false(again:said("Your party changed, so you left the questing queue"))
+    end)
+
     it("keeps the place over a second /reload before the channel is back", function()
         local world = World.new()
         local client = questers(world, { "Solo Player" })[1]
@@ -412,6 +454,22 @@ describe("a formed questing group", function()
         clients[1].isLeader = true
         return world, clients
     end
+
+    it("shows a member the group panel on the Quests tab, as it does the leader", function()
+        local world, clients = formed()
+        for _, client in ipairs(clients) do
+            client:fire("GROUP_ROSTER_UPDATE")
+            client:fire("QUEST_LOG_UPDATE")
+        end
+        world:advance(3)
+        local member = clients[2]
+        assert.are.equal("member", member.ns.Party.state())
+        assert.is_true(member.ns.QuestGroup.isQuesting())
+        member.ns.Window.show()
+        member.ns.Window.refresh()
+        assert.is_not_nil(member:findText("^Your group$"))
+        assert.is_nil(member:findText("^Your party leader looks for questing groups%.$"))
+    end)
 
     it("shares its quest once with a member who lacks it, from the first by name who has it", function()
         local world, clients = formed(function(list)
@@ -622,6 +680,23 @@ describe("a formed questing group", function()
         a:fire("QUEST_LOG_UPDATE")
         world:advance(1)
         assert.are.equal("DUNGEONQUEUE_QUESTS_DONE", a.popups[#a.popups])
+    end)
+end)
+
+describe("the quick tracker of a questing group", function()
+    it("closed in one questing group, shows again for the next", function()
+        local world = World.new()
+        local client = world:addClient("Solo Player", { level = 20, questLog = questLog() })
+        world:advance(12)
+        client.ns.QuestGroup.start({ dungeon = "176-3" })
+        world:advance(1)
+        assert.is_true(client.ns.ProgressWindow.isShown())
+        client.ns.ProgressWindow.close()
+        assert.is_false(client.ns.ProgressWindow.isShown())
+        world:advance(400)
+        client.ns.QuestGroup.start({ dungeon = "300-4" })
+        world:advance(1)
+        assert.is_true(client.ns.ProgressWindow.isShown())
     end)
 end)
 
@@ -1171,6 +1246,29 @@ describe("the questing queue and WoW's Group Finder", function()
         end
     end)
 
+    it("does not welcome again after a /reload in which WoW reported no group while loading", function()
+        local world = World.new()
+        world:list("Zone Tank", "T", ELWYNN, 20, 300)
+        local client = queued(world)
+        client.party, client.isLeader = { "Zone Tank" }, true
+        client:fire("GROUP_ROSTER_UPDATE")
+        world:advance(3)
+        local log = client.questLog
+        client = world:addClient("Solo Quester", { level = 20, saved = client:logout(), questLog = log,
+            loading = true })
+        client:fire("GROUP_ROSTER_UPDATE")
+        client.party, client.isLeader = { "Zone Tank" }, true
+        client:fire("PLAYER_ENTERING_WORLD")
+        client:fire("GROUP_ROSTER_UPDATE")
+        world:advance(30)
+        assert.is_not_nil(client.ns.QuestQueue.entry())
+        client:fire("GROUP_ROSTER_UPDATE")
+        world:advance(3)
+        for _, w in ipairs(client.whispers) do
+            assert.is_nil(w.text:find("Welcome!", 1, true))
+        end
+    end)
+
     it("invites players who whisper about the listed group, while their role is still open", function()
         local world = World.new()
         local client = queued(world)
@@ -1469,6 +1567,33 @@ describe("Who is looking for group quests", function()
         assert.is_true(client.ns.QuestFinder.wasAsked("Zone Group"))
         world:advance(300)
         assert.is_false(client.ns.QuestFinder.wasAsked("Zone Group"))
+    end)
+
+    it("joins the invite of a questing group's leader it asked by hand, also when not queued", function()
+        local world = World.new()
+        world:listGroup("Zone Group", ELWYNN, { T = 0, H = 0, D = 1 }, 120)
+        local client = world:addClient("Solo Player", { level = 20, questLog = questLog() })
+        world:advance(12)
+        client.ns.db.queueFold = { players = false }
+        client:slash("/dq")
+        client:click("CheckButton", "DPS")
+        client:click("Button", "Quests")
+        world:advance(1)
+        client.ns.QueueWindow.showTab("groups")
+        local groupRow = client:groupCard("Zone Group", "+3")
+        groupRow.scripts.OnMouseUp(groupRow, "RightButton")
+        client:click("Button", "Request to join")
+        world:advance(2)
+        assert.is_false(client.ns.QuestQueue.isQueued())
+        local accepted = false
+        local accept = client.env.AcceptGroup
+        client.env.AcceptGroup = function(...)
+            accepted = true
+            return accept(...)
+        end
+        client:invitedBy("Zone Group")
+        world:advance(1)
+        assert.is_true(accepted)
     end)
 
     it("joining, asks a listed group first and only then invites players itself", function()

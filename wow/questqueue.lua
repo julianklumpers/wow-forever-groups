@@ -134,12 +134,12 @@ function QuestQueue.members(roles)
     local members = { { name = ns.selfName, roles = roles, level = ns.Party.playerLevel() } }
     local state = ns.Party.state()
     if state == "member" or state == "raid" then
-        return nil, "only your party leader can queue the party"
+        return nil, ns.Locale.mark("only your party leader can queue the party")
     end
     if state == "leader" then
         local party = ns.Party.members()
         if not party then
-            return nil, "party member names are still loading; try again in a moment"
+            return nil, ns.Locale.mark("party member names are still loading; try again in a moment")
         end
         for _, member in ipairs(party) do
             members[#members + 1] = { name = member.name, roles = ns.PartyRoles.rolesOf(member), level = member.level }
@@ -215,10 +215,10 @@ end
 function QuestQueue.join(keys, members, joinedAt)
     local quests = engine()
     if not quests then
-        return false, "not connected to the channel yet, try again in a few seconds"
+        return false, ns.Locale.mark("not connected to the channel yet, try again in a few seconds")
     end
     if #keys == 0 then
-        return false, "choose at least one quest"
+        return false, ns.Locale.mark("choose at least one quest")
     end
     -- Building the group: the leader's size in the keys, their class wishes
     -- in the entry (wow/questcompose.lua).
@@ -228,7 +228,7 @@ function QuestQueue.join(keys, members, joinedAt)
     end
     keys = QuestQueue.keysFor(keys, #members)
     if #keys == 0 then
-        return false, "your party is already big enough for these quests"
+        return false, ns.Locale.mark("your party is already big enough for these quests")
     end
     quests:setLevels(ns.PartyLevels.wireText("quests"))
     quests:setCompose(builder and ns.QuestCompose.wireText() or nil)
@@ -287,6 +287,7 @@ function QuestQueue.restore(attempt)
     if not now or #now ~= #saved.members then
         return
     end
+    ns.QuestFinder.restore()
     local names = {}
     for _, member in ipairs(now) do
         names[member.name] = true
@@ -300,6 +301,10 @@ function QuestQueue.restore(attempt)
         QuestQueue.join(saved.keys, saved.members)
     elseif QuestQueue.join(saved.keys, saved.members, saved.joinedAt) then
         Log.info("Back in the questing queue; your place was kept.")
+    end
+    -- Invites still out from before the reload keep their places.
+    if engine().myEntry and ns.QuestFinder.pendingRoles() ~= "" then
+        QuestQueue.sync(engine().myEntry.members, engine().myEntry.dungeons)
     end
 end
 

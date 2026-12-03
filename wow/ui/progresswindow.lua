@@ -689,6 +689,10 @@ local function scope()
     if context and context.dungeon then
         return "group " .. tostring(context.dungeon) .. " " .. tostring(context.startedAt)
     end
+    local questing = ns.QuestGroup.isQuesting() and ns.QuestGroup.current()
+    if questing then
+        return "quests " .. tostring(questing.startedAt)
+    end
     local entry = ns.engine and ns.engine.myEntry
     return entry and ("search " .. tostring(entry.joinedAt)) or "none"
 end

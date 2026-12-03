@@ -247,6 +247,7 @@ local function inviteForDungeon(name, role, class, roles)
         ns.Filler.untrackInvite(name)
         return false
     end
+    ns.Filler.settle(dungeonId)
     -- Said once, and only once WoW confirms the invite went out (one it turns
     -- down, "Your party is full", is sent again later).
     known[name] = known[name] or { roles = roles or role, class = class }
@@ -458,6 +459,12 @@ function WhisperInvite.tick()
         asked, waiting, known = {}, {}, {}
         return
     end
+    WhisperInvite.inviteWaiting()
+end
+
+-- Runs before the filler invites from the listings too, so a place a
+-- whisperer was promised is not given to a listed player first.
+function WhisperInvite.inviteWaiting()
     if next(waiting) == nil then
         return
     end
@@ -466,7 +473,7 @@ function WhisperInvite.tick()
         if not goal or goal.invite ~= inviteForDungeon or goal.excluded[name] then
             waiting[name] = nil
         else
-            local role = pickRole(wait.roles, goal.needed, wait.class)
+            local role = pickRole(wait.roles, openFor(goal.needed, wait.class), wait.class)
             if role and ns.Filler.room() > 0 then
                 if not fits(role, wait.class) then
                     waiting[name] = nil

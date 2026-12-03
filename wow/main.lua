@@ -62,7 +62,7 @@ end
 -- members: the player first, then party members, each { name, roles, level }.
 function ns.join(members, dungeons, joinedAt)
     if not ns.engine then
-        return false, "not connected to the channel yet, try again in a few seconds"
+        return false, ns.Locale.mark("not connected to the channel yet, try again in a few seconds")
     end
     local engine = ns.engine
     dungeons = ns.GroupSize.apart(dungeons)

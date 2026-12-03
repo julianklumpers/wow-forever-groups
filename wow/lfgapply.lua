@@ -271,7 +271,7 @@ end
 -- A solo player in the queue who is not building a group yet. A player who
 -- would like to lead never asks other groups.
 function Apply.isSeeker()
-    if not ns.Features.apply() or ns.charDb.wantsLead then
+    if not ns.Features.apply() or ns.charDb.wantsLead or not ns.Messages.isOn("applyAsk") then
         return false
     end
     local entry = ns.engine and ns.engine.myEntry
@@ -363,10 +363,10 @@ function ask(pick)
         return
     end
     local text = askText(pick)
-    local ok, err = true, nil
-    if text then
-        ok, err = ns.Whispers.send(pick.leader, text)
+    if not text then
+        return
     end
+    local ok, err = ns.Whispers.send(pick.leader, text)
     if not ok then
         Log.debug("asking %s failed: %s", pick.leader, tostring(err))
         return
@@ -413,7 +413,7 @@ function Apply.tick()
     end
     seekingSince = seekingSince or GetServerTime()
     seekingStartedAt = seekingStartedAt or GetTime() - SEARCH_SLACK
-    if GetServerTime() - seekingSince >= WAIT_FOR_INVITE and not promised() then
+    if ns.Features.fill() and GetServerTime() - seekingSince >= WAIT_FOR_INVITE and not promised() then
         if askCount() > 0 then
             Log.detail("No invite from the groups you asked; building your own group now.")
         end

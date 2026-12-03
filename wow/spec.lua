@@ -354,7 +354,7 @@ function Spec.checkRoles(roles)
             return
         end
     end
-    Log.warn("You queue as %s, but most of your talents are in %s.", ns.Widgets.describeRoles(roles), spec.name)
+    Log.warn("You queue as %s, but most of your talents are in %s.", ns.Widgets.describeRoles(roles), ns.L[spec.name])
 end
 
 -- Party members with Forever Groups tell each other their points per tree

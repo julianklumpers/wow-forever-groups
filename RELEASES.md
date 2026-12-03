@@ -1,5 +1,16 @@
 # Release notes
 
+## Unreleased
+
+### Fixed
+
+- **Group Finder:** works also while WoW refuses the Forever Groups channel; before, Find group did nothing then.
+- **Battlegrounds:** a premade no longer gets stuck at 4 players, keeps filling after a /reload, and no longer makes
+  the game stutter with 15 places.
+- **Questing groups:** members see their group on the Quests tab, and a /reload no longer ends the search.
+- **Whispers:** a player promised a place gets it, for the right dungeon and a role their class plays.
+- **German, Spanish and Russian:** the dungeon you are in is recognised, and more messages are translated.
+
 ## 0.36.1 (2026-12-03)
 
 ### Fixed

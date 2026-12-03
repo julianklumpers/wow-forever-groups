@@ -241,17 +241,17 @@ end
 function W.collectMembers()
     local roles = W.selectedRoles()
     if not roles then
-        return nil, "Choose at least one role."
+        return nil, ns.Locale.mark("Choose at least one role.")
     end
     local members = { { name = ns.selfName, roles = roles, level = Party.playerLevel() } }
     local state = Party.state()
     if state == "member" or state == "raid" then
-        return nil, "Only your party leader can queue the party."
+        return nil, ns.Locale.mark("Only your party leader can queue the party.")
     end
     if state == "leader" then
         local party = Party.members()
         if not party then
-            return nil, "Party member names are still loading; try again in a moment."
+            return nil, ns.Locale.mark("Party member names are still loading; try again in a moment.")
         end
         for _, member in ipairs(party) do
             members[#members + 1] = { name = member.name, roles = ns.PartyRoles.rolesOf(member), level = member.level,

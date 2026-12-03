@@ -85,7 +85,10 @@ end
 function QuestWelcome.check()
     local state = ns.Party.state()
     if state == "solo" then
-        ns.charDb.questWelcomed = nil
+        -- While loading WoW may briefly report no group.
+        if ns.inWorld then
+            ns.charDb.questWelcomed = nil
+        end
         return
     end
     if state ~= "leader" or scheduled or #newcomers() == 0 or not questNow() then

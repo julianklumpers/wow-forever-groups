@@ -375,6 +375,38 @@ describe("the battleground queue after a /reload", function()
         assert.is_true(again:said("Back in the battleground queue; your place was kept"))
     end)
 
+    it("goes on filling a premade from the Group Finder", function()
+        local world = World.new()
+        for i = 1, 3 do
+            world:list("Bg Player" .. i, "D", 920, 22)
+        end
+        local client = world:addClient("Solo Player", { level = 25 })
+        world:advance(CONNECT)
+        client:slash("/dq")
+        client:click("Button", "Battlegrounds")
+        client:click("CheckButton", "DPS")
+        world:advance(1)
+        client:click("Button", "Lead")
+        client:click("Button", "CREATE GROUP")
+        world:advance(2)
+        for _, name in ipairs(client.invites) do
+            client:joins(name)
+        end
+        world:advance(5)
+        assert.are.equal(3, #client.invites)
+        local party = client.party
+        local again = world:addClient("Solo Player", { level = 25, saved = client:logout() })
+        again.party, again.isLeader, again.inGroup = party, true, true
+        world:advance(15)
+        assert.is_true(again.ns.BgFinder.isActive())
+        world:list("Late Dps", "D", 920, 22)
+        again.inClick, again.clickSearched = true, false
+        again.ns.LfgList.searchBattlegrounds()
+        again.inClick = false
+        world:advance(5)
+        assert.are.same({ "Late Dps" }, again.invites)
+    end)
+
     it("keeps the place over a second /reload before the channel is back", function()
         local world = World.new()
         local client = world:addClient("Solo Player", { level = 25 })

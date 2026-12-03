@@ -115,6 +115,29 @@ describe("the Forever Groups channel", function()
         assert.is_nil(client.ns.Comm.connection().detail:find("Group Finder", 1, true))
     end)
 
+    for _, code in ipairs({ "BANNED", "WRONG_PASSWORD", true }) do
+        it("still fills a group from the Group Finder while the channel refuses it (" .. tostring(code) .. ")",
+            function()
+                local world = World.new()
+                local tank = world:addClient("Tanky Mctank", { level = 20, beforeLogin = function(c)
+                    c.joinRefused = code
+                end })
+                for _, lister in ipairs({ { "Listed Heal", "H" }, { "Listed Dps", "D" }, { "Listed Dpstwo", "D" },
+                    { "Listed Dpsthree", "D" } }) do
+                    world:list(lister[1], lister[2], 799, 20, 300)
+                end
+                world:advance(40)
+                assert.are.equal("Tanky Mctank", tank.ns.selfName)
+                tank:slash("/dq")
+                tank:click("CheckButton", "Tank")
+                tank:click("Button", "None")
+                tank:click("CheckButton", "The Deadmines")
+                tank:click("Button", "FIND GROUP")
+                world:advance(5)
+                assert.is_true(#tank.invites > 0)
+            end)
+    end
+
     it("calls a join WoW never answers 'WoW did not answer'", function()
         local world = World.new()
         local client = world:addClient("Silent Player")
