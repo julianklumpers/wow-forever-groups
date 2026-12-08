@@ -41,6 +41,23 @@ describe("the raids", function()
         assert.is_nil(Raids.attunementProgress("hyjal", "Horde", isDone))
     end)
 
+    it("count each attunement step's quests done, all of a step done once its last quest is", function()
+        local done = { [4182] = true, [4183] = true }
+        local function isDone(quest)
+            return done[quest] == true
+        end
+        local progress = Raids.attunementProgress("onyxia", "Alliance", isDone, function(quest)
+            return quest == 4184
+        end)
+        assert.are.same({ 2, 0, 0, 0 }, progress.count)
+        assert.are.same({ quest = 4183, done = true, on = false }, progress.quests[1][2])
+        assert.are.same({ quest = 4184, done = false, on = true }, progress.quests[1][3])
+        done = { [4322] = true }
+        progress = Raids.attunementProgress("onyxia", "Alliance", isDone)
+        assert.are.same({ 0, 5, 0, 0 }, progress.count)
+        assert.is_true(progress.quests[2][1].done)
+    end)
+
     it("cut their picture to a card's shape from its middle", function()
         local file, crop = Raids.art("hyjal", 2.415)
         assert.are.equal(131847, file)
@@ -274,9 +291,21 @@ describe("the Raids tab", function()
         assert.is_false(W.ui.raidLoot.shown)
         assert.is_true(W.ui.raidDetail.attune.shown)
         client:click("Button", "Join")
+        assert.is_not_nil(client:findText("^0/7$"))
+        assert.is_not_nil(client:findText("^START$"))
+        assert.is_true(W.ui.raidDetail.attune.steps[1].list.shown)
+        assert.is_false(W.ui.raidDetail.attune.steps[2].list.shown)
+        client.completedQuests = { [4182] = true }
+        client.ns.Window.refresh()
+        assert.is_not_nil(client:findText("^1/7$"))
+        assert.is_not_nil(client:findText("^YOU ARE HERE$"))
+        assert.is_not_nil(client:findText("^Turned in$"))
+        assert.is_not_nil(client:findText("^Next$"))
         client.completedQuests = { [4182] = true, [4224] = true }
         client.ns.Window.refresh()
         assert.is_not_nil(client:findText("^Step 2 of 4$"))
+        assert.is_not_nil(client:findText("^7/7$"))
+        assert.is_true(W.ui.raidDetail.attune.steps[2].list.shown)
         assert.is_nil(client:findText("^Talk to Helendis Riverhorn$"))
         client.env.UnitFactionGroup = function()
             return "Horde"

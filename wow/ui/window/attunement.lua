@@ -11,8 +11,9 @@ local Raids = ns.Raids
 -- head with the amulet and how far the player is, for the player's own
 -- faction; where it starts (WoW's quest mark) with a waypoint to whoever starts it
 -- (until a quest of it is done or taken); then its steps on a line, each
--- with what to do and where, the one to do now in gold and those done
--- ticked; at the bottom what the amulet does.
+-- with how many of its quests are done, what to do and where, the one to do
+-- now in gold with its quests listed and those done ticked; at the bottom
+-- what the amulet does.
 local PAD = ns.DS.space.xl
 local MAX_STEPS = 5
 local MAX_PLACES = 2
@@ -22,6 +23,10 @@ local START_H = 92
 local MARK = 32
 local CHIP_H = 22
 local STEP_GAP = 16
+local MAX_QUESTS = 7
+local QUEST_ROW = 26
+local QUEST_ICON = 16
+local LIST_PAD = 8
 
 -- What each step asks, per faction, in the order of core/raids.lua.
 local STEPS = ns.Locale.mark({
@@ -139,6 +144,48 @@ local function buildAction(parent)
     return button
 end
 
+local function buildQuestRow(list)
+    local DS = ns.DS
+    local row = CreateFrame("Frame", nil, list)
+    row:SetHeight(QUEST_ROW)
+    row.ring = CreateFrame("Frame", nil, row)
+    row.ring:SetSize(QUEST_ICON, QUEST_ICON)
+    row.ring:SetPoint("LEFT", 0, 0)
+    DS:Box(row.ring, { "successDeep", 1 }, "success", QUEST_ICON / 2)
+    row.check = row.ring:CreateTexture(nil, "OVERLAY")
+    row.check:SetSize(10, 10)
+    row.check:SetPoint("CENTER")
+    row.check:SetTexture(DS.assets.checkMark)
+    row.check:SetVertexColor(DS:Color("successText"))
+    row.mark = DS:QuestMark(row)
+    row.mark:SetSize(QUEST_ICON, QUEST_ICON)
+    row.mark:SetPoint("LEFT", 0, 0)
+    row.state = DS:Text(row, "small", "")
+    row.state:SetPoint("RIGHT", 0, 0)
+    row.name = DS:Text(row, "small", "")
+    row.name:SetJustifyH("LEFT")
+    row.name:SetWordWrap(false)
+    row.name:SetPoint("LEFT", QUEST_ICON + DS.space.m, 0)
+    row.name:SetPoint("RIGHT", row.state, "LEFT", -DS.space.m, 0)
+    row.strike = row:CreateTexture(nil, "OVERLAY")
+    row.strike:SetHeight(1)
+    row.strike:SetColorTexture(DS:Color("textDim", 1))
+    row.strike:SetPoint("LEFT", row.name, "LEFT", 0, 0)
+    return row
+end
+
+local function buildQuestList(step)
+    local DS = ns.DS
+    local list = CreateFrame("Frame", nil, step)
+    DS:Box(list, "field", "line", "large")
+    list:SetPoint("TOPLEFT", step.about, "BOTTOMLEFT", 0, -DS.space.m)
+    list.rows = {}
+    for i = 1, MAX_QUESTS do
+        list.rows[i] = buildQuestRow(list)
+    end
+    return list
+end
+
 local function buildStep(parent)
     local DS = ns.DS
     local step = CreateFrame("Frame", nil, parent)
@@ -157,13 +204,17 @@ local function buildStep(parent)
     step.check:SetTexture(DS.assets.checkMark)
     step.title = DS:Text(step, "bodyBold", "")
     step.title:SetPoint("TOPLEFT", TEXT_X, -4)
+    step.count = DS:Text(step, "smallBold", "")
+    step.count:SetPoint("LEFT", step.title, "RIGHT", DS.space.m, 0)
     step.now = DS:Text(step, "tiny", "")
-    step.now:SetPoint("LEFT", step.title, "RIGHT", DS.space.m, 0)
+    step.now:SetPoint("LEFT", step.count, "RIGHT", DS.space.m, 0)
     DS:SetTextColor(step.now, "gold")
     step.about = DS:Text(step, "small", "")
     step.about:SetJustifyH("LEFT")
     step.about:SetWordWrap(true)
     step.about:SetPoint("TOPLEFT", step.title, "BOTTOMLEFT", 0, -DS.space.s)
+    step.above = step.about
+    step.list = buildQuestList(step)
     step.chips = {}
     for i = 1, MAX_PLACES do
         step.chips[i] = buildChip(step)
@@ -277,7 +328,7 @@ local function paintChips(step, places, elite)
                 chip:SetPoint("LEFT", previous, "RIGHT", DS.space.m, 0)
                 used = used + DS.space.m
             else
-                chip:SetPoint("TOPLEFT", step.about, "BOTTOMLEFT", 0, -DS.space.m)
+                chip:SetPoint("TOPLEFT", step.above, "BOTTOMLEFT", 0, -DS.space.m)
             end
             previous, used = chip, used + width
             if place.dungeon then
@@ -388,14 +439,61 @@ local function paintAction(step, def, done, previous, used, width)
     step.looking:SetPoint("LEFT", step.action, "RIGHT", DS.space.m, 0)
     local rows = CHIP_H
     if not previous then
-        step.action:SetPoint("TOPLEFT", step.about, "BOTTOMLEFT", 0, -DS.space.m)
+        step.action:SetPoint("TOPLEFT", step.above, "BOTTOMLEFT", 0, -DS.space.m)
     elseif used + DS.space.m + need <= width - TEXT_X then
         step.action:SetPoint("LEFT", previous, "RIGHT", DS.space.m, 0)
     else
-        step.action:SetPoint("TOPLEFT", step.about, "BOTTOMLEFT", 0, -DS.space.m - CHIP_H - DS.space.s)
+        step.action:SetPoint("TOPLEFT", step.above, "BOTTOMLEFT", 0, -DS.space.m - CHIP_H - DS.space.s)
         rows = 2 * CHIP_H + DS.space.s
     end
     return rows
+end
+
+-- The step's quests in a box, each turned in or not and the first not yet
+-- the next; returns the box's height, 0 when not shown.
+local function paintQuests(step, quests, shown, width)
+    local DS = ns.DS
+    local list = step.list
+    list:SetShown(shown and #quests > 0)
+    if not list:IsShown() then
+        return 0
+    end
+    list:SetWidth(width)
+    local nextQuest
+    for _, state in ipairs(quests) do
+        if not state.done then
+            nextQuest = state
+            break
+        end
+    end
+    local y = -LIST_PAD
+    for i, row in ipairs(list.rows) do
+        local state = quests[i]
+        row:SetShown(state ~= nil)
+        if state then
+            local now = state == nextQuest
+            row:ClearAllPoints()
+            row:SetPoint("TOPLEFT", LIST_PAD + 4, y)
+            row:SetPoint("TOPRIGHT", -LIST_PAD - 4, y)
+            row.ring:SetShown(state.done)
+            row.mark:SetShown(not state.done)
+            DS:SetQuestMark(row.mark, state.on and "log" or "get")
+            row.mark:SetAlpha((now or state.on) and 1 or 0.35)
+            row.name:SetFontObject(DS:GetFont(now and "smallBold" or "small"))
+            row.name:SetText(ns.RaidFinder.questName(state.quest))
+            DS:SetTextColor(row.name, state.done and "textDim" or now and "gold" or state.on and "text"
+                or "textMuted")
+            row.strike:SetShown(state.done)
+            row.strike:SetWidth(tonumber(row.name:GetStringWidth()) or 0)
+            row.state:SetFontObject(DS:GetFont(now and "smallBold" or "small"))
+            row.state:SetText(state.done and L["Turned in"] or now and L["Next"] or "")
+            DS:SetTextColor(row.state, state.done and "successText" or "gold")
+            y = y - QUEST_ROW
+        end
+    end
+    local height = math.min(#quests, MAX_QUESTS) * QUEST_ROW + 2 * LIST_PAD
+    list:SetHeight(height)
+    return height
 end
 
 -- One step at y (from the box's top); returns its height.
@@ -414,14 +512,23 @@ local function paintStep(step, i, def, progress, width, y)
     step.check:SetVertexColor(DS:Color("successText"))
     step.title:SetText(ns.RaidFinder.questName(def.title, true))
     DS:SetTextColor(step.title, now and "gold" or done and "textMuted" or "text")
-    step.now:SetShown(now and not progress.started)
-    step.now:SetText(ns.Locale.upper(L["Start"]))
+    local total = #(def.quests or {})
+    step.count:SetText(string.format("%d/%d", (progress.count or {})[i] or 0, total))
+    step.count:SetShown(total > 0)
+    DS:SetTextColor(step.count, now and "gold" or "textMuted")
+    step.now:SetShown(now)
+    step.now:SetText(ns.Locale.upper(progress.started and L["You are here"] or L["Start"]))
     local steps = STEPS[faction()] or {}
     step.about:SetText(steps[i] and L[steps[i]] or "")
     step.about:SetWidth(width - TEXT_X)
+    local listHeight = paintQuests(step, (progress.quests or {})[i] or {}, now, width - TEXT_X)
+    step.above = listHeight > 0 and step.list or step.about
     local previous, used = paintChips(step, def.places or {}, def.elite)
     local rows = paintAction(step, def, done, previous, used, width)
     local height = 4 + 16 + DS.space.s + (tonumber(step.about:GetStringHeight()) or 14)
+    if listHeight > 0 then
+        height = height + DS.space.m + listHeight
+    end
     if rows > 0 then
         height = height + DS.space.m + rows
     end

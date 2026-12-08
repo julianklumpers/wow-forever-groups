@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added: Onyxia's attunement shows how far you are within each step: "2/7" after each step's name, and under the
+  step you're on its quests one by one, those turned in ticked and struck through and the next one in gold ("You are
+  here" on that step). All quests of the chain have their English name until WoW gives the player's own.
 - Changed: Battlegrounds is out of beta (no badge or beta tooltip on its tab); the Raids tab now carries the
   orange "Beta" badge instead of the green "New" one.
 - Fixed: after a quick switch between tabs, Who is looking on the Dungeons tab could stay empty with "0:00 ago" until Refresh. A search sent while another is unanswered ends that one, and WoW answers the ended one at once with nothing (debug log 2026-12-08); that empty answer was taken for the new search's, which emptied the searched dungeons' listings, and the real answer that followed was only merged in, without new leaders. An empty answer within 0.15 s of a search sent while another was out is now the ended searches' (ours go again on the next input) and the new search waits for its own (`LfgList.refresh`, `ENDED_ANSWER`). The test world answers such a search the same way; two tests that had both searches answered were changed to it.

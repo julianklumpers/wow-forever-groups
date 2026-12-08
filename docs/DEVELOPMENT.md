@@ -655,7 +655,10 @@ card's width / height); the row itself stays the line that chooses. Inside, each
 a line on top (`W.newRaidPart`): that it opens on 9 December while the Group Finder does not list it, leading the
 plan and loot rules, then the bosses, attunement or key and the entrance (Waypoint where known). While the
 player still needs the raid's attunement (`W.raidAttuning`), joining or leading, the row folds open to the
-attunement alone.
+attunement alone. `Raids.attunementProgress` reads each quest of the chain (`quests[step]`: done, in the log;
+all done once the step's last quest is) and counts them per step (`count`); the attunement shows "done/total" after
+each step's title and the current step's quests in a box (`step.list`, `paintQuests`: turned in, the first not
+done as Next, the rest dimmed).
 
 Upper Blackrock Spire (`ubrs`) is a raid WoW keeps among the dungeons (`dungeon = "29"`, its activity 837 fixed in
 `lfg`, `Raids.byDungeon`): never matched among the raid activities (`Raids.match`), left out of the raid search, and

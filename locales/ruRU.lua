@@ -897,6 +897,7 @@ ns.Locale.add({ "ruRU" }, {
     ["Kill General Drakkisath in Upper Blackrock Spire and take his blood to Haleh at Mazthoril in Winterspring for the Drakefire Amulet."] = "Убейте генерала Драккисата в Верхней части пика Черной горы и отнесите его кровь Халех в Мазторил в Зимних Ключах за амулет Драконьего Огня.",
     ["Marshal Maxwell sends you into Blackrock Depths: Abandoned Hope, A Shred of Hope and Jail Break! Get Windsor's notes from Argelmach and Angerforge and help him escape."] = "Маршал Максвелл отправляет вас в Глубины Черной горы: Abandoned Hope, A Shred of Hope и Jail Break! Заберите записи Виндзора у Аргелмаха и Гневной Кузни и помогите ему бежать.",
     ["Start"] = "Начало",
+    ["You are here"] = "Вы здесь",
     ["Start here"] = "Начните здесь",
     ["Stormwind Rendezvous at the city gate, then The Great Masquerade with Reginald Windsor up to the keep and The Dragon's Eye from Highlord Bolvar Fordragon."] = "Stormwind Rendezvous у городских ворот, затем The Great Masquerade с Реджинальдом Виндзором до крепости и The Dragon's Eye от верховного лорда Болвара Фордрагона.",
     ["Talk to %s"] = "Поговорите с %s",

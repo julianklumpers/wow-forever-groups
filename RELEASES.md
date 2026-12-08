@@ -8,8 +8,8 @@
   size. Pick a raid and your role, and Find group gets you into a raid group. Upper Blackrock Spire moved here from
   the Dungeons tab and works right away. Leading? Plan your tanks, healers and DPS (or classes) and Create group
   invites players who fit. The other raids work from 9 December, when they open. Not attuned for Onyxia yet?
-  The tab walks you through the quest chain to the Drakefire Amulet, step by step, with a button per step that
-  finds a group for its dungeon or elite quests at once.
+  The tab walks you through the quest chain to the Drakefire Amulet, step by step and quest by quest (what you
+  turned in is ticked off), with a button per step that finds a group for its dungeon or elite quests at once.
 - **Dungeons tab:** a new look in line with the Raids tab: a card per dungeon with its picture, how its level suits
   you and a button that folds its quests open.
 - **In the raid:** the Raids tab shows your raid's bosses, groups and loot. The leader hands out the loot by the
