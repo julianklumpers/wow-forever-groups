@@ -286,6 +286,16 @@ function W.goOnToRaid(id)
     if not id then
         return
     end
+    local raid = ns.Raids.byDungeon[id]
+    if raid then
+        ns.Run.endFollowing()
+        ns.charDb.raid = raid.id
+        W.openTab("raids")
+        if ui.join:IsEnabled() then
+            ns.Window.onJoinClicked()
+        end
+        return
+    end
     ns.Run.endFollowing()
     W.keepDungeons({ [id] = true })
     ns.Window.startFill()
@@ -701,14 +711,16 @@ local function leftByPlace(places, leavers)
 end
 
 -- An open place someone left: the class choices for it (a dropdown while
--- not searching) and who left it under them.
-local function paintLeftPlace(card, row, leaver, width, searching)
+-- not searching) and who left it under them. neverFull: the group went in
+-- before it was full, so nobody left it.
+local function paintLeftPlace(card, row, leaver, width, searching, neverFull)
     local classes = row.classes or {}
     card.wishSlot = row.wishSlot
     local editable = row.wishSlot ~= nil and not searching
     local look = { role = card.role, kind = "left", classes = classes, plus = #classes == 0 and editable,
         arrow = editable, sub = Widgets.roleName(card.role),
-        statusRoom = rowStatusRoom, status = { text = L["Left the group"], color = "danger" },
+        statusRoom = rowStatusRoom,
+        status = not (neverFull and not leaver) and { text = L["Left the group"], color = "danger" } or nil,
         notes = leaver and { { text = string.format(L["%s left"], leaver.name) } } or nil }
     if #classes == 0 then
         look.title, look.titleColor = L["Any class"], "textMuted"
@@ -730,8 +742,9 @@ function W.groupPanelTexts(seek, joinedAt)
     local texts = TEXTS[seek.kind]
     local replacing = seek.kind == "replacing"
     if replacing and seek.searching then
-        texts = { title = texts.title, state = REPLACING_SEARCH.state, line = REPLACING_SEARCH.line,
-            look = REPLACING_SEARCH.look }
+        -- Nobody left a group that went in before it was full: no replacements.
+        texts = { title = texts.title, state = not seek.neverFull and REPLACING_SEARCH.state or nil,
+            line = REPLACING_SEARCH.line, look = REPLACING_SEARCH.look }
     elseif seek.kind == "party" and seek.queued then
         -- The party's leader searches with Forever Groups.
         local proposal = seek.queued.phase == "proposal"
@@ -824,7 +837,8 @@ function W.layoutGroupPanel(y, seek, joinedAt)
             card.wishSlot = nil
             local cardHeight
             if replacing and not place.name then
-                cardHeight = paintLeftPlace(card, wishRows[i] or {}, leftBy[i], column.width, seek.searching)
+                cardHeight = paintLeftPlace(card, wishRows[i] or {}, leftBy[i], column.width, seek.searching,
+                    seek.neverFull)
             else
                 W.closeClassCard(card)
                 if place.name and place.invited then

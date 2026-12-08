@@ -73,7 +73,10 @@ local function memberQuest(member, questId)
     if unitOnQuest(member.unit, questId) then
         return { done = 0, total = 0 }
     end
-    return call(UnitIsVisible, member.unit) == true and false or nil
+    if call(UnitIsVisible, member.unit) == true then
+        return false
+    end
+    return nil
 end
 
 -- The places: the player first, then the party, then the open ones up to
@@ -195,7 +198,7 @@ function W.layoutQuestPanel(y, group)
     y = y - 31
 
     local zone = entry and entry.zone
-    local columns = W.columns(#panel.cards, CARD_GAP)
+    local columns = W.columns(W.PLACES_PER_ROW, CARD_GAP)
     local height = 0
     for i, card in ipairs(panel.cards) do
         W.closeClassCard(card)

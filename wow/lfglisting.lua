@@ -68,10 +68,22 @@ local function wantsDungeonListing()
     return ns.Filler.stillNeeded() ~= "" and not (view and view.complete)
 end
 
+-- Leading a raid group past five, the player leads a raid (WoW's).
+local function leadsRaid(state)
+    return state == "raid" and UnitIsGroupLeader("player") and ns.RaidFinder.isLeading()
+end
+
 -- { ids, name } of what to list, or nil.
 local function wanted()
     local state = ns.Party.state()
-    if not ns.Features.listing() or failures >= MAX_FAILURES or (state ~= "solo" and state ~= "leader") then
+    if not ns.Features.listing() or failures >= MAX_FAILURES then
+        return nil
+    end
+    if leadsRaid(state) then
+        local raid = ns.RaidFinder.listing()
+        return raid and { ids = { raid.activity }, name = raid.name, key = "raid:" .. raid.activity } or nil
+    end
+    if state ~= "solo" and state ~= "leader" then
         return nil
     end
     if wantsDungeonListing() then
@@ -82,6 +94,10 @@ local function wanted()
     local quest = ns.QuestFinder.listing()
     if quest then
         return { ids = { quest.activity }, name = quest.name, key = "quest:" .. quest.activity }
+    end
+    local raid = ns.RaidFinder.listing()
+    if raid then
+        return { ids = { raid.activity }, name = raid.name, key = "raid:" .. raid.activity }
     end
     return nil
 end
@@ -131,7 +147,8 @@ function Listing.tick()
         adoptFrom = adoptFrom or GetTime()
         local saved = ns.charDb.listing
         local state = ns.Party.state()
-        if not saved or type(saved.key) ~= "string" or (state ~= "solo" and state ~= "leader") then
+        if not saved or type(saved.key) ~= "string"
+            or (state ~= "solo" and state ~= "leader" and not leadsRaid(state)) then
             adopted = true
             remember(nil)
         elseif isListed() then
@@ -218,7 +235,45 @@ local function checkQuestApplicants()
     end
 end
 
+-- Applicants to a raid leader's listing: each one who fits a free place of
+-- the plan (RaidFinder.takeApplicant) is invited.
+local function checkRaidApplicants()
+    local ok, ids = call("GetApplicants")
+    if not ok or type(ids) ~= "table" then
+        return
+    end
+    for _, id in ipairs(ids) do
+        local infoOk, info = call("GetApplicantInfo", id)
+        local member = applicantMember(id)
+        local readable = infoOk and type(info) == "table" and not ns.isSecret(info.applicationStatus)
+            and not ns.isSecret(info.numMembers) and member and not ns.isSecret(member.name)
+        if readable and info.applicationStatus == "applied" and (info.numMembers or 1) == 1 and not handled[id]
+            and type(member.name) == "string" then
+            local class = not ns.isSecret(member.class) and member.class or nil
+            local roles = (member.tank and "T" or "") .. (member.healer and "H" or "") .. (member.damage and "D" or "")
+            if type(class) == "string" then
+                roles = ns.Classes.filter(roles, class) or ""
+            end
+            local role = ns.RaidFinder.takeApplicant({ name = member.name, roles = roles, classToken = class })
+            if role then
+                handled[id] = true
+                local name, roleName = member.name, ns.Widgets.roleName(role)
+                Input.queue("applicant:" .. id, "invite applicant " .. name, function()
+                    C_LFGList.InviteApplicant(id)
+                    Log.info("Invited %s, who applied to your raid, as %s.", name, roleName)
+                end)
+            end
+        end
+    end
+end
+
 function Listing.checkApplicants()
+    if ours and string.find(listedKey or "", "^raid:") then
+        if ns.RaidFinder.isLeading() then
+            checkRaidApplicants()
+        end
+        return
+    end
     if ours and string.find(listedKey or "", "^quest:") then
         if ns.Features.fill() then
             checkQuestApplicants()

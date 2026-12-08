@@ -298,22 +298,30 @@ function DS:Round(frame, fill, fillAlpha, edge, edgeAlpha, radius)
     if front.EnableMouse then
         front:EnableMouse(false)
     end
+    -- With WoW's UI scale below 1 a line of 1 is less than a screen pixel and
+    -- shows or vanishes by where it falls: at least one pixel (PixelUtil).
+    local function thin(texture, set)
+        local pixel = PixelUtil and PixelUtil["Set" .. set]
+        if not (pixel and pcall(pixel, texture, 1, 1)) then
+            texture["Set" .. set](texture, 1)
+        end
+    end
     local top = piece(front, lines, "OVERLAY", 7)
     top:SetPoint("TOPLEFT", r, 0)
     top:SetPoint("TOPRIGHT", -r, 0)
-    top:SetHeight(1)
+    thin(top, "Height")
     local bottom = piece(front, lines, "OVERLAY", 7)
     bottom:SetPoint("BOTTOMLEFT", r, 0)
     bottom:SetPoint("BOTTOMRIGHT", -r, 0)
-    bottom:SetHeight(1)
+    thin(bottom, "Height")
     local left = piece(front, lines, "OVERLAY", 7)
     left:SetPoint("TOPLEFT", 0, -r)
     left:SetPoint("BOTTOMLEFT", 0, r)
-    left:SetWidth(1)
+    thin(left, "Width")
     local right = piece(front, lines, "OVERLAY", 7)
     right:SetPoint("TOPRIGHT", 0, -r)
     right:SetPoint("BOTTOMRIGHT", 0, r)
-    right:SetWidth(1)
+    thin(right, "Width")
     local fillCorners, ringCorners = {}, {}
     for _, corner in ipairs(CORNERS) do
         local disc = piece(frame, fills, "BACKGROUND", -8)
@@ -625,6 +633,21 @@ function DS:RoundMask(frame, texture, area)
     mask:SetAllPoints(area or texture)
     texture:AddMaskTexture(mask)
     return mask
+end
+
+-- The part of a picture (area { left, right, top, bottom } in its file,
+-- aspect: its own width / height) that fills a place of width / height
+-- wanted from its middle: left, right, top, bottom.
+function DS:CoverCrop(area, aspect, wanted)
+    local l, r, t, b = area[1], area[2], area[3], area[4]
+    if wanted >= aspect then
+        local part = (b - t) * aspect / wanted
+        t = t + ((b - t) - part) / 2
+        return l, r, t, t + part
+    end
+    local part = (r - l) * wanted / aspect
+    l = l + ((r - l) - part) / 2
+    return l, l + part, t, b
 end
 
 -- A picture cut to a box with round corners (WoW has no rounded mask): a

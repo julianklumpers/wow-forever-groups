@@ -12,33 +12,36 @@ W.MAX_OTHER_QUESTS = 8
 
 -- The Quests tab: the group and elite quests in the quest log, as the
 -- design lists them in the middle column, like the Dungeons tab's list: a
--- title with how many are ticked, All / None and a search box, column
--- titles, then a row per quest (tick, the arrow that folds its objectives
+-- title with how many are chosen, a search box, column titles, then a row
+-- per quest (a round choice, one quest at a time, the arrow that folds its objectives
 -- open, title with its tag, zone and progress, level, group size, groups,
 -- who looks).
--- The columns by proportion as in the dungeon list, the level narrower (a
--- quest has one level, a dungeon a range), so the title has more room.
-local COLUMN_SHARES = { looking = 0.22, groups = 0.13, quests = 0.14, level = 0.07 }
-local COLUMN_X = {}
-do
-    local right = W.ROW_W - 8
-    for _, name in ipairs({ "looking", "groups", "quests", "level" }) do
-        COLUMN_X[name] = right - math.floor(W.ROW_W * COLUMN_SHARES[name])
-        right = COLUMN_X[name]
-    end
+-- A quest's card as a dungeon's (dungeonlist.lua): the choice CARD_X in,
+-- on the first line the quest mark and title with its tag, on the second
+-- its level, zone and progress; then the group size, the groups that need
+-- the player, who looks and the fold button, right to left from the card's
+-- right edge as on a dungeon card.
+local CARD_X = W.DUNGEON_CELL_X
+local CARD_ROW = W.ROW_H
+local CELL_Y = (CARD_ROW - W.CELL_SIZE) / 2
+local MARK_X = W.NAME_LEFT
+local TITLE_X = MARK_X + ns.DS.size.questMark + 7
+local FOLD_X = W.ROW_W - ns.DS.space.l - W.FOLD_BOX
+local COUNTS_W = 3 * 36 - 8
+local COUNTS_X = FOLD_X - ns.DS.space.xl - COUNTS_W
+local GROUPS_X = COUNTS_X - 120
+local PLAYERS_X = GROUPS_X - 110
+local function inCard(x)
+    return x - CARD_X
 end
-local inCell = W.inCell
--- The quest mark at the name's place, the title right after it.
-local MARK_X = W.NAME_X
-local TITLE_X = W.NAME_X + ns.DS.size.questMark + 7
 -- The folded-open part under a quest: its objectives, then its zone with
 -- Waypoint and Share quest.
 -- The design's padding of a folded-open dungeon or quest: 2 16 12 46.
 local BLOCK_LEFT = 46
-local BLOCK_X = BLOCK_LEFT - W.CELL_X
+local BLOCK_X = BLOCK_LEFT - CARD_X
 local BLOCK_WIDTH = W.ROW_W - BLOCK_LEFT - 16
--- A quest's row: the design's taller row of the quests list.
-local QUEST_ROW = ns.DS.size.rowTall
+local RADIO = 17
+local RADIO_DOT = 9
 local OBJECTIVE_LINE = 28
 local FOOT_LINE = 36
 local BLOCK_PAD = 7
@@ -74,37 +77,24 @@ local function addObjectives(questID)
     end
 end
 
-function W.questUnticked()
-    ns.charDb.questUnticked = ns.charDb.questUnticked or {}
-    return ns.charDb.questUnticked
+-- The one quest chosen in the Quests tab, kept by quest id: the key's
+-- group size follows what others queue with (W.otherQuests), so it can
+-- change while the choice stays.
+function W.isQuestChosen(quest)
+    return quest ~= nil and quest.questID ~= nil and tostring(quest.questID) == ns.charDb.questChosen
 end
 
--- A quest not in the quest log is ticked only when the player ticks it.
-function W.questOtherTicked()
-    ns.charDb.questOtherTicked = ns.charDb.questOtherTicked or {}
-    return ns.charDb.questOtherTicked
+-- Chooses the quest, the one chosen before let go; on false lets it go.
+function W.chooseQuest(quest, on)
+    if on and quest and quest.questID then
+        ns.charDb.questChosen = tostring(quest.questID)
+    elseif W.isQuestChosen(quest) then
+        ns.charDb.questChosen = nil
+    end
 end
 
--- Kept by quest id: the key's group size follows what others queue with
--- (W.otherQuests), so it can change while the tick stays. A tick saved
--- under the old key still counts.
-function W.isOtherTicked(quest)
-    local ticked = W.questOtherTicked()
-    return ticked[tostring(quest.questID)] == true or ticked[quest.key] == true
-end
-
-function W.setOtherTicked(quest, on)
-    local ticked = W.questOtherTicked()
-    ticked[quest.key] = nil
-    ticked[tostring(quest.questID)] = on and true or nil
-end
-
--- The group and elite quests not in the quest log, for "Not in your quest
--- log": near the player's level (core/groupquests.lua), those others wait
--- for first, then the nearest in level. Each under the key others queue it
--- with, else its own group size.
-function W.otherQuests()
-    local player = ns.QuestPrep.player()
+-- The group size others queue each quest with, by quest id.
+local function queuedSizes()
     local sizes = {}
     local quests = ns.questEngine
     for _, entry in ipairs(quests and quests.queue:list() or {}) do
@@ -115,6 +105,17 @@ function W.otherQuests()
             end
         end
     end
+    return sizes
+end
+
+-- The group and elite quests not in the quest log, for "Not in your quest
+-- log": near the player's level (core/groupquests.lua), those others wait
+-- for first, then the nearest in level. Choosing one leaves the order as it
+-- is; a chosen one the list would cut off takes the last place. Each under
+-- the key others queue it with, else its own group size.
+function W.otherQuests()
+    local player = ns.QuestPrep.player()
+    local sizes = queuedSizes()
     local list = {}
     for _, known in ipairs(ns.GroupQuests.nearby(player)) do
         local quest = ns.Quests.fromData(known, sizes[tostring(known.id)])
@@ -131,31 +132,59 @@ function W.otherQuests()
         end
         return a.questID < b.questID
     end)
+    local chosen
+    for i = W.MAX_OTHER_QUESTS + 1, #list do
+        chosen = chosen or (W.isQuestChosen(list[i]) and list[i])
+    end
     for i = #list, W.MAX_OTHER_QUESTS + 1, -1 do
         list[i] = nil
+    end
+    if chosen then
+        list[#list] = chosen
     end
     return list
 end
 
--- The quest keys ticked in the Quests tab; every group quest in the log is
--- ticked until the player unticks it, one not in the log once ticked.
--- Only the quests the tab has rows for, so nothing is queued that the
--- player cannot see or untick.
-function W.tickedQuestKeys()
-    local keys = {}
+-- Of these quest ids, the quests the tab can queue: rows of the quest log's,
+-- else near the player's level in the group quest data.
+function W.questsOf(ids)
+    local wanted = {}
+    for _, id in ipairs(ids) do
+        wanted[tostring(id)] = true
+    end
+    local list = {}
     for i, quest in ipairs(ns.Quests.groupQuests()) do
-        if i <= MAX_QUEST_ROWS and not W.questUnticked()[quest.key] then
-            keys[#keys + 1] = quest.key
+        if i <= MAX_QUEST_ROWS and wanted[tostring(quest.questID)] then
+            list[#list + 1] = quest
+            wanted[tostring(quest.questID)] = nil
         end
     end
-    if next(W.questOtherTicked()) then
+    local sizes = queuedSizes()
+    for _, known in ipairs(ns.GroupQuests.nearby(ns.QuestPrep.player())) do
+        if wanted[tostring(known.id)] then
+            list[#list + 1] = ns.Quests.fromData(known, sizes[tostring(known.id)])
+        end
+    end
+    return list
+end
+
+-- The quest keys the Quests tab queues: the chosen quest's, or none. Only
+-- a quest the tab has a row for, so nothing is queued that the player
+-- cannot see or let go.
+function W.tickedQuestKeys()
+    for i, quest in ipairs(ns.Quests.groupQuests()) do
+        if i <= MAX_QUEST_ROWS and W.isQuestChosen(quest) then
+            return { quest.key }
+        end
+    end
+    if ns.charDb.questChosen then
         for _, quest in ipairs(W.otherQuests()) do
-            if W.isOtherTicked(quest) then
-                keys[#keys + 1] = quest.key
+            if W.isQuestChosen(quest) then
+                return { quest.key }
             end
         end
     end
-    return keys
+    return {}
 end
 
 local function openSet()
@@ -197,14 +226,10 @@ local function shownOthers()
     return list
 end
 
--- "Not in your quest log" folded open: as the player left it, else open
--- when the quest log has no group quests.
+-- "Not in your quest log" folded open: as the player left it, else folded
+-- in.
 local function othersOpen()
-    local open = ns.charDb.questOthersOpen
-    if open == nil then
-        return #ns.Quests.groupQuests() == 0
-    end
-    return open
+    return ns.charDb.questOthersOpen == true
 end
 
 -- An objective as the row shows it: WoW's words without their count, and
@@ -244,14 +269,6 @@ local function progressOf(quest)
     return DS:Colored("goldSoft", string.format(L["%d of %d done"], done, total))
 end
 
-function W.hideQuestBlocks()
-    for _, cell in ipairs(questRows) do
-        if cell.block then
-            cell.block:Hide()
-        end
-    end
-end
-
 -- keepCompose: the tab lays itself out again; hiding the places would close
 -- an open class menu after every tick.
 function W.hideQuestWidgets(keepCompose)
@@ -277,7 +294,7 @@ end
 -- Sets the title, its width kept to what is left before the level column,
 -- and the tag pill right after it.
 local function paintTitle(cell, quest)
-    local room = COLUMN_X.level - TITLE_X - 12
+    local room = PLAYERS_X - TITLE_X - ns.DS.space.l
     local tag = quest.label and ns.Locale.upper(L[quest.label]) or ""
     cell.tag:SetShown(tag ~= "")
     if tag ~= "" then
@@ -297,12 +314,7 @@ local function paintCell(cell, quest, locked)
     cell.questID = quest.questID
     cell.zoneName = quest.zone
     cell.waitingCount = ns.QuestQueue.waitingFor(key)
-    local checked
-    if quest.notInLog then
-        checked = W.isOtherTicked(quest)
-    else
-        checked = not W.questUnticked()[key]
-    end
+    local checked = W.isQuestChosen(quest)
     cell:SetEnabled(not locked)
     cell.checkBox:SetDesaturated(locked == true)
     cell.mark:SetDesaturated(locked == true)
@@ -310,16 +322,21 @@ local function paintCell(cell, quest, locked)
     cell.mark:SetAlpha(locked and 0.6 or 1)
     paintTitle(cell, quest)
     DS:SetTextColor(cell.label, checked and "gold" or "text")
+    cell.card.box:SetEdge(checked and "gold" or "line")
+    cell.card.box:SetSurface(checked and "open" or "band")
     local progress = not quest.notInLog and quest.questID and ns.QuestGroup.progressOf(quest.questID)
     DS:SetQuestMark(cell.questMark, not progress and "get" or progress.complete and "complete" or "log")
-    local where = quest.zone and (quest.zone .. "   ") or ""
+    local where = quest.zone and (quest.zone .. "  ·  ") or ""
     cell.detail:SetText(where .. (quest.notInLog and DS:Colored("textDim", L["Not in your log"]) or progressOf(quest)))
     local level = quest.level
     cell.level:SetShown(level ~= nil)
-    cell.noLevel:SetShown(level == nil)
+    cell.detail:ClearAllPoints()
     if level then
         cell.level:SetStyle(DS:QuestLevelColorName(ns.Party.playerLevel() or 1, level))
         cell.level:SetText(tostring(level))
+        cell.detail:SetPoint("LEFT", cell.level, "RIGHT", DS.space.m, 0)
+    else
+        cell.detail:SetPoint("TOPLEFT", cell, "LEFT", inCard(MARK_X), -5)
     end
     cell.players:SetText(string.format(L["%d players"], size or 0))
     local wanted = { [key] = true }
@@ -454,7 +471,7 @@ local function layoutBlock(cell, y)
     local height = BLOCK_PAD + shown * OBJECTIVE_LINE + FOOT_LINE + BLOCK_PAD
     block:SetHeight(height)
     block:ClearAllPoints()
-    block:SetPoint("TOPLEFT", cell, "TOPLEFT", BLOCK_X, -(QUEST_ROW + W.CELL_SIZE) / 2)
+    block:SetPoint("TOPLEFT", cell, "TOPLEFT", BLOCK_X, -(CARD_ROW + W.CELL_SIZE) / 2)
     block:Show()
     return y - height
 end
@@ -466,13 +483,11 @@ local function placeRows(rows, quests, y, locked)
         local quest = quests[i]
         if quest then
             paintCell(cell, quest, locked)
-            W.placeInList(cell, W.ROW_X + W.CELL_X, y - (QUEST_ROW - W.CELL_SIZE) / 2)
+            W.placeInList(cell, W.ROW_X + CARD_X, y - CELL_Y)
             cell:Show()
-            local below = layoutBlock(cell, y - QUEST_ROW)
-            local open = below ~= y - QUEST_ROW
-            cell.panel:SetShown(open)
-            cell.panel:SetHeight(y - below)
-            y = below - W.ROW_GAP
+            local below = layoutBlock(cell, y - CARD_ROW)
+            cell.card:SetHeight(y - below)
+            y = below - W.CARD_GAP
         else
             cell.quest = nil
             cell:Hide()
@@ -492,8 +507,6 @@ local function layoutList(y, locked)
     local quests = shownQuests()
     local total = #ns.Quests.groupQuests()
     ui.questHeader.subtitle:SetText(string.format(L["%d selected"], #W.tickedQuestKeys()))
-    Widgets.setEnabled(ui.questTools.all, not locked and total > 0)
-    Widgets.setEnabled(ui.questTools.none, not locked and total > 0)
     for _, widget in ipairs({ ui.questHeader, ui.questTools, ui.questBand }) do
         widget:Show()
     end
@@ -520,16 +533,17 @@ local function layoutList(y, locked)
     ui.questOthers:SetShown(#others > 0)
     if #others > 0 then
         local open = othersOpen()
-        ui.questOthers:SetCount(#others)
+        ui.questOthers.count:SetText(ns.Locale.count(#others, "%d quest", "%d quests"))
         ui.questOthers:SetExpanded(open)
-        W.placeInList(ui.questOthers, W.ROW_X, y - 2)
-        y = y - 44
-        -- Folded in, the ticked ones stay, as the other dungeons do.
+        y = y - ns.DS.space.m
+        W.placeInList(ui.questOthers, W.ROW_X, y)
+        y = y - W.FOLD_BAND_H - W.CARD_GAP
+        -- Folded in, the chosen one stays, as the other dungeons do.
         local shown = others
         if not open then
             shown = {}
             for _, quest in ipairs(others) do
-                if W.isOtherTicked(quest) then
+                if W.isQuestChosen(quest) then
                     shown[#shown + 1] = quest
                 end
             end
@@ -598,7 +612,8 @@ function W.refreshQuestsTab(y, state)
     local queued = entry ~= nil
     local setup = not queued and (state == "solo" or state == "leader")
     local ticked = #W.tickedQuestKeys()
-    local ready = queued or (W.selectedRoles() ~= nil and ticked > 0)
+    local noteLacking = not queued and ticked > 0 and W.noteLacksQuest()
+    local ready = queued or (W.selectedRoles() ~= nil and ticked > 0 and not noteLacking)
     local leading = W.wantsLead("quests") and state == "solo" or state == "leader"
     if ns.QuestGroup.isQuesting() and not queued then
         local _, found, total = W.questGroupPlaces(ns.QuestGroup.current())
@@ -640,7 +655,8 @@ function W.refreshQuestsTab(y, state)
             "%d groups in your selection need you"))
         DS:SetTextColor(ui.ready, "goldSoft")
     else
-        ui.ready:SetText(L["Choose a role and at least one quest."])
+        ui.ready:SetText(noteLacking and W.selectedRoles() and L["Type your quest in the note first."]
+            or L["Choose a role and a quest."])
         DS:SetTextColor(ui.ready, "textMuted")
     end
     ui.ready:SetShown(setup and (needing > 0 or not ready) and (ui.hint:GetText() or "") == "")
@@ -662,6 +678,10 @@ function W.onQuestJoinClicked()
         W.setHint("Choose a role first.")
         return
     end
+    if W.noteLacksQuest() then
+        W.setHint("Type your quest in the note first.")
+        return
+    end
     local members, membersErr = ns.QuestQueue.members(roles)
     if not members then
         W.setHint(string.format(L["Could not join: %s"], L[membersErr]))
@@ -673,15 +693,6 @@ function W.onQuestJoinClicked()
     if ok then
         ns.QuestFinder.searchNow()
     end
-    ns.Window.refresh()
-end
-
--- Ticks or unticks every quest the list shows.
-local function tickShown(on)
-    for _, quest in ipairs(shownQuests()) do
-        W.questUnticked()[quest.key] = not on or nil
-    end
-    W.setHint("")
     ns.Window.refresh()
 end
 
@@ -706,25 +717,57 @@ end
 
 local function buildCell()
     local DS = ns.DS
-    local cell = W.buildTickCell(QUEST_ROW)
+    local cell = W.buildTickCell(CARD_ROW)
+    -- A card as a dungeon's: a gold edge when chosen, lit under the mouse;
+    -- its first line chooses the quest.
+    cell.panel:Hide()
+    cell.hover:SetAlpha(0)
+    cell:SetHitRectInsets(-CARD_X, -(W.ROW_W - CARD_X - W.CELL_SIZE), -CELL_Y, -CELL_Y)
+    cell.card = CreateFrame("Frame", nil, cell)
+    cell.card:SetPoint("TOPLEFT", cell, "TOPLEFT", -CARD_X, CELL_Y)
+    cell.card:SetSize(W.ROW_W, CARD_ROW)
+    cell.card:SetFrameLevel(math.max(0, (cell:GetFrameLevel() or 1) - 1))
+    cell.card.box = DS:Box(cell.card, "band", "line", "card")
+    W.hoverCard(cell)
+    -- One quest at a time: a round choice instead of a tick box.
+    cell.checkBox:SetTexture(DS.assets.circleRing)
+    cell.checkBox:SetSize(RADIO, RADIO)
+    cell.checkBox:SetVertexColor(DS:Color("goldMuted"))
+    cell.mark:SetTexture(DS.assets.circleFill)
+    cell.mark:ClearAllPoints()
+    cell.mark:SetPoint("CENTER", cell.checkBox, "CENTER")
+    cell.mark:SetSize(RADIO_DOT, RADIO_DOT)
+    cell.mark:SetVertexColor(DS:Color("gold"))
+    if cell.greyed then
+        cell.greyed:SetTexture(DS.assets.circleFill)
+        cell.greyed:ClearAllPoints()
+        cell.greyed:SetPoint("CENTER", cell.checkBox, "CENTER")
+        cell.greyed:SetSize(RADIO_DOT, RADIO_DOT)
+    end
+    cell.label = DS:Text(cell, "cardTitle", "")
+    cell.label:SetJustifyH("LEFT")
+    cell.label:SetPoint("BOTTOMLEFT", cell, "LEFT", inCard(TITLE_X), 1)
     cell.questMark = DS:QuestMark(cell)
-    cell.questMark:SetPoint("LEFT", cell, "LEFT", inCell(MARK_X), 8)
-    cell.label = DS:Text(cell, "rowName", "")
-    cell.label:SetPoint("LEFT", cell, "LEFT", inCell(TITLE_X), 8)
+    cell.questMark:SetPoint("RIGHT", cell.label, "LEFT", -7, 0)
     cell.tag = DS:CreateTag(cell, "", "gold")
     cell.tag:SetPoint("LEFT", cell.label, "RIGHT", 8, 0)
+    cell.level = DS:CreatePill(cell, "", "levelOk")
+    cell.level:SetPoint("TOPLEFT", cell, "LEFT", inCard(MARK_X), -3)
     cell.detail = DS:Text(cell, "small", "")
     DS:SetTextColor(cell.detail, "textMuted")
-    cell.detail:SetPoint("LEFT", cell, "LEFT", inCell(TITLE_X), -9)
-    cell.detail:SetWidth(COLUMN_X.level - TITLE_X - 11)
+    cell.detail:SetWidth(PLAYERS_X - MARK_X - 40)
+    cell.detail:SetPoint("LEFT", cell.level, "RIGHT", DS.space.m, 0)
+
     cell.fold = CreateFrame("Button", nil, cell)
-    cell.fold:SetSize(W.FOLD_WIDTH, W.FOLD_WIDTH)
-    cell.fold:SetPoint("LEFT", cell, "LEFT", inCell(W.ARROW_X), 0)
+    cell.fold:SetSize(W.FOLD_BOX, W.FOLD_BOX)
+    cell.fold:SetPoint("LEFT", cell, "LEFT", inCard(FOLD_X), 0)
+    DS:Box(cell.fold, "field", "line", "medium")
+    DS:Hover(cell.fold, "control", "medium")
     cell.fold.arrow = cell.fold:CreateTexture(nil, "ARTWORK")
     cell.fold.arrow:SetPoint("CENTER")
-    cell.fold.arrow:SetSize(15, 15)
+    cell.fold.arrow:SetSize(13, 13)
     cell.fold.arrow:SetTexture(DS.assets.chevronRight)
-    cell.fold.arrow:SetVertexColor(DS:Color("goldMuted"))
+    cell.fold.arrow:SetVertexColor(DS:Color("text"))
     cell.fold:SetScript("OnClick", function()
         if cell.key then
             openSet()[cell.key] = not openSet()[cell.key] or nil
@@ -732,23 +775,20 @@ local function buildCell()
         end
     end)
     Widgets.tooltip(cell.fold, "Objectives", "Show or hide this quest's objectives.")
-    cell.level = DS:CreatePill(cell, "", "levelOk")
-    cell.level:SetPoint("LEFT", cell, "LEFT", inCell(COLUMN_X.level), 0)
-    cell.noLevel = DS:Text(cell, "small", "—")
-    DS:SetTextColor(cell.noLevel, "textDim")
-    cell.noLevel:SetPoint("LEFT", cell, "LEFT", inCell(COLUMN_X.level), 0)
+    cell.counts = W.buildRowCounts(cell)
+    cell.counts:SetPoint("LEFT", cell, "LEFT", inCard(COUNTS_X), 0)
+    cell.groups = DS:Text(cell, "smallBold", "")
+    cell.groups:SetJustifyH("LEFT")
+    cell.groups:SetWidth(100)
+    cell.groups:SetPoint("LEFT", cell, "LEFT", inCard(GROUPS_X), 0)
     cell.playersIcon = cell:CreateTexture(nil, "ARTWORK")
     cell.playersIcon:SetTexture(DS.assets.users)
     cell.playersIcon:SetSize(DS.size.countBadgeIcon, DS.size.countBadgeIcon)
-    cell.playersIcon:SetPoint("LEFT", cell, "LEFT", inCell(COLUMN_X.quests), 0)
+    cell.playersIcon:SetPoint("LEFT", cell, "LEFT", inCard(PLAYERS_X), 0)
     cell.playersIcon:SetVertexColor(DS:Color("goldMuted"))
-    cell.players = DS:Text(cell, "small", "")
+    cell.players = DS:Text(cell, "smallBold", "")
     DS:SetTextColor(cell.players, "text")
     cell.players:SetPoint("LEFT", cell.playersIcon, "RIGHT", DS.space.s, 0)
-    cell.groups = DS:Text(cell, "smallBold", "")
-    cell.groups:SetPoint("LEFT", cell, "LEFT", inCell(COLUMN_X.groups), 0)
-    cell.counts = W.buildRowCounts(cell)
-    cell.counts:SetPoint("LEFT", cell, "LEFT", inCell(COLUMN_X.looking), 0)
     if cell.RegisterForClicks then
         cell:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     end
@@ -762,10 +802,11 @@ local function buildCell()
             end
             return
         end
-        if self.key and self.quest and self.quest.notInLog then
-            W.setOtherTicked(self.quest, self:GetChecked())
-        elseif self.key then
-            W.questUnticked()[self.key] = not self:GetChecked() or nil
+        if self.key then
+            W.chooseQuest(self.quest, self:GetChecked())
+            if not ns.Input.run() then
+                ns.QueueWindow.searchIfStale(10, "quests")
+            end
         end
         W.setHint("")
         ns.Window.refresh()
@@ -816,14 +857,15 @@ function W.buildQuests()
     ui.questHeader:Hide()
     ui.questTools = W.buildListTools(function(text)
         W.questSearch = text
-    end, function()
-        tickShown(true)
-    end, function()
-        tickShown(false)
     end)
+    ui.questTools.all:Hide()
+    ui.questTools.none:Hide()
+    ui.questTools.dot:Hide()
     ui.questTools:Hide()
-    ui.questBand = W.buildBand({ { "Quest", 42 }, { "Level", COLUMN_X.level }, { "Group", COLUMN_X.quests },
-        { "Groups", COLUMN_X.groups }, { "Looking", COLUMN_X.looking } })
+    ui.questBand = CreateFrame("Frame", nil, W.content)
+    ui.questBand:SetHeight(W.BAND_HEIGHT)
+    ui.questBand.label = DS:Text(ui.questBand, "label", ns.Locale.upper(L["Your quest log · pick one"]))
+    ui.questBand.label:SetPoint("BOTTOMLEFT", ui.questBand, "BOTTOMLEFT", W.ROW_X + 2, 2)
     ui.questBand:Hide()
     ui.questEmptyBox = buildEmptyBox()
     ui.questEmpty = Widgets.text(W.content, "GameFontDisableSmall")
@@ -832,8 +874,8 @@ function W.buildQuests()
         questRows[i] = buildCell()
         questRows[i]:Hide()
     end
-    ui.questOthers = DS:CreateCollapsibleHeader(W.listContent, "Not in your quest log", function(expanded)
-        ns.charDb.questOthersOpen = expanded
+    ui.questOthers = W.buildFoldBand(ns.Locale.mark("Not in your quest log"), function(self)
+        ns.charDb.questOthersOpen = not self.expanded
         ns.Window.refresh()
     end)
     ui.questOthers:SetWidth(W.ROW_W)

@@ -21,9 +21,19 @@ function W.queueStatus(engine)
     return "queued", Widgets.formatTime(GetServerTime() - engine.myEntry.joinedAt)
 end
 
-local TAB_ORDER = { "dungeons", "quests", "battlegrounds" }
-local TAB_LABELS = ns.Locale.mark({ dungeons = "Dungeons", quests = "Quests", battlegrounds = "Battlegrounds" })
+local TAB_ORDER = { "dungeons", "raids", "quests", "battlegrounds" }
+local TAB_LABELS = ns.Locale.mark({ dungeons = "Dungeons", raids = "Raids", quests = "Quests",
+    battlegrounds = "Battlegrounds" })
 local STATUS_COLORS = { queued = "success", found = "gold", paused = "goldMuted" }
+
+function W.openTab(key)
+    ns.charDb.tab = key
+    W.setHint("")
+    if not ns.Input.run() then
+        ns.QueueWindow.searchIfStale(0, key)
+    end
+    ns.Window.refresh()
+end
 
 -- A tab's queue status after its name: a dot and a short text.
 local function setStatus(tab, kind, text)
@@ -75,6 +85,11 @@ function W.paintTabs()
         kind, text = "queued", ns.L["finding"]
     end
     setStatus(ui.tabs.battlegrounds, kind, text)
+    if ns.RaidFinder.isActive() then
+        setStatus(ui.tabs.raids, "queued", ns.L["finding"])
+    else
+        setStatus(ui.tabs.raids, nil)
+    end
     return true
 end
 
@@ -111,33 +126,28 @@ function W.buildTabs()
             tab:SetPoint("LEFT", bar, "LEFT", 0, 0)
         end
         tab:SetScript("OnClick", function()
-            ns.charDb.tab = key
-            W.setHint("")
-            if not ns.Input.run() then
-                ns.QueueWindow.searchIfStale(0, key)
-            end
-            ns.Window.refresh()
+            W.openTab(key)
         end)
         ui.tabs[key] = tab
         previous = tab
     end
-    -- Battlegrounds is new and not yet tried in the game with several
-    -- players: a small orange "Beta" after its name, and a tooltip saying so.
-    local battlegrounds = ui.tabs.battlegrounds
-    battlegrounds.badge = DS:CreateTag(battlegrounds, "Beta", "beta")
-    battlegrounds.badge:SetText(string.upper(ns.L["Beta"]))
-    battlegrounds.badge:SetPoint("LEFT", battlegrounds.label, "RIGHT", 7, 0)
-    battlegrounds.beta = battlegrounds.badge.label
-    battlegrounds:SetScript("OnEnter", function(self)
+    -- Raids open on 2026-12-09 and are not yet tried in the game with a full
+    -- raid: a small orange "Beta" after the name, and a tooltip.
+    local raids = ui.tabs.raids
+    raids.badge = DS:CreateTag(raids, "Beta", "beta")
+    raids.badge:SetText(ns.Locale.upper(ns.L["Beta"]))
+    raids.badge:SetPoint("LEFT", raids.label, "RIGHT", 7, 0)
+    raids.beta = raids.badge.label
+    raids:SetScript("OnEnter", function(self)
         if GameTooltip then
             GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-            GameTooltip:SetText(ns.L["Battlegrounds"] .. " (" .. ns.L["Beta"] .. ")", 1, 0.82, 0)
-            GameTooltip:AddLine(ns.L["New and not fully tested in the game yet. Something odd? /fg bugreport opens a "
-                .. "report to copy and send."], 1, 1, 1, true)
+            GameTooltip:SetText(ns.L["Raids"] .. " (" .. ns.L["Beta"] .. ")", 1, 0.82, 0)
+            GameTooltip:AddLine(ns.L["Join or lead a raid group through WoW's Group Finder. "
+                .. "Something odd? /fg bugreport opens a report to copy and send."], 1, 1, 1, true)
             GameTooltip:Show()
         end
     end)
-    battlegrounds:SetScript("OnLeave", function()
+    raids:SetScript("OnLeave", function()
         if GameTooltip then
             GameTooltip:Hide()
         end

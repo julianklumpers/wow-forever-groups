@@ -66,6 +66,9 @@ function Queues.anyProposalOpen()
 end
 
 local function labelOf(source)
+    if source == "raids" then
+        return ns.Locale.mark("raid")
+    end
     for _, queue in ipairs(all()) do
         if queue.engine == source then
             return queue.label
@@ -76,21 +79,30 @@ end
 
 -- A group formed for the player through source's queue, or for a
 -- battleground group Find group builds from the Group Finder (source
--- ns.bgEngine): every other queue is left.
-function Queues.leaveOthers(source)
+-- ns.bgEngine): every other queue is left. started: the player only
+-- started looking (said so instead of a group having formed).
+function Queues.leaveOthers(source, started)
     local label = labelOf(source)
     for _, queue in ipairs(all()) do
         local other = queue.engine
         if other and other ~= source then
             if other.myEntry then
                 other:leave("auto")
-                Log.info("A %s group formed, so you left the %s queue.", ns.L[label], ns.L[queue.label])
+                if started then
+                    Log.info("You are looking for a %s group now, so you left the %s queue.", ns.L[label],
+                        ns.L[queue.label])
+                else
+                    Log.info("A %s group formed, so you left the %s queue.", ns.L[label], ns.L[queue.label])
+                end
             end
             other:setHeld(false)
         end
     end
     if source ~= ns.bgEngine then
         ns.BgFinder.cancel()
+    end
+    if source ~= "raids" then
+        ns.RaidFinder.cancel()
     end
     if source ~= ns.engine then
         ns.Filler.stop(true)

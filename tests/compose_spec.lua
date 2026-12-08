@@ -295,5 +295,26 @@ describe("fitting players into many alike places", function()
         assert.is_false(Compose.fitsFree(places, players))
         assert.is_true(os.clock() - started < 0.1)
     end)
+
+    it("answers at once for a raid whose open places take any role, a misfit among forty", function()
+        local places = {}
+        for _ = 1, 10 do
+            places[#places + 1] = { role = "D", mask = 0 }
+        end
+        for _ = 1, 20 do
+            places[#places + 1] = { role = "*", mask = 0 }
+        end
+        places[#places + 1] = { role = "H", mask = Compose.maskOf({ "PRIEST" }) }
+        local players = {}
+        for i = 1, 30 do
+            players[i] = { roles = "D", class = "MAGE" }
+        end
+        players[#players + 1] = { roles = "H", class = "DRUID" }
+        local started = os.clock()
+        assert.is_false(Compose.fitsFree(places, players))
+        assert.is_true(os.clock() - started < 0.1)
+        players[#players] = { roles = "H", class = "PRIEST" }
+        assert.are.equal(31, Compose.placeIn(places, players)[31])
+    end)
 end)
 

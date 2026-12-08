@@ -64,6 +64,15 @@ World.BATTLEGROUND_ACTIVITIES = {
     [926] = { map = 529, levels = { 20, 29 } },
 }
 
+-- Forever's raids as the Group Finder might list them once they open
+-- (2026-12-09): not in the client before. A test sets world.raidActivities
+-- to these (or its own) to have them.
+World.RAID_ACTIVITIES = {
+    [2101] = { name = "Barrow Deeps", size = 10, category = 114 },
+    [2102] = { name = "Hyjal Summit", size = 20, category = 114 },
+    [2103] = { name = "Onyxia's Lair", size = 40, category = 114 },
+}
+
 World.QUEST_TAG_NAMES = { [1] = "Elite", [41] = "PvP", [81] = "Dungeon" }
 
 World.QUEST_TITLES = { [101] = "Red Silk Bandanas", [102] = "Oh Brother...", [103] = "The Defias Brotherhood" }
@@ -799,7 +808,10 @@ local function buildEnv(world, client)
         return client.inInstance == true, client.inInstance and (client.instanceType or "party") or "none"
     end
     env.GetInstanceInfo = function()
-        return client.instanceName
+        if not client.inInstance then
+            return client.instanceName, "none"
+        end
+        return client.instanceName, client.instanceType or "party"
     end
     -- A quest in the log as a chat link, as WoW gives it.
     env.GetQuestLink = function(id)
@@ -1004,9 +1016,16 @@ local function buildEnv(world, client)
         local other = name and world:findClient(name)
         return other ~= nil and other.isLeader == true
     end
+    -- specRoles: on Forever a member set to DAMAGER shows their spec's role
+    -- (a Protection paladin TANK) while WoW reports the set (measured
+    -- 2026-12-05).
     env.UnitGroupRolesAssigned = function(unit)
         local name = unitName(unit)
-        return name and client.roles[name] or "NONE"
+        local role = name and client.roles[name]
+        if role == "DAMAGER" and client.specRoles and client.specRoles[name] then
+            return client.specRoles[name]
+        end
+        return role or "NONE"
     end
     env.UnitSetRole = function(unit, role)
         local name = unitName(unit)
@@ -1021,6 +1040,14 @@ local function buildEnv(world, client)
             return
         end
         if client.rolesIgnored and client.rolesIgnored[name] then
+            return
+        end
+        if client.specRoles then
+            local old = client.roles[name] or "NONE"
+            client.roles[name] = role
+            world:schedule(client, 1, function()
+                client:fire("ROLE_CHANGED_INFORM", name, client.name, old, role)
+            end)
             return
         end
         if client.roleDelay then
@@ -1593,6 +1620,51 @@ local function buildEnv(world, client)
             end
         end,
     }
+    -- Loot: the group's method (3 group loot, 2 master looter: the master
+    -- looter's raid index), the open loot window's slots { link, quality }
+    -- (client.lootSlots) and what the master looter gave.
+    client.lootMethod, client.lootThreshold, client.given = 3, 2, {}
+    env.C_PartyInfo.GetLootMethod = function()
+        return client.lootMethod, nil, client.masterLooterIndex
+    end
+    env.C_PartyInfo.SetLootMethod = function(method, name)
+        client.lootMethodsSet = client.lootMethodsSet or {}
+        client.lootMethodsSet[#client.lootMethodsSet + 1] = { method = method, name = name }
+        client.lootMethod = method
+        client.masterLooterIndex = method == 2 and 1 or nil
+    end
+    env.GetLootThreshold = function()
+        return client.lootThreshold
+    end
+    env.GetNumLootItems = function()
+        return #(client.lootSlots or {})
+    end
+    env.GetLootSlotLink = function(slot)
+        local item = (client.lootSlots or {})[slot]
+        return item and item.link
+    end
+    env.GetLootSlotInfo = function(slot)
+        local item = (client.lootSlots or {})[slot]
+        if item then
+            return 134400, item.link, 1, nil, item.quality
+        end
+    end
+    env.GetMasterLootCandidate = function(_, index)
+        if index == 1 then
+            return client.name
+        end
+        return client.party[index - 1]
+    end
+    env.GiveMasterLoot = function(slot, index)
+        client.given[#client.given + 1] = { slot = slot, index = index }
+    end
+    env.RandomRoll = function(low, high)
+        client.randomRolls = client.randomRolls or {}
+        client.randomRolls[#client.randomRolls + 1] = { low = low, high = high }
+    end
+    env.DoReadyCheck = function()
+        client.readyChecks = (client.readyChecks or 0) + 1
+    end
     client.groupFinderRoles = { tank = false, healer = false, dps = true }
     env.C_LFGListRoles = {
         GetRoles = function()
@@ -1610,7 +1682,7 @@ local function buildEnv(world, client)
         return false
     end
     env.C_LFGList = {
-        Search = function(_, _, _, languages, _, advanced, activities)
+        Search = function(category, _, _, languages, _, advanced, activities)
             -- WoW allows one search per input event; a second one is blocked.
             if not client.inClick or client.clickSearched then
                 client.blockedSearches = client.blockedSearches + 1
@@ -1622,6 +1694,8 @@ local function buildEnv(world, client)
             end
             client.clickSearched = true
             client.searches = client.searches + 1
+            client.searchCategories[#client.searchCategories + 1] = category
+            client.searchActivities[#client.searchActivities + 1] = activities or {}
             -- The server's own limit: about 2 searches per 5 s; a refused
             -- search does not count.
             local recent = {}
@@ -1655,8 +1729,23 @@ local function buildEnv(world, client)
                     client.searchFilter[id] = true
                 end
             end
+            -- A search while another is unanswered ends that one: WoW
+            -- answers it at once, empty, and never with its results
+            -- (seen in the debug log, 2026-12-08).
+            if client.searchOut then
+                world:schedule(client, 0, function()
+                    client.answeringEmpty = true
+                    client:fire("LFG_LIST_SEARCH_RESULTS_RECEIVED")
+                    client.answeringEmpty = false
+                end)
+            end
+            local search = {}
+            client.searchOut = search
             world:schedule(client, 0.5, function()
-                client:fire("LFG_LIST_SEARCH_RESULTS_RECEIVED")
+                if client.searchOut == search then
+                    client.searchOut = nil
+                    client:fire("LFG_LIST_SEARCH_RESULTS_RECEIVED")
+                end
             end)
         end,
         ClearSearchResults = function()
@@ -1695,7 +1784,7 @@ local function buildEnv(world, client)
         end,
         GetApplicantMemberInfo = function(id)
             local a = client.applicants[id]
-            return a.name, "WARRIOR", "Warrior", a.level, 100, 0, a.tank, a.healer, a.damage
+            return a.name, a.class or "WARRIOR", "Warrior", a.level, 100, 0, a.tank, a.healer, a.damage
         end,
         InviteApplicant = function(id)
             assert(client.inClick, "InviteApplicant outside a click")
@@ -1703,10 +1792,16 @@ local function buildEnv(world, client)
             client.applicantInvites[#client.applicantInvites + 1] = client.applicants[id].name
         end,
         GetAvailableCategories = function()
-            return { 2, 116 }
+            local categories = { 2, 116 }
+            for _, raid in pairs(world.raidActivities or {}) do
+                if raid.category ~= 2 and categories[3] ~= raid.category then
+                    categories[3] = raid.category
+                end
+            end
+            return categories
         end,
         GetLfgCategoryInfo = function(id)
-            return { name = id == 116 and "Quests & Zones" or "Dungeons" }
+            return { name = id == 116 and "Quests & Zones" or id == 2 and "Dungeons" or "Raids" }
         end,
         GetAvailableActivities = function(category)
             local ids = {}
@@ -1723,9 +1818,19 @@ local function buildEnv(world, client)
                 end
                 table.sort(ids)
             end
+            for id, raid in pairs(world.raidActivities or {}) do
+                if raid.category == category then
+                    ids[#ids + 1] = id
+                end
+            end
             return ids
         end,
         GetActivityInfoTable = function(activity)
+            local raid = (world.raidActivities or {})[activity]
+            if raid then
+                return { fullName = raid.name, maxNumPlayers = raid.size, categoryID = raid.category,
+                    minLevelSuggestion = 60, maxLevelSuggestion = 60, groupFinderActivityGroupID = 400 }
+            end
             if World.ZONE_ACTIVITIES[activity] then
                 local range = World.ZONE_LEVELS[activity]
                 return { fullName = World.ZONE_ACTIVITIES[activity], minLevelSuggestion = range[1],
@@ -1767,7 +1872,7 @@ local function buildEnv(world, client)
             -- A listing with a language comes only for a search in that
             -- language; no languages is the player's own.
             local languages = client.searchLanguages or { [client.locale or "enUS"] = true }
-            for _, listing in ipairs(client.resultsCleared and {} or world.listings) do
+            for _, listing in ipairs((client.resultsCleared or client.answeringEmpty) and {} or world.listings) do
                 -- listing.stray: returned whatever activities were asked for.
                 local wanted = not client.searchFilter or listing.stray == true
                 for _, activity in ipairs(listing.activityIDs) do
@@ -1819,6 +1924,11 @@ local function buildEnv(world, client)
     }
     env.ERR_DECLINE_GROUP_S = "%s declines your group invitation."
     env.ERR_INVITE_PLAYER_S = "You have invited %s to join your group."
+    env.RANDOM_ROLL_RESULT = "%s rolls %d (%d-%d)"
+    env.LOOT_ITEM = "%s receives loot: %s."
+    env.LOOT_ITEM_MULTIPLE = "%s receives loot: %sx%d."
+    env.LOOT_ITEM_SELF = "You receive loot: %s."
+    env.LOOT_ITEM_SELF_MULTIPLE = "You receive loot: %sx%d."
     env.ERR_QUEST_PUSH_TOO_FAR_S = "%s is too far away to receive your quest"
     env.ERR_QUEST_PUSH_BUSY_S = "%s is busy"
     env.ERR_GROUP_FULL = "Your party is full."
@@ -1965,7 +2075,8 @@ function World:addClient(name, opts)
         frames = {}, chat = {}, sent = {}, whispers = {}, invites = {}, channels = {}, sendResults = {},
         heldInvites = {}, answeredInvites = {}, refusedInvites = {}, guids = {},
         widgets = {}, party = {}, partyClasses = {}, offline = {}, isLeader = false, class = opts.class,
-        searches = 0, blockedSearches = 0, roles = {}, roleSets = {}, notices = {},
+        searches = 0, searchCategories = {}, searchActivities = {}, blockedSearches = 0, roles = {}, roleSets = {},
+        notices = {},
         applicants = {}, applicantInvites = {},
         noEyeTemplate = opts.noEyeTemplate, noDropdownButton = opts.noDropdownButton, chatFilters = {},
         version = opts.version, talents = opts.talents, trial = opts.trial, locale = opts.locale,

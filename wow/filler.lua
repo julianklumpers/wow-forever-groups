@@ -233,7 +233,7 @@ local function whyNobody(open, all, listings)
                 add(why.limit, "outside your level limit")
                 add(why.class, "of a class your class choices leave out")
                 add(why.variety, string.format("of a class your group has in that role or twice, for %d s more",
-                    Filler.varietyLeft()))
+                    Filler.varietyLeft(letter)))
                 add(why.held, "further from the dungeon, waiting a little for someone closer"
                     .. soonestHeld(listings, opts, letter))
                 add(style, "of another playstyle")
@@ -801,13 +801,15 @@ local function wantsVariety()
     return variedClasses() and state.variety == true
 end
 
--- Seconds left of Config.VARIETY_TIME from the start, in which a class the
--- group has enough of waits; 0 when that is over or there is no variety.
-function Filler.varietyLeft()
+-- Seconds left from the start in which a class the group has enough of
+-- waits for this role (Config.VARIETY_TIME; for a tank or healer
+-- Config.VARIETY_TIME_SCARCE); 0 when that is over or there is no variety.
+function Filler.varietyLeft(role)
     if not wantsVariety() then
         return 0
     end
-    return math.max(0, ns.Config.VARIETY_TIME - (GetServerTime() - (state.startedAt or 0)))
+    local wait = (role == "T" or role == "H") and ns.Config.VARIETY_TIME_SCARCE or ns.Config.VARIETY_TIME
+    return math.max(0, wait - (GetServerTime() - (state.startedAt or 0)))
 end
 
 -- The classes in the group and on their way to it with their roles: the
@@ -849,16 +851,24 @@ function Filler.groupLevel()
     return count > 0 and sum / count or nil
 end
 
--- The group's classes while one it has enough of waits (Filler.varietyLeft);
--- nil otherwise.
+-- The group's classes while one it has enough of waits (Filler.varietyLeft),
+-- with freeRoles the roles whose wait is over; nil otherwise.
 function Filler.avoidClasses()
-    return Filler.varietyLeft() > 0 and classesInGroup() or nil
+    if Filler.varietyLeft() <= 0 then
+        return nil
+    end
+    local classes = classesInGroup()
+    if Filler.varietyLeft("T") <= 0 then
+        classes.freeRoles = { T = true, H = true }
+    end
+    return classes
 end
 
--- The group's classes once nobody waits for another class any more: another
--- class that is listed still goes first (Fill.pick's prefer); nil otherwise.
+-- The group's classes once nobody waits for another class any more, for a
+-- tank or healer already after its shorter wait: another class that is
+-- listed still goes first (Fill.pick's prefer); nil otherwise.
 function Filler.preferClasses()
-    return variedClasses() and Filler.varietyLeft() <= 0 and classesInGroup() or nil
+    return variedClasses() and Filler.varietyLeft("T") <= 0 and classesInGroup() or nil
 end
 
 -- Under the leader's class wishes, the group's classes: of the players as

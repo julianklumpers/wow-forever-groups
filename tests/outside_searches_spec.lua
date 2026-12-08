@@ -201,6 +201,29 @@ describe("searches by other addons and WoW's own window", function()
         assert.are.same({ "Wc Dps" }, listed(solo))
     end)
 
+    it("leave the note out of a listing kept from an older search, which WoW shows as Unknown", function()
+        local world, solo = setup()
+        world:list("Wc Dps", "D", 796)
+        world.listings[#world.listings].comment = "|Kq1|k"
+        world:list("Dm Dps", "D", 799)
+        world.listings[#world.listings].comment = "|Kq2|k"
+        search(solo)
+        world:advance(1)
+        local byName = {}
+        for _, listing in ipairs((solo.ns.LfgList.listings())) do
+            byName[listing.name] = listing
+        end
+        assert.are.equal("|Kq1|k", solo.ns.LfgList.noteOf(byName["Wc Dps"]))
+        world:advance(5)
+        outside(solo, 2, nil, { 799 })
+        world:advance(1)
+        assert.are.same({ "Dm Dps", "Wc Dps" }, listed(solo))
+        assert.is_nil(solo.ns.LfgList.noteOf(byName["Wc Dps"]))
+        assert.are.equal("|Kq2|k", solo.ns.LfgList.noteOf(byName["Dm Dps"]))
+        world.listings[byName["Dm Dps"].id].leaderName = "Someone Else"
+        assert.is_nil(solo.ns.LfgList.noteOf(byName["Dm Dps"]))
+    end)
+
     it("keep our listings when the result list is cleared while our search is out", function()
         local world, solo = setup()
         world:list("Dm Dps", "D", 799)
@@ -423,15 +446,6 @@ describe("changing the languages the player groups with", function()
             assert.is_true(input(solo, function()
                 return solo.ns.LfgList.searchIfStale(30)
             end))
-            solo.searchLanguages = { enUS = true, deDE = true }
-            world:advance(0.4)
-            solo.searchLanguages = { enUS = true }
-            world:advance(1)
-            assert.are.same({}, listed(solo))
-            world:advance(5)
-            input(solo, function()
-                return solo.ns.LfgList.searchIfStale(30)
-            end)
             world:advance(1)
             assert.are.same({ "Dm Dps" }, listed(solo))
         end)

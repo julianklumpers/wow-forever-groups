@@ -69,12 +69,72 @@ local function zonesOf(wanted, forLevel)
     return set, list
 end
 
+-- The raid's attunement on the Raids tab counts the players looking for its
+-- dungeons and quests: their Group Finder searches, when older than `age`
+-- seconds or not covering them. Its dungeons go into the dungeon search
+-- (LfgList's searchParts), its zones along with the Quests tab's.
+-- A dungeon search for the Raids tab: never while one is on its way (its
+-- answer would be thrown away), nor again within RAID_DUNGEON_AGE s of the
+-- last when that covered these dungeons, whatever `age` (0 from a tab click).
+local RAID_DUNGEON_AGE = 10
+
+local function searchDungeons(dungeons, age)
+    if #dungeons == 0 or ns.LfgList.isSearching() then
+        return false
+    end
+    local stale = ns.LfgList.secondsSinceSearch() >= math.max(age, RAID_DUNGEON_AGE)
+    for _, id in ipairs(dungeons) do
+        stale = stale or not ns.LfgList.isSearched(id)
+    end
+    return stale and ns.LfgList.search() or false
+end
+
+local function searchAttunementDungeons(age)
+    return searchDungeons((ns.WindowParts.attunementSearch()), age)
+end
+
+-- The raid looked for or chosen, when WoW keeps it among the dungeons
+-- (Upper Blackrock Spire): its dungeon, in a list.
+local function chosenRaidDungeons()
+    local raid = ns.Raids.get(ns.RaidFinder.raid() or ns.WindowParts.chosenRaid())
+    return raid and raid.dungeon and { raid.dungeon } or {}
+end
+
+local function searchAttunementZones(age)
+    local _, zones = ns.WindowParts.attunementSearch()
+    local stale = #zones > 0 and ns.LfgList.secondsSinceZoneSearch() >= age
+    for _, zone in ipairs(zones) do
+        stale = stale or not QueueWindow.questCountsKnown(zone)
+    end
+    if not stale then
+        return false
+    end
+    local set, list = zonesOf(QueueWindow.wantedQuests(), true)
+    for _, zone in ipairs(zones) do
+        if not set[zone] then
+            set[zone], list[#list + 1] = true, zone
+        end
+    end
+    return ns.LfgList.searchZones(list)
+end
+
 -- Searches the Group Finder for what the window shows when its results are
 -- older than `age` seconds; only from player input.
 -- subject: "dungeons", "quests" or "battlegrounds"; the window's own by
 -- default.
 function QueueWindow.searchIfStale(age, subject)
     subject = subject or mode
+    if subject == "raids" then
+        -- Not attuned yet, the attunement's dungeons come before the raids;
+        -- so does a chosen raid WoW keeps among the dungeons.
+        if searchAttunementDungeons(age) or searchDungeons(chosenRaidDungeons(), age) then
+            return true
+        end
+        if ns.LfgList.secondsSinceRaidSearch() >= age and ns.LfgList.searchRaids() then
+            return true
+        end
+        return searchDungeons(ns.RaidFinder.dungeonIds(), age) or searchAttunementZones(age)
+    end
     if subject == "battlegrounds" then
         if ns.LfgList.secondsSinceBattlegroundSearch() < age then
             return false
@@ -84,11 +144,8 @@ function QueueWindow.searchIfStale(age, subject)
     if subject ~= "quests" then
         return ns.LfgList.searchIfStale(age)
     end
-    if ns.LfgList.secondsSinceZoneSearch() < age then
-        return false
-    end
     local _, zones = zonesOf(QueueWindow.wantedQuests(), true)
-    return ns.LfgList.searchZones(zones)
+    return ns.LfgList.zonesStale(zones, age) and ns.LfgList.searchZones(zones)
 end
 
 -- Every click or scroll in this window is player input, so it can refresh
@@ -127,7 +184,15 @@ end
 
 -- The Dungeons column: dungeons, for quests the quests (Forever Groups) or
 -- the zones (WoW's Group Finder), for battlegrounds their short names.
-local function areaText(ids, zones, battlegrounds)
+local function areaText(ids, zones, battlegrounds, raids)
+    if mode == "raids" then
+        local names = {}
+        for i, id in ipairs(raids or {}) do
+            local raid = ns.Raids.get(id)
+            names[i] = raid and raid.short or tostring(id)
+        end
+        return table.concat(names, ", ")
+    end
     if mode == "battlegrounds" then
         local names = {}
         for i, id in ipairs(battlegrounds or ids or {}) do
@@ -150,7 +215,11 @@ end
 local function areaFull(areas)
     local ids, zones, battlegrounds = areas.ids or {}, areas.zones, areas.battlegrounds
     local names = {}
-    if mode == "battlegrounds" then
+    if mode == "raids" then
+        for _, id in ipairs(areas.raids or {}) do
+            names[#names + 1] = ns.Raids.name(id)
+        end
+    elseif mode == "battlegrounds" then
         for _, id in ipairs(battlegrounds or ids) do
             names[#names + 1] = ns.Battlegrounds.name(ns.Battlegrounds.parseKey(id) or id) or tostring(id)
         end
@@ -181,6 +250,12 @@ local function sameBracket(listing)
 end
 
 local function finderSource(subject)
+    if subject == "raids" then
+        local wanted = QueueWindow.wantedRaids()
+        return (ns.LfgList.raidListings()), function(listing)
+            return sharesDungeon(listing.raids, wanted)
+        end
+    end
     if subject == "battlegrounds" then
         local wanted = QueueWindow.wantedBattlegrounds()
         return (ns.LfgList.battlegroundListings()), function(listing)
@@ -209,6 +284,12 @@ function QueueWindow.wantedDungeons()
         wanted[id] = true
     end
     return wanted
+end
+
+-- The raid chosen in the main window (or searched for).
+function QueueWindow.wantedRaids()
+    local raid = ns.RaidFinder.raid() or ns.WindowParts.chosenRaid()
+    return raid and { [raid] = true } or {}
 end
 
 -- The battlegrounds ticked in the main window.
@@ -246,7 +327,7 @@ function QueueWindow.groupFinderGroups(subject)
     end
     for _, listing in ipairs(listings) do
         local room
-        if subject == "battlegrounds" then
+        if subject == "battlegrounds" or subject == "raids" then
             room = (listing.open or 0) > 0
         else
             room = hasRoom(listing)
@@ -265,6 +346,14 @@ end
 -- subject "quests": wanted is a set of quest keys, matched by their zones.
 local function needingMe(wanted, subject, roles)
     local result = {}
+    if subject == "raids" then
+        for raid in pairs(wanted) do
+            for _, listing in ipairs(ns.RaidFinder.groupsWithRoom(raid, roles)) do
+                result[#result + 1] = listing
+            end
+        end
+        return result
+    end
     if subject == "battlegrounds" then
         for _, listing in ipairs((ns.LfgList.battlegroundListings())) do
             if not listing.solo and (listing.open or 0) > 0 and listing.leader ~= ns.selfName and sameBracket(listing)
@@ -317,7 +406,8 @@ function QueueWindow.groupsNeedingMe(wanted, subject)
     end
     local roles = ns.charDb and ns.charDb.lastRoles
     local leading = ns.charDb[(isQuests(subject) and "wantsLeadQuests")
-        or (subject == "battlegrounds" and "wantsLeadBattlegrounds") or "wantsLead"]
+        or (subject == "battlegrounds" and "wantsLeadBattlegrounds") or (subject == "raids" and "wantsLeadRaids")
+        or "wantsLead"]
     -- A battleground group takes any role.
     if subject == "battlegrounds" then
         roles = roles or ""
@@ -374,12 +464,22 @@ end
 
 local function countLooking(wanted, subject)
     local counts = { T = 0, H = 0, D = 0 }
+    local total = 0
     local function add(roles)
+        total = total + 1
         for role in pairs(counts) do
             if string.find(roles, role, 1, true) then
                 counts[role] = counts[role] + 1
             end
         end
+    end
+    if subject == "raids" then
+        for _, listing in ipairs(ns.Features.groupFinder() and (ns.LfgList.raidListings()) or {}) do
+            if listing.solo and listing.name ~= ns.selfName and sharesDungeon(listing.raids, wanted) then
+                add(listing.roles)
+            end
+        end
+        return counts, total
     end
     if subject == "battlegrounds" then
         for _, listing in ipairs(ns.Features.groupFinder() and (ns.LfgList.battlegroundListings()) or {}) do
@@ -403,7 +503,7 @@ local function countLooking(wanted, subject)
                 end
             end
         end
-        return counts
+        return counts, total
     end
     local quests = subject == "quests" or subject == "quest"
     local engine = quests and ns.questEngine or ns.engine
@@ -429,7 +529,7 @@ local function countLooking(wanted, subject)
             add(listing.roles)
         end
     end
-    return counts
+    return counts, total
 end
 
 -- Other players looking for any of the wanted dungeons (a set of ids), in
@@ -440,6 +540,15 @@ end
 function QueueWindow.lookingCounts(wanted, subject)
     return cachedResult("looking:" .. (subject or "dungeons"), wanted, function()
         return countLooking(wanted, subject)
+    end)
+end
+
+-- How many other players look for any of the wanted (as lookingCounts), each
+-- once whatever their roles.
+function QueueWindow.playersLooking(wanted, subject)
+    return cachedResult("playersLooking:" .. (subject or "dungeons"), wanted, function()
+        local _, total = countLooking(wanted, subject)
+        return total
     end)
 end
 
@@ -1336,8 +1445,10 @@ local function groupFinderItems(rules)
         if not (mode == "dungeons" and ns.Filler.hidden(listing)) then
             items[#items + 1] = { roles = listing.roles, needs = "", name = listing.name, listing = listing,
                 source = "finder",
-                areas = { ids = listing.dungeons, zones = listing.zones, battlegrounds = listing.battlegrounds },
-                dungeonText = areaText(listing.dungeons, listing.zones, listing.battlegrounds), player = listing.name,
+                areas = { ids = listing.dungeons, zones = listing.zones, battlegrounds = listing.battlegrounds,
+                    raids = listing.raids },
+                dungeonText = areaText(listing.dungeons, listing.zones, listing.battlegrounds, listing.raids),
+                player = listing.name,
                 time = Widgets.formatTime(listing.age or 0), waited = listing.age or 0,
                 level = listing.level, unwanted = unwanted(listing.roles, listing.classToken, listing.level, rules),
                 classes = { listing.classToken }, color = { Widgets.classColor(listing.classToken) } }
@@ -1382,7 +1493,8 @@ local function groupFinderGroupItems()
         local present, needs, presentCounts, needCounts = groupRoles(listing)
         items[#items + 1] = { roles = present, needs = needs, roleCounts = presentCounts, needCounts = needCounts,
             name = string.format("%s +%d", listing.leader, (listing.members or 1) - 1),
-            dungeonText = areaText(listing.dungeons, listing.zones, listing.battlegrounds), player = listing.leader,
+            dungeonText = areaText(listing.dungeons, listing.zones, listing.battlegrounds, listing.raids),
+            player = listing.leader,
             group = listing, classes = classesOf(listing), source = "finder",
             time = Widgets.formatTime(listing.age or 0), waited = listing.age or 0,
             level = listing.level,
@@ -1437,7 +1549,7 @@ end
 -- player's note and why they are faded; and where the row comes from.
 function QueueWindow.showRowTooltip(row, item)
     local listing = item and (item.group or item.listing)
-    local comment = listing and listing.comment
+    local comment = listing and ns.LfgList.noteOf(listing)
     if not GameTooltip or not item then
         return
     end
@@ -1593,7 +1705,9 @@ function QueueWindow.openMenu(row, item)
     local request
     if not IsInGroup() then
         request = { label = "Request to join", run = function()
-            if item.group.battlegrounds then
+            if item.group.raids then
+                ns.RaidFinder.request(item.group)
+            elseif item.group.battlegrounds then
                 ns.BgFinder.request(item.group)
             elseif item.group.dungeons then
                 ns.Apply.request(item.group, myRoles(), firstWanted(item.group.dungeons))
@@ -1622,7 +1736,7 @@ end
 -- Shows the subject of the main window's page, also when that page changed
 -- by itself (a group formed, a queue was left).
 function setMode(tab)
-    tab = (tab == "quests" or tab == "battlegrounds") and tab or "dungeons"
+    tab = (tab == "quests" or tab == "battlegrounds" or tab == "raids") and tab or "dungeons"
     if tab == mode then
         return
     end
@@ -1816,6 +1930,7 @@ function QueueWindow.refresh()
     paintBanner()
     local quests = mode == "quests"
     local battlegrounds = mode == "battlegrounds"
+    local raids = mode == "raids"
     -- With WoW's Group Finder turned off only Forever Groups players are shown.
     local useFinder = ns.Features.groupFinder()
     sections.refresh:SetShown(useFinder)
@@ -1830,6 +1945,8 @@ function QueueWindow.refresh()
             updatedAt = select(2, ns.LfgList.zoneListings())
         elseif mode == "battlegrounds" then
             updatedAt = select(2, ns.LfgList.battlegroundListings())
+        elseif raids then
+            updatedAt = select(2, ns.LfgList.raidListings())
         end
         if mode == "dungeons" and ns.LfgList.isSearching() then
             sections.note:SetText(L["searching..."])
@@ -1877,6 +1994,7 @@ function QueueWindow.refresh()
             or (not useFinder and "No Forever Groups party is queued right now.")
             or (quests and "No groups listed in the zones of your quests.")
             or (battlegrounds and "No groups listed for your battlegrounds.")
+            or (raids and "No raid groups listed for your raid.")
             or "No groups listed for your dungeons."))
     else
         paintList(allPlayers, ns.Locale.mark((playersFiltered and "Nobody matches your filters.")
@@ -1884,6 +2002,7 @@ function QueueWindow.refresh()
                 or "Nobody is in the Forever Groups queue right now."))
             or (quests and "Nobody listed in the zones of your quests.")
             or (battlegrounds and "Nobody listed for your battlegrounds.")
+            or (raids and "Nobody listed for your raid.")
             or "Nobody listed for your dungeons."))
     end
 end

@@ -93,7 +93,7 @@ local MAX_OF_CLASS = 2
 -- picked: the same for the picks so far. A player whose class is not known
 -- is not held back.
 function Fill.avoided(avoid, picked, class, role)
-    if not avoid or not class then
+    if not avoid or not class or (avoid.freeRoles and avoid.freeRoles[role]) then
         return false
     end
     local had, new = avoid[class], picked[class]
@@ -184,7 +184,7 @@ function Fill.pick(listings, opts)
     if not opts.remembered then
         opts = remembered(opts)
     end
-    if opts.prefer and not opts.avoid then
+    if opts.prefer then
         local varied = {}
         for key, value in pairs(opts) do
             varied[key] = value

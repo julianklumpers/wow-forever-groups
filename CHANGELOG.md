@@ -1,5 +1,193 @@
 # Changelog
 
+## Unreleased
+
+- Changed: Battlegrounds is out of beta (no badge or beta tooltip on its tab); the Raids tab now carries the
+  orange "Beta" badge instead of the green "New" one.
+- Fixed: after a quick switch between tabs, Who is looking on the Dungeons tab could stay empty with "0:00 ago" until Refresh. A search sent while another is unanswered ends that one, and WoW answers the ended one at once with nothing (debug log 2026-12-08); that empty answer was taken for the new search's, which emptied the searched dungeons' listings, and the real answer that followed was only merged in, without new leaders. An empty answer within 0.15 s of a search sent while another was out is now the ended searches' (ours go again on the next input) and the new search waits for its own (`LfgList.refresh`, `ENDED_ANSWER`). The test world answers such a search the same way; two tests that had both searches answered were changed to it.
+- Changed: the questing queue no longer invites players listed alone in a quest's zone of WoW's Group Finder, joining
+  or leading: someone listed for a zone may be doing any quest there, and an addon cannot read a listing's note
+  (`/fgp noteread`: the note stays a protected `|K…|k` string, also in a font string, edit box, tooltip or message
+  frame of the addon's own). Forever Groups players on the same quest are still matched, the group is listed in the
+  zone, and who applies to that listing or whispers about it is invited. Joining, the leaders of groups in the zone
+  are still asked (they decide). The invite log says "their place is open again" when an invite runs out.
+- Added: on the Quests tab the note is required: Find group / Create group stay off, with a warning under the note
+  (the quest's title in gold), until it names the quest (`Quests.noteNames`: the title or one telling word
+  of it), as Group Finder players only see your zone.
+- Changed: the Quests tab takes one quest at a time (`charDb.questChosen`, by quest id; a round choice instead of a
+  tick box, no All / None). Nothing is chosen at first. The listing, the required note and the matching are about that
+  one quest; before, every group quest in the log was ticked and the listing named only the first. The composer says
+  "Your quest suggests N players"; an attunement step with elite quests chooses its first. Choosing a quest under
+  "Not in your quest log" no longer moves it to the top; a chosen one the list would cut off takes the last place.
+  Each quest is a card like a dungeon's: a gold edge when chosen, lit under the mouse, and the button that folds its
+  objectives open on the right of the row. The cards are laid out as a dungeon's (title on the first line; level,
+  zone and progress under it; group size, groups and who looks to the right) and the column titles are gone, a band
+  says "Your quest log · pick one". "Not in your quest log" is a band like "Other dungeons" with how many, folded in
+  at first (also with no group quests in the log) until the player opens it.
+- Added: probe `/fgp noteread`. Fixed in the probe: `/fgp notebox seen` and `/fgp questlist seen` read the result
+  count instead of the results.
+- In the raid, the Raids tab shows it as the design draws it: in the left column the raid's picture, how long it runs
+  and its bosses (down with the time, the next one marked); in the middle "Your raid" with its raid groups and the
+  next pull; Ready check and Leave raid in the footer. The right column holds the loot in four tabs. With rules other
+  than Need / Greed the leader becomes master looter. Now rolling: the items of an open boss loot, each to roll for;
+  a roll is said in raid chat (main spec /roll, off spec /roll 99, who reserved it) and shown to players with Forever
+  Groups with Roll and Off spec buttons; after 20 s the winner by the rules (soft reserve, main spec first, fewer
+  items won first, then the highest roll), why when the highest roll did not win, and Give to (master loot) or Roll
+  again. Loot log: every rare or epic item anyone got, from which boss, how and the roll. Reserves: players with
+  Forever Groups reserve up to the leader's count from WoW's menu (Upper Blackrock Spire's and Onyxia's drops known,
+  the new raids' learned as they drop), locked once the first boss is down (also for a player who joins later, from
+  the leader's rules); every reserved item with who reserved it and what became of it. Items won:
+  how many each player got, fewest first. Works for Upper Blackrock Spire at once.
+
+- Fixed: a questing group's cards in the middle were a tenth of the width instead of a fifth (the group panel
+  has ten cards since Upper Blackrock Spire's group of ten), cutting off names, "In zone" and the quest notes.
+  They are laid out five to a row again, as in a dungeon group.
+- Fixed: leading a raid of 20 or 40 froze the game for seconds to over a minute once more players were listed than
+  the plan had room for: checking whether a listed player fits a free place tried every way to seat the players
+  picked before them over the role places and the open ones. It now drops a choice that leads nowhere at once
+  (augmenting paths), with the same places as before.
+- Fixed: Find group for a raid took a dungeon group the player was filling as its leader (the party of one from
+  the first invite), or the party of a dungeon group they had just said Yes to, for a raid joined: it said "You
+  joined a … raid", stopped filling and left the dungeon queue. Only a group someone else leads counts now.
+- Fixed: once a raid the player led was full, its players were moved to their raid group without the roles they
+  were invited with, so a druid tank and a druid healer could swap groups.
+- Fixed: moving a raid's players to their raid group read their names from WoW's raid roster; they are now read as
+  the rest of Forever Groups reads names (the raid unit's full name), so a roster giving the first name only still
+  works.
+- Fixed: building a raid or a battleground premade, a listed player whose invite WoW refused (the party full, as
+  an invite WoW stays silent about holds its place up to two minutes) got the invite whisper again every second.
+  Each player gets it once.
+- Fixed: a raid joined whose party broke up before it became a raid, or a raid being built when another group
+  formed, was remembered for six hours: a raid group the player led later (outside a raid) was taken for it, with
+  master loot set and the window on the in-raid screen. It is forgotten 10 s after the player is in no group, and
+  when another group forms while building one.
+- Fixed: a relog in the raid could end it (bosses down, loot log, reserves gone) when WoW knew the group only a
+  moment after the login. The raid ends after 10 s in no group.
+- Fixed: the leader's own loot choice in WoW (another master looter, group loot) was undone by Forever Groups
+  twice, 30 s apart. Once master loot is on, it stays the leader's call. A master looter who is not the leader
+  now reaches the raid: players with Forever Groups see the roll, and the winner is said in raid chat.
+- Fixed: boss kills in a raid were matched by English name only, so on German, Spanish or Russian clients no boss
+  was marked down and the next pull stayed on the first. Upper Blackrock Spire's are now matched by encounter id,
+  and Onyxia's Lair takes any kill (one boss). Barrow Deeps and Hyjal Summit still need their ids measured.
+- Fixed: an item reserved by someone who left the raid could be won by nobody (soft reserve): only reserves of
+  players in the raid count.
+- Fixed: a raid starting at once (everyone asking for the rules) made the leader send the rules once per player,
+  and every reserver their reserves; past 20 messages each member ignored the leader for five minutes, rolls
+  included. Answers now go out at most once per 10 s.
+- Fixed: right after a /reload the Raids tab could fail with a Lua error while a roll for an item the player
+  reserved was shown, until Forever Groups knew the player's name again.
+- Fixed: a quest chosen after opening the Quests tab (which searched the zones of the player's level, as nothing
+  was chosen yet) had its own zone searched only 20 s later: Who is looking stayed empty for it and Find group
+  asked no group there. Choosing a quest now searches its zone (when WoW leaves room for a search), and so does the
+  next key press while queued, as soon as the zone results don't cover the chosen quest's zone.
+- Fixed: the required quest note ignored case only for A-Z (a Russian "хоггер" did not name "Хоггер"), and a
+  two-letter Russian word such as "на" counted as naming any quest with it.
+
+- The footer's summary sits right next to the buttons, and shows the dungeons as tags with their short names
+  (RFC, DM) instead of "2 dungeons": five, then "+2".
+- A party member with Forever Groups who was in the party before its leader started filling it now follows the
+  leader's group: it shows "Your group" with the dungeon, the entrance and its quests, and tells the party where it
+  is, so the leader sees "inside" or the distance instead of "Unknown". The member takes the dungeon from the place
+  reports the leader already sends, and lets it go 75 s after the leader stops naming it. A boss fight, in which
+  nobody can send them, does not count toward those 75 s, and the leader's report goes out again right after it.
+- Fixed: a member far from a dungeon whose entrance is known (another continent) never told the party where it was,
+  so it showed as "Unknown": the "far" report was never sent.
+- Fixed: the Quests tab's group panel showed a member without Forever Groups whom WoW sees without the quest as not
+  known, not as lacking it, so "lacks the quest" and Share quest left them out.
+- Fixed: a group that went into the dungeon before it was full showed its open spot as "Left the group" and the
+  header "Finding replacements" while filling it, though nobody had left. It says "1 open" and the open spot has no
+  pill.
+- Whisper invites: a whisper the addon leaves unanswered now says why in the debug log (no group being filled,
+  told already, not about joining, names no role), so a whisperer who got no answer can be traced.
+- Filling a group: a tank or healer of a class the group already has in that role, or twice, now waits 1 minute
+  for another class instead of 5. A group with two priests as DPS waited 5 minutes before inviting the only healer
+  listed, a priest, who had left by then. DPS still wait 5 minutes. After that minute a listed tank or healer of
+  another class still goes first.
+- Fixed: leading on the Raids tab, a raid's row and its section said "—" and "No groups yet" while groups were
+  listed for it: they counted only groups with room for you. Leading, they count every listed group with room.
+- The Raids tab folds the chosen raid's row open, as the Dungeons tab does a dungeon's quests: its bosses, entrance,
+  attunement and, when you lead, the plan and loot rules sit inside the row on the raid's picture, no longer in boxes
+  under the list. A button at the row's right folds it shut or open again; choosing a raid opens it at once. While you still need a
+  raid's attunement (Onyxia), its row shows only that, joining or leading.
+- The Dungeons tab looks like the Raids tab: a card per dungeon with its picture, the name with its level range and
+  how it suits you (Your level, Hard, Too high), "5 quests", the groups and who looks, and a button at the right
+  that folds its quests open. "For your level · pick one or more" replaces the column titles, and Other dungeons
+  sit under a band with how many fall outside your level.
+- New Raids tab (beta) for Forever's raids opening on 9 December: Barrow Deeps (10), Hyjal Summit (20) and Onyxia's
+  Lair (40). A card per raid with its size, bosses, this week's lockout, the groups with room for you and who looks
+  per role, and "Attunement needed" while Onyxia's quest is not done; the chosen raid's bosses and, for Onyxia, a
+  Waypoint to the entrance. Find group joins a raid: you are listed in WoW's Group Finder for it, the leaders of
+  listed groups with room for your role are asked to invite you (the fullest first), and an invite from one of them
+  or from a raid listed for it is accepted. Who is looking shows the players and groups listed for the raid. The
+  raids are found in the Group Finder by themselves once WoW lists them; until then a raid you pick says under
+  the list that it opens on 9 December.
+- The Raids tab lists the raids by size (10, 20, 40 players) in sections that fold open one at a time, a row per
+  raid instead of the cards; a folded section names its raids and how many groups look.
+- Upper Blackrock Spire moved from the Dungeons tab to the Raids tab, and works there at once (WoW's Group Finder
+  lists it already): join or lead it like the other raids. Fill to ten after a party's run now opens the Raids tab
+  for it, and Onyxia's attunement steps in it find a group there. `/fg join` no longer takes it. Its row shows no
+  lockout, as it had none in Classic, unless WoW reports one. The demo lost its Upper Blackrock Spire screen (11
+  screens now).
+- Leading a raid on the Raids tab (Lead, or as your party's or raid's leader): "Your raid" shows the raid's groups of
+  five spots. Any class shows the typical layout for 10, 20 or 40 players: each spot takes any class of its role,
+  the layout's class first. Choose classes gives each spot the dropdown of a dungeon place: its role and one or more
+  classes (with one, its spec follows from the role), or any class of the role; × leaves it open for anyone; Start
+  from typical and Clear all. Players who join are moved to
+  the raid group of their spot, also once the raid is full. Create group lists your group in WoW's Group
+  Finder for the raid and invites players listed there for it who fit a free spot, turns the party into a raid past
+  five and fills it up to the raid's size; applicants who fit are invited too, while the party has room. A first
+  invite turned down no longer stops building the raid (WoW's party of one from that invite broke up). The loot rules show as designed, with WoW's
+  own tick boxes and a 1 / 2 choice for Soft reserve; what the leader ticks is kept per character and is what the
+  raid's loot follows.
+- Barrow Deeps on the Raids tab: its key, the Brooch of the Wardens with WoW's own icon (what it opens and whether
+  you have it), the raid group it usually takes (2 tanks, 3 healers, 5 DPS) and its three entrances. Its first boss
+  is Chillhowl, as the client now names it.
+- Onyxia's Lair on the Raids tab, while you still need the attunement: the quest chain to the Drakefire Amulet for
+  your faction (Alliance or Horde, from your character), where it starts with a Waypoint to the quest giver, each
+  step with what to do and where (zones and dungeons), the step you are on and the ones done from your quest log.
+  A step with a dungeon has Queue up and one with elite quests Find group, with how many players look for it (the
+  Raids tab searches the Group Finder for those dungeons and quests too): a
+  click ticks only that dungeon on the Dungeons tab, or only those quests on the Quests tab, and finds a group there
+  at once (while that tab already searches it only opens it). An elite step is marked Elite; its Find group only
+  opens the Quests tab while none of its quests is in your quest log or near your level. Once you are attuned, it shows the boss again. Also its typical raid (3 tanks, 10 healers, 27 DPS) and its entrance.
+- The raid cards show the raid's picture behind them: the game's loading screen for Hyjal Summit and Onyxia's Lair,
+  OneForAll's picture for Barrow Deeps (the game has none).
+- Fixed: a click in the window (a raid, a dungeon, a tab) was sometimes lost and needed a second one: the window,
+  redrawn every second and with each Group Finder result, hid and showed its parts while the mouse button was down.
+  It is no longer redrawn while a mouse button is held, unless that button turns the camera.
+- Fixed: Upper Blackrock Spire's groups and players on the Raids tab took 15-20 s to show after a /reload: a tab
+  click sent a second search that threw the first one's answer away, and searches for the other dungeons of your
+  level used up WoW's room for searches. The Raids tab now searches only the dungeons it needs, once.
+- The thin edges of the window's boxes are at least one screen pixel thick, so with WoW's UI scale below 1 no edge
+  (like the top of the chosen raid's row) disappears any more.
+- The window's background picture now comes from the game itself (the same loading screen), not from the addon:
+  the addon is 1.7 MB smaller.
+- Raids tab: starting to look for or lead a raid while in another queue says you left that queue to look for a
+  raid, no longer that a raid group formed; that line and "Building your … raid." are translated. A raid group
+  whose places per role WoW doesn't give counts as having room for any role (it showed no room for DPS). The
+  answer of a raid's leader you asked from Who is looking is no longer taken as someone asking to join the dungeon
+  group you fill. The tab's tooltip says you can lead too, and its "New" is in capitals in Russian as well.
+- Probe: `/fgp loadscreens` shows loading screens by file id, to find Barrow Deeps' picture.
+- Probe: `/fgp raids` lists the raids in the Group Finder; `/fgp raidapi` what a raid leader's addon may do.
+- A note for your group's listing in the left column (Dungeons, Quests and Raids tabs), under Join / Lead and the
+  playstyle, with a letter count. Addons can't write a listing's note, so this is WoW's own note box, moved into the
+  Forever Groups window: what you type there goes on the listing Forever Groups makes for you, and others see it in
+  WoW's Group Finder. It is locked like the other choices while searching, and goes back to WoW's Create Listing
+  tab whenever you open that.
+- Probe: `/fgp notebox` checks whether a note typed in WoW's own Group Finder box goes along on a listing an
+  addon makes (check, try, update, embed, remove).
+- Probe: `/fgp notefill` tries two untested ways to get text into WoW's note box: its own history (Up arrow) and
+  registering an edit box of our own as the note box (check, history, watch, swap). Neither works: the swapped box
+  is not read, and the history made the client hang.
+- Probe: `/fgp questlist` checks whether a listing can carry a quest (`questID`) that other players' addons can
+  read (check, try, seen, remove).
+- Fixed: a Group Finder listing's note in a group's or player's tooltip could show as "Unknown". WoW only shows
+  the note from its current search results; a listing kept from an older search now shows no note instead.
+- Fixed: a player who signed up as DPS with a tank spec (a Protection paladin) got their role set to DPS again every
+  few seconds for the whole run. WoW on Forever shows a member set to DPS with their spec's role (the tank icon) while
+  it reports the DPS role as taken, so Forever Groups saw "tank" and kept setting it. A role WoW reports as taken
+  from Forever Groups' own set now counts, and is set once; the tank icon in WoW's party frames stays, as WoW draws it.
+
 ## 0.36.2 (2026-12-03)
 
 - The player who owns the Forever Groups channel no longer sets its password again every 10 seconds when WoW names

@@ -48,7 +48,10 @@ describe("a refused zone search", function()
         } })
         world:advance(CONNECT)
         client:slash("/dq")
+        world:advance(1)
         client:click("Button", "Quests")
+        world:advance(1)
+        client:click("CheckButton", "Hogger")
         world:advance(25)
         client.throttle = 1
         local searches = client.searches
@@ -81,6 +84,31 @@ describe("results of a search in another category of WoW's Group Finder", functi
         world:advance(1)
         assert.are.equal(1, #solo.ns.LfgList.listings())
         assert.are.equal("Dm Dps", solo.ns.LfgList.listings()[1].name)
+    end)
+end)
+
+describe("a search sent while another is unanswered", function()
+    it("takes WoW's empty answer to the ended search for neither, and shows its own results", function()
+        local world = World.new()
+        world:list("Scholo Dps", "D", 797, 60)
+        world:list("Ubrs Dps", "D", 837, 60)
+        local client = world:addClient("Solo Player", { level = 60 })
+        world:advance(CONNECT)
+        client.ns.charDb.lastDungeons = { ["32"] = true }
+        client.ns.charDb.raid = "ubrs"
+        client:slash("/dq")
+        world:advance(1)
+        client:click("Button", "Dungeons")
+        world:advance(20)
+        world:list("New Dps", "D", 797, 60)
+        client:click("Button", "Raids")
+        world:advance(0.2)
+        local searches = client.searches
+        client:click("Button", "Dungeons")
+        world:advance(1)
+        assert.are.equal(searches + 1, client.searches)
+        assert.is_not_nil(client:findName("Scholo Dps"))
+        assert.is_not_nil(client:findName("New Dps"))
     end)
 end)
 

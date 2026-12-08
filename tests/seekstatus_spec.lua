@@ -305,3 +305,77 @@ describe("the quick tracker while searching", function()
         assert.is_false(solo.ns.ProgressWindow.isShown())
     end)
 end)
+
+describe("a party member who was in the party before its leader searched", function()
+    local function party()
+        local world = World.new()
+        local leader = world:addClient("Roos Brad", { level = 20 })
+        local member = world:addClient("Swock Wix", { level = 20, class = "ROGUE" })
+        local other = world:addClient("Other Member", { level = 20 })
+        world:advance(CONNECT)
+        leader.party, leader.isLeader = { "Swock Wix", "Other Member" }, true
+        member.party = { "Roos Brad", "Other Member" }
+        other.party = { "Roos Brad", "Swock Wix" }
+        for _, client in ipairs({ leader, member, other }) do
+            client:fire("GROUP_ROSTER_UPDATE")
+        end
+        world:advance(2)
+        return world, leader, member, other
+    end
+
+    it("follows the group its leader fills, and the leader sees where the member is", function()
+        local world, leader, member = party()
+        assert.is_nil(member.ns.GroupView.trackedDungeon())
+        leader.ns.GroupView.track("5")
+        world:advance(12)
+        assert.are.equal("5", member.ns.GroupView.trackedDungeon())
+        assert.are.equal("joined", member.ns.SeekStatus.current().kind)
+        assert.is_not_nil(leader.ns.GroupPlaces.of("Swock Wix", "party1", "5"))
+        assert.is_true(member:logged("following Roos Brad's group for The Deadmines"))
+    end)
+
+    it("takes no group from a member who does not lead, nor over a group it follows", function()
+        local world, _, member, other = party()
+        other.ns.GroupView.track("5")
+        world:advance(12)
+        assert.is_nil(member.ns.GroupView.trackedDungeon())
+        member.ns.GroupView.track("3")
+        member.ns.GroupView.followLeader("Roos Brad", "5")
+        assert.are.equal("3", member.ns.GroupView.trackedDungeon())
+    end)
+
+    it("keeps the group through a boss fight longer than the leader's silence is allowed", function()
+        local world, leader, member, other = party()
+        leader.ns.GroupView.track("5")
+        world:advance(12)
+        world:advance(20)
+        for _, client in ipairs({ leader, member, other }) do
+            client.lockdown = true
+        end
+        world:advance(90)
+        assert.are.equal("5", member.ns.GroupView.trackedDungeon())
+        assert.is_nil(member.ns.GroupPlaces.of("Roos Brad", nil, "5"))
+        for _, client in ipairs({ leader, member, other }) do
+            client.lockdown = false
+        end
+        world:advance(6)
+        assert.is_not_nil(member.ns.GroupPlaces.of("Roos Brad", nil, "5"))
+        world:advance(34)
+        assert.are.equal("5", member.ns.GroupView.trackedDungeon())
+        assert.is_false(member:logged("no longer following"))
+    end)
+
+    it("lets the group go once the leader no longer names it, and follows the leader's next one", function()
+        local world, leader, member = party()
+        leader.ns.GroupView.track("5")
+        world:advance(12)
+        leader.ns.GroupView.track("3")
+        world:advance(35)
+        assert.are.equal("3", member.ns.GroupView.trackedDungeon())
+        leader.ns.GroupView.forget()
+        world:advance(30)
+        assert.are.equal("3", member.ns.GroupView.trackedDungeon())
+        world:advance(60)
+        assert.is_nil(member.ns.GroupView.trackedDungeon())
+    end)
+end)

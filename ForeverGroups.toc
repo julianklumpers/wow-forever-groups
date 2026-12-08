@@ -49,6 +49,8 @@ core\groupquests.lua
 core\dungeonbossdata.lua
 core\dungeonbosses.lua
 core\battlegrounds.lua
+core\raids.lua
+core\raidloot.lua
 core\lfgpick.lua
 core\replies.lua
 core\asks.lua
@@ -106,6 +108,9 @@ wow\questgroup.lua
 wow\questfinder.lua
 wow\questwelcome.lua
 wow\bgfinder.lua
+wow\raidfinder.lua
+wow\raidcompose.lua
+wow\raidrun.lua
 wow\bgqueue.lua
 wow\queues.lua
 wow\partystatus.lua
@@ -118,6 +123,7 @@ wow\ui\window\grouppanel.lua
 wow\ui\window\questpanel.lua
 wow\ui\window\setup.lua
 wow\ui\window\left.lua
+wow\ui\window\note.lua
 wow\ui\window\dungeonlist.lua
 wow\ui\window\dungeonquests.lua
 wow\ui\window\compose.lua
@@ -126,6 +132,10 @@ wow\ui\window\bgcompose.lua
 wow\ui\window\levels.lua
 wow\ui\window\quests.lua
 wow\ui\window\battlegrounds.lua
+wow\ui\window\attunement.lua
+wow\ui\window\raidcompose.lua
+wow\ui\window\raids.lua
+wow\ui\window\raidrun.lua
 wow\ui\window\tabs.lua
 wow\ui\window.lua
 wow\ui\progresswindow.lua
@@ -133,6 +143,7 @@ wow\ui\playermenu.lua
 wow\ui\playstylemenu.lua
 wow\ui\classmenu.lua
 wow\ui\queuewindow.lua
+wow\ui\lootpanel.lua
 wow\ui\bosspanel.lua
 wow\ui\minimap.lua
 wow\ui\findertab.lua

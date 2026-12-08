@@ -10,8 +10,12 @@ design itself; this does not touch them.
 - icon-check.tga: a check mark (shown 10-20 px), on a killed boss's badge.
 - icon-clock.tga: a clock face with two hands (shown about 12 px), before
   the time left to accept a group.
+- icon-pin.tga: a map pin (shown about 10 px), before a place on the Raids
+  tab.
 - circle-ring.tga, circle-fill.tga: a solid ring (shown about 26 px wide,
   1 px line) and a disc, a boss's number in the bosses list.
+- circle-dashed.tga: a dashed ring (shown about 24 px wide, 1 px line, 16
+  dashes), around the + of an open spot of a raid leader's plan.
 - glow-corner.tga, glow-edge.tga: a soft glow outside a box with round
   corners (GLOW_MARGIN wide, around corners of GLOW_RADIUS), in nine pieces.
 - glow-round.tga: a disc fading out softly, the shade behind a party
@@ -132,6 +136,21 @@ def circle_ring():
     return lambda col, row: coverage(col, row, inside)
 
 
+def circle_dashed():
+    shown = 24
+    thickness = SIZE / shown * 1.0
+    dashes = 16
+    centre = SIZE / 2
+
+    def inside(x, y):
+        d = math.hypot(x - centre, y - centre)
+        if not (centre - thickness <= d <= centre):
+            return False
+        angle = (math.atan2(y - centre, x - centre) + math.pi) / (2 * math.pi)
+        return (angle * dashes) % 1 < 0.55
+    return lambda col, row: coverage(col, row, inside)
+
+
 def circle_fill():
     centre = SIZE / 2
 
@@ -238,6 +257,27 @@ def icon_clock():
     return lambda col, row: coverage(col, row, inside)
 
 
+def icon_pin():
+    # A map pin: a disc narrowing to a point below, with a hole in its head.
+    cx, cy, r = 0.5 * SIZE, 0.38 * SIZE, 0.27 * SIZE
+    tip = 0.94 * SIZE
+    hole = 0.1 * SIZE
+    # Where the sides leave the disc: tangent from the tip.
+    d = tip - cy
+    angle = math.asin(r / d)
+
+    def inside(x, y):
+        dx, dy = x - cx, y - cy
+        if math.hypot(dx, dy) <= hole:
+            return False
+        if math.hypot(dx, dy) <= r:
+            return True
+        if y < cy or y > tip:
+            return False
+        return abs(x - cx) <= (tip - y) * math.tan(angle)
+    return lambda col, row: coverage(col, row, inside)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     write_tga(os.path.join(OUT, "corner-fill.tga"), SIZE, corner_fill())
@@ -246,8 +286,10 @@ def main():
     write_glow(os.path.join(OUT, "glow-soft.tga"), 128, 64)
     write_tga(os.path.join(OUT, "circle-ring.tga"), SIZE, circle_ring())
     write_tga(os.path.join(OUT, "circle-fill.tga"), SIZE, circle_fill())
+    write_tga(os.path.join(OUT, "circle-dashed.tga"), SIZE, circle_dashed())
     write_tga(os.path.join(OUT, "icon-check.tga"), SIZE, icon_check())
     write_tga(os.path.join(OUT, "icon-clock.tga"), SIZE, icon_clock())
+    write_tga(os.path.join(OUT, "icon-pin.tga"), SIZE, icon_pin())
     write_tga(os.path.join(OUT, "glow-corner.tga"), SIZE, glow_corner())
     write_tga(os.path.join(OUT, "glow-edge.tga"), SIZE, glow_edge())
     write_tga(os.path.join(OUT, "glow-round.tga"), BIG, glow_round())

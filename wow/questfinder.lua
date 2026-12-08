@@ -4,21 +4,20 @@ local Log = ns.Log
 
 -- WoW's Group Finder for the questing queue, next to the Forever Groups
 -- players: the "Quests & Zones" category lists players and groups per zone.
--- Joining and still alone, the player first asks the leader of a listed
--- group in the zone of one of the queued quests to invite them; with no group
--- left to ask, or when leading, a listed player there is invited with a
--- whisper that says what for; and the group is listed in its zone while it
--- needs players. Someone listed for a zone may be doing any quest there, so the
--- whisper names the quest and offers to share it. Only players (and groups)
--- near the quest's level are taken: the player's own level limit when set,
--- else LEVEL_SPREAD either side of the quest's level.
+-- Joining and still alone, the player asks the leader of a listed group in
+-- the zone of one of the queued quests to invite them, naming the quest; the
+-- group is listed in its zone while it needs players, and who applies to that
+-- listing or whispers about it is invited with a whisper that names the
+-- quest. Players listed alone are never invited: someone listed for a zone
+-- may be doing any quest there. Only players (and groups) near the quest's
+-- level are taken: the player's own level limit when set, else LEVEL_SPREAD
+-- either side of the quest's level.
 local QuestFinder = {}
 
 local STALE = 20
 -- An invited player keeps their place until they answer or WoW drops the
 -- invite (60 s, a little slack): nobody else can have it meanwhile.
 local INVITE_TIMEOUT = 62
-local PARTY_SIZE = 5
 -- One leader at a time, the next after this long without an invite.
 local MAX_ASKS = 1
 local ASK_WAIT = 20
@@ -36,9 +35,6 @@ end
 
 -- Leaders asked to invite the player, with the one role offered to each.
 local asks = newAsks()
--- Everyone invited while this queue entry lasts: a player who let the
--- invite run out is not invited again.
-local tried = {}
 -- focus: the quest the first invite was for; the entry is narrowed to it.
 -- chosen: the quests queued for before that, given back when every invite
 -- ran out and nobody joined.
@@ -167,7 +163,6 @@ end
 -- Holds a place for a player about to be invited (by name, or as an
 -- applicant to our listing) and tells them what for.
 local function hold(listing, key, role, quest)
-    tried[listing.name] = true
     invited[listing.name] = { role = role, at = GetTime(), key = key, class = listing.classToken }
     if not focus then
         local current = entry()
@@ -220,8 +215,12 @@ local function settleAsks(listings, updatedAt)
     end
 end
 
--- With fresh zone results: invite listed players for the first queued quest
--- that has some, else ask a listed group in its zone.
+-- With fresh zone results, joining (not leading) and still alone: asks the
+-- leader of a group listed in the zone of one of the quests to invite the
+-- player, one at a time. Listed players are never invited: an addon cannot
+-- read a listing's note (a protected string), so nothing says they are on
+-- the quest. The player's own zone listing (with the note they typed) and
+-- the questing queue bring the others.
 function QuestFinder.onResults()
     local current = entry()
     local listings, updatedAt = ns.LfgList.zoneListings()
@@ -232,109 +231,43 @@ function QuestFinder.onResults()
         return
     end
     settleAsks(listings, updatedAt)
-    -- Oldest listing first, on a copy: the list belongs to LfgList.
-    local byAge = {}
-    for i, listing in ipairs(listings) do
-        byAge[i] = listing
-    end
-    table.sort(byAge, function(a, b)
-        return (a.age or 0) > (b.age or 0)
-    end)
-    listings = byAge
-    local keys = focus and { focus } or current.dungeons
-    -- Joining (not leading) and still alone: first ask the leader of a group
-    -- listed for one of the quests, one at a time; only when there is no
-    -- group left to ask does the player start a group of their own.
     local joining = ns.Features.apply() and not ns.charDb.wantsLeadQuests and #current.members == 1
         and next(invited) == nil
-    if joining then
-        if askCount() >= MAX_ASKS then
-            return
-        end
-        for _, key in ipairs(keys) do
-            local quest = questFor(key)
-            local _, size = ns.QuestMatch.parse(key)
-            local groups, skipped = {}, {}
-            local range = quest and levelRange(quest)
-            for _, listing in ipairs(quest and listings or {}) do
-                if not listing.solo and hasZone(listing, quest.zone) and not asks:find(listing.leader)
-                    and not ns.Apply.recentlyAsked(listing.leader) and (listing.members or 1) < size then
-                    if ns.Levels.fits(range, listing.level) then
-                        groups[#groups + 1] = listing
-                    else
-                        skipped[#skipped + 1] = string.format("%s %s", listing.leader, tostring(listing.level))
-                    end
-                end
-            end
-            if quest then
-                logLevelSkips(quest, range, skipped)
-            end
-            -- Recent listings first, then the fullest, then the newest.
-            table.sort(groups, function(a, b)
-                local oldA, oldB = ns.LfgPick.isOld(a), ns.LfgPick.isOld(b)
-                if oldA ~= oldB then
-                    return oldB
-                end
-                if (a.members or 1) ~= (b.members or 1) then
-                    return (a.members or 1) > (b.members or 1)
-                end
-                return (a.age or 0) < (b.age or 0)
-            end)
-            if groups[1] then
-                askLeader(groups[1], quest)
-                return
-            end
-        end
+    if not joining or askCount() >= MAX_ASKS then
+        return
     end
-    for _, key in ipairs(keys) do
+    for _, key in ipairs(focus and { focus } or current.dungeons) do
         local quest = questFor(key)
         local _, size = ns.QuestMatch.parse(key)
-        local open = quest and size - #current.members - #(current.reserved or "") or 0
-        -- Without the quest nobody in the party could share it: only a group
-        -- that is listed for its zone is asked (above).
-        if open > 0 and current.lacking and current.lacking[key] then
-            Log.debug("no Group Finder invites for %s: not in the quest log, nobody could share it", key)
-            open = 0
-        end
-        if not IsInRaid() then
-            -- Invites we stopped waiting for still hold a place in WoW.
-            local free = PARTY_SIZE - (IsInGroup() and math.max(1, GetNumGroupMembers() or 1) or 1)
-                - math.max(#(current.reserved or ""), ns.Invites.held())
-            open = math.min(open, free)
-        end
-        if open > 0 then
-            local taken = takenRoles(current)
-            local picked, skipped, otherClass = 0, {}, {}
-            local range = levelRange(quest)
-            local wishes = ns.QuestCompose.isBuilder()
-            for _, listing in ipairs(ns.Features.fill() and listings or {}) do
-                local candidate = listing.solo and hasZone(listing, quest.zone) and not tried[listing.name]
-                    and listing.name ~= ns.selfName and not inParty(listing.name)
-                local fits = candidate and ns.Levels.fits(range, listing.level)
-                if candidate and not fits then
-                    skipped[#skipped + 1] = string.format("%s %s", listing.name, tostring(listing.level))
-                end
-                -- The leader's class wishes for the places still open.
-                if fits and picked < open and wishes
-                    and not ns.QuestCompose.allowsNext(listing.classToken) then
-                    fits = false
-                    otherClass[#otherClass + 1] = string.format("%s %s", listing.name, tostring(listing.classToken))
-                end
-                local role = fits and roleFor(listing.roles, taken)
-                if role and picked < open then
-                    taken[role] = taken[role] + 1
-                    picked = picked + 1
-                    invite(listing, key, role, quest)
+        local groups, skipped = {}, {}
+        local range = quest and levelRange(quest)
+        for _, listing in ipairs(quest and listings or {}) do
+            if not listing.solo and hasZone(listing, quest.zone) and not asks:find(listing.leader)
+                and not ns.Apply.recentlyAsked(listing.leader) and (listing.members or 1) < size then
+                if ns.Levels.fits(range, listing.level) then
+                    groups[#groups + 1] = listing
+                else
+                    skipped[#skipped + 1] = string.format("%s %s", listing.leader, tostring(listing.level))
                 end
             end
+        end
+        if quest then
             logLevelSkips(quest, range, skipped)
-            if #otherClass > 0 then
-                Log.debug("questing: not a class you chose for %s: %s", quest.title, table.concat(otherClass, ", "))
+        end
+        -- Recent listings first, then the fullest, then the newest.
+        table.sort(groups, function(a, b)
+            local oldA, oldB = ns.LfgPick.isOld(a), ns.LfgPick.isOld(b)
+            if oldA ~= oldB then
+                return oldB
             end
-            if picked > 0 then
-                updateEntry(key)
-                return
+            if (a.members or 1) ~= (b.members or 1) then
+                return (a.members or 1) > (b.members or 1)
             end
+            return (a.age or 0) < (b.age or 0)
+        end)
+        if groups[1] then
+            askLeader(groups[1], quest)
+            return
         end
     end
 end
@@ -346,14 +279,18 @@ function QuestFinder.searchIfUseful(interval)
         return false
     end
     local current = entry()
-    if not current or ns.LfgList.secondsSinceZoneSearch() < math.max(interval, STALE) then
+    if not current then
+        return false
+    end
+    local zones = zonesOf(focus and { focus } or current.dungeons)
+    if not ns.LfgList.zonesStale(zones, math.max(interval, STALE)) then
         return false
     end
     local dungeonAge = ns.LfgList.secondsSinceSearch()
     if ns.Filler.isActive() and ns.LfgList.secondsSinceZoneSearch() < dungeonAge then
         return false
     end
-    return ns.LfgList.searchZones(zonesOf(focus and { focus } or current.dungeons))
+    return ns.LfgList.searchZones(zones)
 end
 
 function QuestFinder.searchNow()
@@ -544,7 +481,7 @@ function QuestFinder.onWhisper(text, sender)
 end
 
 function QuestFinder.reset()
-    invited, tried, focus, chosen, focusJoined, loggedSkips = {}, {}, nil, nil, nil, {}
+    invited, focus, chosen, focusJoined, loggedSkips = {}, nil, nil, nil, {}
     asks:keepRequests(REQUEST_KEPT)
 end
 
@@ -557,8 +494,8 @@ function QuestFinder.summary()
     return { invited = count, asked = askCount() }
 end
 
--- An invite ended without the player joining: their place goes to someone
--- else at once, from the results there are; with every invite over and
+-- An invite ended without the player joining: their place is open again
+-- for an applicant or whisperer; with every invite over and
 -- nobody joined, the quests queued for before come back.
 local function placeFreed()
     local current = entry()
@@ -577,7 +514,7 @@ end
 
 function QuestFinder.tick()
     if not entry() then
-        if next(invited) or next(tried) or focus then
+        if next(invited) or focus then
             QuestFinder.reset()
         else
             asks:keepRequests(REQUEST_KEPT)
@@ -589,7 +526,7 @@ function QuestFinder.tick()
         if GetTime() - pending.at > INVITE_TIMEOUT and not inParty(name) then
             invited[name] = nil
             expired = true
-            Log.detail("%s did not answer the invite; inviting someone else.", name)
+            Log.detail("%s did not answer the invite; their place is open again.", name)
         end
     end
     if expired then
@@ -606,7 +543,7 @@ local function onSystem(text)
         return
     end
     invited[name] = nil
-    Log.detail("%s can't join; inviting someone else.", name)
+    Log.detail("%s can't join; their place is open again.", name)
     placeFreed()
 end
 
@@ -662,11 +599,10 @@ function QuestFinder.onInvite(inviter, tank, healer, dps)
 end
 
 -- WoW turned the invite down, the party being full: that player was not
--- invited after all and may be picked again.
+-- invited after all.
 local function onRefused(name)
     if invited[name] then
         invited[name] = nil
-        tried[name] = nil
         if focus then
             updateEntry(focus)
         end
@@ -674,7 +610,7 @@ local function onRefused(name)
 end
 
 -- A /reload keeps the invites still out (their ages: GetTime is not kept over
--- a relog), who was tried and the quest the entry was narrowed to, so an
+-- a relog) and the quest the entry was narrowed to, so an
 -- invitee joining after it is not taken for a stranger. Taken back with the
 -- queue entry (QuestQueue.restore): without one, tick forgets it all.
 local unrestored
@@ -692,7 +628,7 @@ local function persist()
         ns.charDb.questFinder = nil
         return
     end
-    ns.charDb.questFinder = { invited = out, tried = tried, focus = focus, chosen = chosen,
+    ns.charDb.questFinder = { invited = out, focus = focus, chosen = chosen,
         focusJoined = focusJoined, savedAt = GetServerTime() }
 end
 
@@ -713,7 +649,6 @@ function QuestFinder.restore()
             invited[name] = { role = pending.role, at = now - age - away, key = pending.key, class = pending.class }
         end
     end
-    tried = type(saved.tried) == "table" and saved.tried or {}
     focus = type(saved.focus) == "string" and saved.focus or nil
     chosen = type(saved.chosen) == "table" and saved.chosen or nil
     focusJoined = saved.focusJoined == true

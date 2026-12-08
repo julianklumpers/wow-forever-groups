@@ -3561,6 +3561,63 @@ function Extra.circle(rest)
     print("  Three discs A, B, C: which have a sharp edge? /fgp circle off closes it; /reload saves the log.")
 end
 
+-- /fgp loadscreens [from | next | off]: 40 file ids from `from` (Forever's
+-- own loading screens sit around 7963734-7963784) as small pictures with
+-- their id, and a few guessed paths, to find Barrow Deeps' picture by eye.
+Extra.LOADSCREEN_PATHS = { "LoadScreenBarrowDeeps", "LoadScreenBarrowDens", "LoadScreenHyjalSummit",
+    "LoadScreenMountHyjal" }
+
+function Extra.loadscreens(rest)
+    local frame = Extra.loadscreenFrame
+    if rest == "off" then
+        if frame then
+            frame:Hide()
+        end
+        return
+    end
+    local from = tonumber(rest) or (rest == "next" and Extra.loadscreenFrom and Extra.loadscreenFrom + 40) or 7963730
+    Extra.loadscreenFrom = from
+    local cols, w, h = 8, 140, 70
+    if not frame then
+        frame = CreateFrame("Frame", "ForeverGroupsProbeLoadscreens", UIParent)
+        frame:SetSize(cols * (w + 6) + 14, 6 * (h + 20) + 20)
+        frame:SetPoint("CENTER")
+        frame:SetFrameStrata("DIALOG")
+        local bg = frame:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints()
+        bg:SetColorTexture(0.05, 0.05, 0.05, 0.95)
+        frame.cells = {}
+        for i = 1, 48 do
+            local cell = frame:CreateTexture(nil, "ARTWORK")
+            cell:SetSize(w, h)
+            cell:SetPoint("TOPLEFT", 10 + ((i - 1) % cols) * (w + 6), -10 - math.floor((i - 1) / cols) * (h + 20))
+            cell.label = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            cell.label:SetPoint("TOP", cell, "BOTTOM", 0, -2)
+            frame.cells[i] = cell
+        end
+        Extra.loadscreenFrame = frame
+    end
+    for i, cell in ipairs(frame.cells) do
+        local texture, name
+        if i <= 40 then
+            texture, name = from + i - 1, tostring(from + i - 1)
+        elseif Extra.LOADSCREEN_PATHS[i - 40] then
+            name = Extra.LOADSCREEN_PATHS[i - 40]
+            texture = "Interface\\Glues\\LoadingScreens\\" .. name
+        end
+        cell:SetShown(texture ~= nil)
+        cell.label:SetText(name or "")
+        if texture then
+            local ok, result = pcall(cell.SetTexture, cell, texture)
+            local fileId = cell.GetTextureFileID and select(2, pcall(cell.GetTextureFileID, cell))
+            log("INFO", "loadscreens %s: ok=%s returned=%s fileID=%s", name, tostring(ok), show(result), show(fileId))
+        end
+    end
+    frame:Show()
+    print(string.format("  File ids %d-%d (and a few paths). Which one is Barrow Deeps? /fgp loadscreens next"
+        .. " shows the next 40, /fgp loadscreens <id> from that id, /fgp loadscreens off closes it.", from, from + 39))
+end
+
 -- /fgp bosses: inside a dungeon, does the client know which bosses of this
 -- instance are already down (also ones killed before the player joined)?
 function Extra.bosses()
@@ -4048,6 +4105,286 @@ end
 -- for Upper Blackrock Spire whose results log each listing's members and
 -- its places left per role.
 Extra.UBRS = 837
+
+-- Raids (season from 2026-12-09: Barrow Deeps 10, Hyjal Summit 20, Onyxia's
+-- Lair 40): every Group Finder category with its activities that are raids
+-- (more than 5 players, a raid name, or in a category named raid), then one
+-- search of those to see who lists already.
+Extra.RAID_WORDS = { "raid", "barrow", "hyjal", "onyxia" }
+
+function Extra.isRaidText(text)
+    if type(text) ~= "string" or isSecret(text) then
+        return false
+    end
+    local lower = text:lower()
+    for _, word in ipairs(Extra.RAID_WORDS) do
+        if lower:find(word, 1, true) then
+            return true
+        end
+    end
+    return false
+end
+
+function Extra.raids()
+    local ok, categories = lfgCall("GetAvailableCategories")
+    if not ok or type(categories) ~= "table" then
+        log("FAIL", "raids: GetAvailableCategories -> %s", show(categories))
+        return
+    end
+    Extra.raidActivities = {}
+    local searchCategory
+    for _, category in ipairs(categories) do
+        local _, info = lfgCall("GetLfgCategoryInfo", category)
+        local name = type(info) == "table" and info.name or info
+        local raidCategory = Extra.isRaidText(name)
+        log("INFO", "raids: category %s %s %s", show(category), dumpValue(name), dumpTable(info))
+        local _, activities = lfgCall("GetAvailableActivities", category)
+        local count = 0
+        for _, id in ipairs(type(activities) == "table" and activities or {}) do
+            local _, activity = lfgCall("GetActivityInfoTable", id)
+            if type(activity) == "table" then
+                local big = tonumber(activity.maxNumPlayers) and activity.maxNumPlayers > 5
+                if raidCategory or big or Extra.isRaidText(activity.fullName)
+                    or Extra.isRaidText(activity.shortName) then
+                    count = count + 1
+                    Extra.raidActivities[id] = activity.fullName or activity.shortName or "?"
+                    searchCategory = searchCategory or category
+                    log("RECV", "raids: activity %s in category %s: %s", show(id), show(category), dumpTable(activity))
+                    if activity.groupFinderActivityGroupID then
+                        local _, group = lfgCall("GetActivityGroupInfo", activity.groupFinderActivityGroupID)
+                        log("RECV", "raids:   activity group %s -> %s", show(activity.groupFinderActivityGroupID),
+                            show(group))
+                    end
+                end
+            end
+        end
+        log("INFO", "raids: category %s: %d activities, %d look like raids",
+            show(category), type(activities) == "table" and #activities or 0, count)
+    end
+    local levelUp = resolve("C_LFGInfo.GetLevelUpInstances")
+    if type(levelUp) == "function" then
+        local level = UnitLevel("player")
+        log("INFO", "raids: GetLevelUpInstances(%s, true) -> %s", show(level),
+            dumpTable(select(2, pcall(levelUp, level, true))))
+    end
+    local ids = {}
+    for id in pairs(Extra.raidActivities) do
+        ids[#ids + 1] = id
+    end
+    if #ids == 0 then
+        log("FAIL", "raids: no raid activities found in any category")
+        return
+    end
+    Extra.raidsAt = GetTime()
+    if not Extra.raidsFrame then
+        Extra.raidsFrame = CreateFrame("Frame")
+        Extra.raidsFrame:RegisterEvent("LFG_LIST_SEARCH_RESULTS_RECEIVED")
+        Extra.raidsFrame:SetScript("OnEvent", Extra.checkRaids)
+    end
+    local searched, err = lfgCall("Search", searchCategory, 0, 0, nil, false, nil, ids)
+    log(searched and "INFO" or "FAIL", "raids: Search(category %s, %d activities) -> %s; results follow",
+        show(searchCategory), #ids, searched and "called" or show(err))
+end
+
+-- What a raid leader's addon can do in this client: which functions exist,
+-- the raid as WoW tells it, the lockouts; with "try" (raid leader, a second
+-- member in the raid) each action from a timer as an addon would, then
+-- undone, each followed by what WoW shows after 1.5 s.
+Extra.RAID_FUNCTIONS = { "ConvertToRaid", "ConvertToParty", "C_PartyInfo.ConvertToRaid", "GetRaidRosterInfo",
+    "SetRaidSubgroup", "SwapRaidSubgroup", "GetLootMethod", "SetLootMethod", "C_PartyInfo.GetLootMethod",
+    "C_PartyInfo.SetLootMethod", "GetLootThreshold", "SetLootThreshold", "DoReadyCheck", "GetReadyCheckStatus",
+    "InitiateRolePoll", "PromoteToAssistant", "DemoteAssistant", "SetEveryoneIsAssistant", "IsEveryoneAssistant",
+    "UnitIsGroupAssistant", "SetRaidTarget", "GetRaidTargetIndex", "PlaceRaidMarker", "RequestRaidInfo",
+    "GetNumSavedInstances", "GetSavedInstanceInfo", "C_RestrictedActions.IsAddOnRestrictionActive" }
+
+function Extra.raidApiRead()
+    local present, missing = {}, {}
+    for _, name in ipairs(Extra.RAID_FUNCTIONS) do
+        local into = type(resolve(name)) == "function" and present or missing
+        into[#into + 1] = name
+    end
+    log("INFO", "raidapi: present: %s", table.concat(present, ", "))
+    log(#missing > 0 and "WARN" or "PASS", "raidapi: missing: %s", #missing > 0 and table.concat(missing, ", ")
+        or "none")
+    log("INFO", "raidapi: MAX_RAID_MEMBERS %s, MAX_PARTY_MEMBERS %s, NUM_RAID_GROUPS %s, IsInRaid %s, members %s, "
+        .. "leader %s, %s", show(_G.MAX_RAID_MEMBERS), show(_G.MAX_PARTY_MEMBERS), show(_G.NUM_RAID_GROUPS),
+        show(IsInRaid()), show(GetNumGroupMembers()), show(UnitIsGroupLeader("player")), Extra.restrictionState())
+    local lootMethod = resolve("C_PartyInfo.GetLootMethod") or resolve("GetLootMethod")
+    if type(lootMethod) == "function" then
+        log("INFO", "raidapi: loot method -> %s; threshold -> %s", showAll(pcall(lootMethod)),
+            type(resolve("GetLootThreshold")) == "function" and showAll(pcall(resolve("GetLootThreshold"))) or "n/a")
+    end
+    local roster = resolve("GetRaidRosterInfo")
+    if IsInRaid() and type(roster) == "function" then
+        for i = 1, GetNumGroupMembers() do
+            log("RECV", "raidapi: roster %d -> %s", i, showAll(pcall(roster, i)))
+        end
+    end
+    local request = resolve("RequestRaidInfo")
+    if type(request) == "function" then
+        if not Extra.raidApiFrame then
+            Extra.raidApiFrame = CreateFrame("Frame")
+            Extra.raidApiFrame:SetScript("OnEvent", function(_, event, ...)
+                if event == "UPDATE_INSTANCE_INFO" then
+                    Extra.raidApiLocks()
+                else
+                    log("RECV", "raidapi: %s %s", event, showAll(...))
+                end
+            end)
+            for _, event in ipairs({ "UPDATE_INSTANCE_INFO", "READY_CHECK", "READY_CHECK_CONFIRM",
+                "READY_CHECK_FINISHED", "PARTY_LOOT_METHOD_CHANGED", "RAID_TARGET_UPDATE", "PARTY_LEADER_CHANGED" }) do
+                pcall(Extra.raidApiFrame.RegisterEvent, Extra.raidApiFrame, event)
+            end
+        end
+        pcall(request)
+    end
+end
+
+function Extra.raidApiLocks()
+    local count, info = resolve("GetNumSavedInstances"), resolve("GetSavedInstanceInfo")
+    if type(count) ~= "function" or type(info) ~= "function" then
+        return
+    end
+    local ok, n = pcall(count)
+    log("RECV", "raidapi: %s saved instances", show(ok and n or "error"))
+    for i = 1, ok and tonumber(n) or 0 do
+        log("RECV", "raidapi: saved %d -> %s", i, showAll(pcall(info, i)))
+    end
+end
+
+-- One action from a timer, then what WoW shows 1.5 s later; undo runs
+-- after that.
+function Extra.raidApiStep(label, action, check, undo)
+    local ok, err = pcall(action)
+    log(ok and "INFO" or "FAIL", "raidapi try %s: %s", label, ok and "called without error" or show(err))
+    C_Timer.After(1.5, function()
+        log("RECV", "raidapi try %s: after 1.5 s %s", label, check())
+        if undo then
+            pcall(undo)
+        end
+    end)
+end
+
+function Extra.raidApiTry()
+    if not IsInRaid() or not UnitIsGroupLeader("player") or GetNumGroupMembers() < 2 then
+        log("FAIL", "raidapi try: lead a raid with at least one other member first (party frame: Convert to Raid)")
+        return
+    end
+    local roster = resolve("GetRaidRosterInfo")
+    if type(roster) ~= "function" then
+        log("FAIL", "raidapi try: GetRaidRosterInfo is missing")
+        return
+    end
+    local other, otherName, otherGroup
+    for i = 1, GetNumGroupMembers() do
+        local name, _, group = roster(i)
+        if name and not UnitIsUnit("raid" .. i, "player") then
+            other, otherName, otherGroup = i, name, group
+            break
+        end
+    end
+    local function groupOf(index)
+        return show(select(3, roster(index)))
+    end
+    local steps = {
+        function()
+            local to = otherGroup == 2 and 3 or 2
+            Extra.raidApiStep("SetRaidSubgroup(" .. other .. ", " .. to .. ")", function()
+                resolve("SetRaidSubgroup")(other, to)
+            end, function()
+                return otherName .. " in group " .. groupOf(other) .. " (was " .. show(otherGroup) .. ")"
+            end, function()
+                resolve("SetRaidSubgroup")(other, otherGroup)
+            end)
+        end,
+        function()
+            local get = resolve("C_PartyInfo.GetLootMethod") or resolve("GetLootMethod")
+            local set = resolve("C_PartyInfo.SetLootMethod") or resolve("SetLootMethod")
+            local before = get and select(2, pcall(get))
+            Extra.raidApiStep("SetLootMethod(group)", function()
+                set(type(before) == "number" and 3 or "group")
+            end, function()
+                return "loot method " .. showAll(pcall(get)) .. " (was " .. show(before) .. ")"
+            end, function()
+                set(before)
+            end)
+        end,
+        function()
+            Extra.raidApiStep("SetRaidTarget(player, 1)", function()
+                resolve("SetRaidTarget")("player", 1)
+            end, function()
+                return "your marker " .. showAll(pcall(resolve("GetRaidTargetIndex"), "player"))
+            end, function()
+                resolve("SetRaidTarget")("player", 0)
+            end)
+        end,
+        function()
+            Extra.raidApiStep("PromoteToAssistant(" .. otherName .. ")", function()
+                resolve("PromoteToAssistant")("raid" .. other)
+            end, function()
+                return otherName .. " assistant " .. showAll(pcall(resolve("UnitIsGroupAssistant"), "raid" .. other))
+            end, function()
+                resolve("DemoteAssistant")("raid" .. other)
+            end)
+        end,
+        function()
+            Extra.raidApiStep("DoReadyCheck()", function()
+                resolve("DoReadyCheck")()
+            end, function()
+                return "ready check status " .. showAll(pcall(resolve("GetReadyCheckStatus"), "player"))
+            end)
+        end,
+    }
+    log("INFO", "raidapi try: %d steps, 4 s apart, from timers; %s", #steps, Extra.restrictionState())
+    for i, step in ipairs(steps) do
+        C_Timer.After(i * 4, step)
+    end
+    C_Timer.After(#steps * 4 + 3, function()
+        log("INFO", "raidapi try: done; check the raid frames that everything is back")
+    end)
+end
+
+function Extra.raidApi(rest)
+    if (rest or ""):lower() == "try" then
+        Extra.raidApiTry()
+    else
+        Extra.raidApiRead()
+    end
+end
+
+function Extra.checkRaids()
+    if not Extra.raidsAt or GetTime() - Extra.raidsAt > 15 then
+        return
+    end
+    Extra.raidsAt = nil
+    local ok, _, results = pcall(C_LFGList.GetSearchResults)
+    local per, shown = {}, 0
+    for _, id in ipairs(ok and type(results) == "table" and results or {}) do
+        local _, info = lfgCall("GetSearchResultInfo", id)
+        local members = type(info) == "table" and tonumber(info.numMembers) or 0
+        for _, activity in ipairs(type(info) == "table" and info.activityIDs or {}) do
+            if Extra.raidActivities[activity] then
+                per[activity] = per[activity] or { solo = 0, groups = 0 }
+                local key = members <= 1 and "solo" or "groups"
+                per[activity][key] = per[activity][key] + 1
+            end
+        end
+        if shown < 6 then
+            shown = shown + 1
+            local _, counts = lfgCall("GetSearchResultMemberCounts", id)
+            log("RECV", "raids: listing %s leader %s, %s members, activities %s, counts %s", show(id),
+                show(info and info.leaderName), show(members), dumpTable(info and info.activityIDs),
+                dumpTable(counts))
+            local _, player = lfgCall("GetSearchResultPlayerInfo", id, 1)
+            log("RECV", "raids:   first member %s", dumpTable(player))
+        end
+    end
+    for activity, count in pairs(per) do
+        log("RECV", "raids: %s %s: %d solo, %d groups listed", show(activity),
+            dumpValue(Extra.raidActivities[activity]), count.solo, count.groups)
+    end
+    log("RECV", "raids: %d results in all", ok and type(results) == "table" and #results or 0)
+end
 
 function Extra.ubrs()
     log("INFO", "ubrs: GetInstanceInfo -> %s", showAll(GetInstanceInfo()))
@@ -5165,6 +5502,612 @@ function Extra.listNoteComment()
     end)
 end
 
+-- WoW's own note box (Blizzard_LFGVanilla_Listing.xml): registered with
+-- StoreSecureReference("LFGListingComment"), SetText and paste disabled for
+-- addons; CreateListing/UpdateListing take the note from it. So a note the
+-- player typed there may end up on a listing an addon makes. Steps:
+--   check   the box: found, enabled, text; does SetText/Insert from an addon work
+--   try     our own CreateListing (type a note in WoW's box first, don't list)
+--   update  UpdateListing with the current activities (change the note first)
+--   embed   WoW's box moved into a test frame to type in; "embed off" puts it back
+--   remove  take our listing down
+--   seen    search for our own listing: its note as the server hands it out
+-- In a block of its own: the main chunk is at Lua's 200 locals.
+do
+local embedded, seenFrame
+
+local function loadFinder()
+    local load = C_AddOns and C_AddOns.LoadAddOn or LoadAddOn
+    if type(load) == "function" and not LFGListingFrame then
+        pcall(load, "Blizzard_GroupFinder_VanillaStyle")
+    end
+end
+
+local function noteBox()
+    loadFinder()
+    local view = LFGListingFrame and LFGListingFrame.ActivityView
+    return view and view.Comment, view and view.Comment and view.Comment.EditBox
+end
+
+local function boxText(box)
+    local ok, text = pcall(box.GetText, box)
+    return ok and dumpValue(text) or ("error " .. show(text))
+end
+
+local function activeNote(when)
+    local ok, info = lfgCall("GetActiveEntryInfo")
+    if not ok or type(info) ~= "table" then
+        log("RECV", "notebox %s: no active listing (%s)", when, show(info))
+        return
+    end
+    log("RECV", "notebox %s: listing comment raw=%s, activities=%s", when, dumpValue(info.comment),
+        dumpTable(info.activityIDs))
+    if type(info.comment) == "string" and info.comment ~= "" then
+        print("|cffa0c8ff[DQP notebox]|r note as WoW shows it: " .. info.comment)
+    end
+end
+
+local function firstActivity()
+    for _, id in ipairs({ 799, 796, 1982, 800 }) do
+        local _, info = lfgCall("GetActivityInfoTable", id)
+        if type(info) == "table" then
+            return id
+        end
+    end
+end
+
+local STEPS = {
+    check = function()
+        local names = {}
+        for name, value in pairs(C_LFGList or {}) do
+            local lower = string.lower(name)
+            if type(value) == "function" and (lower:find("creation", 1, true) or lower:find("text", 1, true)) then
+                names[#names + 1] = name
+            end
+        end
+        table.sort(names)
+        log("RECV", "notebox check: C_LFGList creation/text functions: %s", table.concat(names, ", "))
+        local _, box = noteBox()
+        if not box then
+            log("FAIL", "notebox check: WoW's note box not found (LFGListingFrame.ActivityView.Comment.EditBox)")
+            return
+        end
+        log("RECV", "notebox check: box found, enabled=%s, shown=%s, text=%s", show(box:IsEnabled()),
+            show(box:IsVisible()), boxText(box))
+        local before = boxText(box)
+        local ok, err = pcall(box.SetText, box, "Forever Groups SetText test")
+        log("RECV", "notebox check: SetText -> %s, text now %s", ok and "no error" or show(err), boxText(box))
+        if type(box.Insert) == "function" then
+            ok, err = pcall(box.Insert, box, " +Insert")
+            log("RECV", "notebox check: Insert -> %s, text now %s", ok and "no error" or show(err), boxText(box))
+        end
+        log("INFO", "notebox check: text before the tests was %s. Next: type a note in WoW's own Group Finder "
+            .. "(Create tab, pick a category), close it WITHOUT listing, then /fgp notebox try", before)
+    end,
+    try = function()
+        local _, box = noteBox()
+        log("RECV", "notebox try: WoW's box text before = %s", box and boxText(box) or "no box")
+        local activity = firstActivity()
+        if not activity then
+            log("FAIL", "notebox try: no dungeon activity found")
+            return
+        end
+        local ok, err = lfgCall("CreateListing", { activityIDs = { activity }, generalPlaystyle = 1,
+            newPlayerFriendly = false })
+        log(ok and "INFO" or "FAIL", "notebox try: CreateListing (no note in the call) -> %s",
+            ok and "called" or show(err))
+        C_Timer.After(2, function()
+            activeNote("after try")
+            log("INFO", "notebox: a comment above means the typed note went along. Change the note in WoW's box "
+                .. "and /fgp notebox update; /fgp notebox remove when done")
+        end)
+    end,
+    update = function()
+        local ok, info = lfgCall("GetActiveEntryInfo")
+        if not ok or type(info) ~= "table" then
+            log("FAIL", "notebox update: no active listing")
+            return
+        end
+        local _, box = noteBox()
+        log("RECV", "notebox update: WoW's box text before = %s", box and boxText(box) or "no box")
+        local called, err = lfgCall("UpdateListing", { activityIDs = info.activityIDs, newPlayerFriendly = false })
+        log(called and "INFO" or "FAIL", "notebox update: UpdateListing -> %s", called and "called" or show(err))
+        C_Timer.After(2, function()
+            activeNote("after update")
+        end)
+    end,
+    embed = function(rest)
+        local scroll, box = noteBox()
+        if not scroll then
+            log("FAIL", "notebox embed: WoW's note box not found")
+            return
+        end
+        if rest:find("off") then
+            if embedded then
+                scroll:SetParent(embedded.parent)
+                scroll:ClearAllPoints()
+                for _, point in ipairs(embedded.points) do
+                    scroll:SetPoint(unpack(point))
+                end
+                embedded.frame:Hide()
+                embedded = nil
+                log("INFO", "notebox embed: WoW's box is back in its window")
+            end
+            return
+        end
+        if embedded then
+            return
+        end
+        local points = {}
+        for i = 1, scroll:GetNumPoints() do
+            points[i] = { scroll:GetPoint(i) }
+        end
+        local frame = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+        frame:SetSize(430, 90)
+        frame:SetPoint("CENTER", 0, 150)
+        frame:SetFrameStrata("DIALOG")
+        if frame.SetBackdrop then
+            frame:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+                edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12,
+                insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+            frame:SetBackdropColor(0, 0, 0, 0.9)
+        end
+        embedded = { parent = scroll:GetParent(), points = points, frame = frame }
+        local ok, err = pcall(function()
+            scroll:SetParent(frame)
+            scroll:ClearAllPoints()
+            scroll:SetPoint("CENTER", frame, "CENTER", 0, 0)
+            scroll:Show()
+        end)
+        frame:Show()
+        log(ok and "INFO" or "FAIL", "notebox embed: %s; box enabled=%s, text=%s. Type a note in it, then "
+            .. "/fgp notebox try (or update); /fgp notebox embed off to put it back", ok and "moved" or show(err),
+            show(box:IsEnabled()), boxText(box))
+    end,
+    remove = function()
+        local ok, err = lfgCall("RemoveListing")
+        log("INFO", "notebox remove: RemoveListing -> %s", ok and "called" or show(err))
+    end,
+    seen = function()
+        local ok, info = lfgCall("GetActiveEntryInfo")
+        if not ok or type(info) ~= "table" or type(info.activityIDs) ~= "table" then
+            log("FAIL", "notebox seen: no active listing; /fgp notebox try first")
+            return
+        end
+        seenFrame = seenFrame or CreateFrame("Frame")
+        seenFrame:SetScript("OnEvent", function(frame)
+            frame:UnregisterAllEvents()
+            local _, _, ids = lfgCall("GetSearchResults")
+            local count, own = type(ids) == "table" and #ids or 0, nil
+            for _, id in ipairs(type(ids) == "table" and ids or {}) do
+                local _, result = lfgCall("GetSearchResultInfo", id)
+                if type(result) == "table" and result.hasSelf == true then
+                    own = result
+                end
+            end
+            if not own then
+                log("WARN", "notebox seen: own listing not among the %d results from the server", count)
+                return
+            end
+            log("RECV", "notebox seen: own listing among %d results, comment raw=%s", count, dumpValue(own.comment))
+            if type(own.comment) == "string" and own.comment ~= "" then
+                print("|cffa0c8ff[DQP notebox]|r note as others get it from the server: " .. own.comment)
+            end
+        end)
+        seenFrame:RegisterEvent("LFG_LIST_SEARCH_RESULTS_RECEIVED")
+        local called, err = lfgCall("Search", 2, 0, 0, nil, false, nil, info.activityIDs)
+        log(called and "INFO" or "FAIL", "notebox seen: Search for %s -> %s", dumpTable(info.activityIDs),
+            called and "called, waiting for the results" or show(err))
+    end,
+}
+
+-- Two untried ways to get text into WoW's note box (/fgp notefill):
+--   history [text]  puts the text in the box's own history (AddHistoryLine,
+--                   SetHistoryLines); then click in the box and press Up, then
+--                   Alt+Up: WoW fills it itself if the history works there
+--   watch [off]     logs every change of the box's text (and whether WoW calls
+--                   it user input)
+--   swap [text]     registers an edit box of our own as "LFGListingComment"
+--                   (StoreSecureReference) and lists: a note on the listing while
+--                   WoW's box is empty means the client read ours. /reload after
+--   check           the box's text, history size and arrow key mode
+local fillWatch, ownBox
+local FILL_STEPS
+
+FILL_STEPS = {
+    check = function()
+        local _, box = noteBox()
+        if not box then
+            log("FAIL", "notefill check: WoW's note box not found")
+            return
+        end
+        local function ask(name)
+            if type(box[name]) ~= "function" then
+                return "missing"
+            end
+            local ok, value = pcall(box[name], box)
+            return ok and show(value) or ("error " .. show(value))
+        end
+        log("RECV", "notefill check: text=%s, enabled=%s, multiLine=%s, historyLines=%s, altArrowKeyMode=%s, "
+            .. "focus=%s", boxText(box), ask("IsEnabled"), ask("IsMultiLine"), ask("GetHistoryLines"),
+            ask("GetAltArrowKeyMode"), ask("HasFocus"))
+    end,
+    history = function(rest)
+        local _, box = noteBox()
+        if not box then
+            log("FAIL", "notefill history: WoW's note box not found")
+            return
+        end
+        local text = rest ~= "" and rest or "Forever Groups history test"
+        local function try(name, ...)
+            if type(box[name]) ~= "function" then
+                log("RECV", "notefill history: %s missing", name)
+                return
+            end
+            local ok, err = pcall(box[name], box, ...)
+            log("RECV", "notefill history: %s -> %s", name, ok and "no error" or show(err))
+        end
+        try("SetHistoryLines", 10)
+        try("SetAltArrowKeyMode", false)
+        try("AddHistoryLine", text)
+        log("RECV", "notefill history: historyLines now %s, text %s",
+            type(box.GetHistoryLines) == "function" and show(select(2, pcall(box.GetHistoryLines, box))) or "?",
+            boxText(box))
+        FILL_STEPS.watch("")
+        log("INFO", "notefill history: open WoW's Group Finder (Create, pick a category) or /fgp notebox embed, "
+            .. "click in the note box, press Up, then Alt+Up. Then /fgp notefill check")
+    end,
+    watch = function(rest)
+        local _, box = noteBox()
+        if not box then
+            log("FAIL", "notefill watch: WoW's note box not found")
+            return
+        end
+        if rest:find("off") then
+            fillWatch = false
+            log("INFO", "notefill watch: off")
+            return
+        end
+        if fillWatch == nil then
+            box:HookScript("OnTextChanged", function(self, userInput)
+                if fillWatch then
+                    log("RECV", "notefill watch: text now %s (userInput=%s)", boxText(self), show(userInput))
+                end
+            end)
+        end
+        fillWatch = true
+        log("INFO", "notefill watch: logging every change of the note box's text")
+    end,
+    swap = function(rest)
+        local _, box = noteBox()
+        log("RECV", "notefill swap: StoreSecureReference=%s, GetSecureReference=%s, WoW's box text=%s",
+            type(StoreSecureReference), type(_G.GetSecureReference), box and boxText(box) or "no box")
+        if type(StoreSecureReference) ~= "function" then
+            return
+        end
+        ownBox = ownBox or CreateFrame("EditBox", nil, UIParent)
+        ownBox:SetAutoFocus(false)
+        ownBox:SetSize(10, 10)
+        ownBox:Hide()
+        local text = rest ~= "" and rest or "Forever Groups swap test"
+        ownBox:SetText(text)
+        local ok, err = pcall(StoreSecureReference, "LFGListingComment", ownBox)
+        log(ok and "INFO" or "FAIL", "notefill swap: StoreSecureReference(\"LFGListingComment\", own box with %q) "
+            .. "-> %s", text, ok and "no error" or show(err))
+        if not ok then
+            return
+        end
+        local activity = firstActivity()
+        if not activity then
+            log("FAIL", "notefill swap: no dungeon activity found")
+            return
+        end
+        local called, cerr = lfgCall("CreateListing", { activityIDs = { activity }, generalPlaystyle = 1,
+            newPlayerFriendly = false })
+        log(called and "INFO" or "FAIL", "notefill swap: CreateListing -> %s", called and "called" or show(cerr))
+        C_Timer.After(2, function()
+            activeNote("after swap")
+            log("INFO", "notefill swap: a note above while WoW's box was empty means the client read our box. "
+                .. "/fgp notebox seen to see it as others do, /fgp notebox remove, then /reload")
+        end)
+    end,
+}
+
+function Extra.noteFill(rest)
+    local step, more = (rest or ""):match("^(%S*)%s*(.-)$")
+    step = (step or ""):lower()
+    if FILL_STEPS[step] then
+        FILL_STEPS[step](more or "")
+        return
+    end
+    log("INFO", "notefill steps: check, history [text], watch [off], swap [text] (see the comment above "
+        .. "Extra.noteFill)")
+end
+
+function Extra.noteBox(rest)
+    local step, more = (rest or ""):match("^(%S*)%s*(.-)$")
+    step = (step or ""):lower()
+    if STEPS[step] then
+        STEPS[step](more or "")
+        return
+    end
+    log("INFO", "notebox steps: check, try, update, embed [off], seen, remove (see the comment above Extra.noteBox)")
+end
+end
+
+-- Other players' listing notes come in as protected strings (|K...|k) that
+-- WoW resolves only when it draws them. /fgp noteread puts the notes of the
+-- current search results into our own hidden font string, edit box,
+-- tooltip and message frame, and reads each back: is the typed text
+-- readable there? Browse a Group Finder category with notes first.
+-- In a block of its own: the main chunk is at Lua's 200 locals.
+do
+local READ_MAX = 5
+local readFrame, readText, readEdit, readTip, readMessages, readWait, waiting
+
+local function readable(value)
+    if isSecret(value) or type(value) ~= "string" or value == "" then
+        return false
+    end
+    local ok, found = pcall(string.find, value, "|K", 1, true)
+    return ok and not found
+end
+
+local function readParts()
+    if readFrame then
+        return
+    end
+    readFrame = CreateFrame("Frame", nil, UIParent)
+    readFrame:SetSize(400, 200)
+    readFrame:SetPoint("TOPLEFT", UIParent, "BOTTOMRIGHT", 100, -100)
+    readText = readFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    readText:SetPoint("TOPLEFT")
+    readText:SetWidth(400)
+    readEdit = CreateFrame("EditBox", nil, readFrame)
+    readEdit:SetFontObject(GameFontNormal)
+    readEdit:SetAutoFocus(false)
+    readEdit:SetMultiLine(true)
+    readEdit:SetSize(400, 100)
+    readEdit:SetPoint("TOPLEFT")
+    readTip = CreateFrame("GameTooltip", "ForeverGroupsProbeNoteTip", UIParent, "GameTooltipTemplate")
+    readMessages = CreateFrame("ScrollingMessageFrame", nil, readFrame)
+    readMessages:SetFontObject(GameFontNormal)
+    readMessages:SetSize(400, 100)
+    readMessages:SetPoint("TOPLEFT")
+end
+
+local READS = {
+    { "fontstring", function(note)
+        readText:SetText(note)
+        return readText:GetText(), "width " .. show(readText:GetStringWidth())
+    end },
+    { "editbox", function(note)
+        readEdit:SetText(note)
+        return readEdit:GetText()
+    end },
+    { "tooltip", function(note)
+        readTip:SetOwner(UIParent, "ANCHOR_NONE")
+        readTip:SetText(note)
+        local line = _G.ForeverGroupsProbeNoteTipTextLeft1
+        local text = line and line:GetText()
+        readTip:Hide()
+        return text
+    end },
+    { "messageframe", function(note)
+        readMessages:Clear()
+        readMessages:AddMessage(note)
+        return readMessages:GetMessageInfo(1)
+    end },
+}
+
+function Extra.noteRead()
+    readParts()
+    local _, _, ids = lfgCall("GetSearchResults")
+    local tried, readVia = 0, {}
+    for _, id in ipairs(type(ids) == "table" and ids or {}) do
+        local _, info = lfgCall("GetSearchResultInfo", id)
+        local note = type(info) == "table" and info.comment
+        if tried < READ_MAX and note ~= nil and note ~= "" then
+            tried = tried + 1
+            log("RECV", "noteread %s: raw=%s, type=%s, secret=%s", show(info.leaderName), dumpValue(note),
+                type(note), show(isSecret(note)))
+            print("|cffa0c8ff[DQP noteread]|r note as WoW shows it: " .. tostring(note))
+            for _, read in ipairs(READS) do
+                local ok, text, extra = pcall(read[2], note)
+                local yes = ok and readable(text)
+                if yes then
+                    readVia[read[1]] = true
+                end
+                log(yes and "INFO" or "RECV", "noteread %s via %s: %s -> %s%s", show(info.leaderName), read[1],
+                    yes and "READABLE" or "not readable", ok and dumpValue(text) or ("error " .. show(text)),
+                    extra and (", " .. extra) or "")
+            end
+        end
+    end
+    if tried == 0 then
+        if waiting then
+            log("WARN", "noteread: these results have no note either; still waiting for the next ones")
+            return
+        end
+        waiting = true
+        readWait = readWait or CreateFrame("Frame")
+        readWait:SetScript("OnEvent", function(frame)
+            local _, _, results = lfgCall("GetSearchResults")
+            local noted = false
+            for _, id in ipairs(type(results) == "table" and results or {}) do
+                local _, info = lfgCall("GetSearchResultInfo", id)
+                noted = noted or (type(info) == "table" and info.comment ~= nil and info.comment ~= "")
+            end
+            if noted then
+                frame:UnregisterAllEvents()
+                waiting = false
+                Extra.noteRead()
+            end
+        end)
+        readWait:RegisterEvent("LFG_LIST_SEARCH_RESULTS_RECEIVED")
+        log("INFO", "noteread: no search result with a note yet; runs by itself once results with a note "
+            .. "come in. Browse a Group Finder category that has notes (WoW's window or ours)")
+        return
+    end
+    local via = {}
+    for name in pairs(readVia) do
+        via[#via + 1] = name
+    end
+    table.sort(via)
+    log(#via > 0 and "INFO" or "WARN", "noteread: %d notes tried; readable via %s", tried,
+        #via > 0 and table.concat(via, ", ") or "nothing (protected everywhere)")
+end
+end
+
+-- A quest on our own listing: LfgListingCreateData has a questID field and
+-- every search result returns questID as a plain number (retail's API docs;
+-- Blizzard's vanilla window does not show it, retail shows the quest then).
+-- Untried on Forever (only a search per quest was: GetActivityIDForQuestID
+-- was nil). Steps:
+--   check                 the quests in the log: zone, tag, CanCreateQuestGroup,
+--                         GetActivityIDForQuestID, the zone's Group Finder activity
+--   try [questID] [dungeon] [noquest]  CreateListing with that quest (default:
+--                         the first elite/group quest) on its zone's activity
+--                         (dungeon: 799); noquest: the same without questID
+--   seen                  search for our own listing: questID, name, comment
+--   remove                take our listing down
+-- In a block of its own: the main chunk is at Lua's 200 locals.
+do
+local questFrame
+
+local function questsInLog()
+    local quests, zone = {}, nil
+    local countOk, count = pcall(C_QuestLog.GetNumQuestLogEntries)
+    for index = 1, countOk and tonumber(count) or 0 do
+        local ok, info = pcall(C_QuestLog.GetInfo, index)
+        if ok and type(info) == "table" then
+            if info.isHeader then
+                zone = info.title
+            elseif info.questID then
+                local tagOk, tag = pcall(C_QuestLog.GetQuestTagInfo, info.questID)
+                quests[#quests + 1] = { id = info.questID, title = info.title, zone = zone,
+                    tag = tagOk and type(tag) == "table" and tag.tagID or nil }
+            end
+        end
+    end
+    return quests
+end
+
+local function zoneActivity(zone)
+    local _, activities = lfgCall("GetAvailableActivities", 116)
+    for _, id in ipairs(type(activities) == "table" and activities or {}) do
+        local _, info = lfgCall("GetActivityInfoTable", id)
+        if type(info) == "table" and zone and info.fullName == zone then
+            return id
+        end
+    end
+end
+
+local function watchListing(what)
+    questFrame = questFrame or CreateFrame("Frame")
+    questFrame:UnregisterAllEvents()
+    questFrame:RegisterEvent("LFG_LIST_ENTRY_CREATION_FAILED")
+    questFrame:RegisterEvent("LFG_LIST_ACTIVE_ENTRY_UPDATE")
+    questFrame:SetScript("OnEvent", function(frame, event, ...)
+        frame:UnregisterAllEvents()
+        log("RECV", "questlist %s: %s %s", what, event, showAll(...))
+        C_Timer.After(1, function()
+            local ok, info = lfgCall("GetActiveEntryInfo")
+            if ok and type(info) == "table" then
+                log("RECV", "questlist %s: active entry questID=%s, name=%s, comment=%s, activities=%s", what,
+                    show(info.questID), dumpValue(info.name), dumpValue(info.comment), dumpTable(info.activityIDs))
+            else
+                log("RECV", "questlist %s: no active entry", what)
+            end
+        end)
+    end)
+end
+
+local QUEST_STEPS = {
+    check = function()
+        local quests = questsInLog()
+        for _, quest in ipairs(quests) do
+            local canOk, can = lfgCall("CanCreateQuestGroup", quest.id)
+            local _, activity = lfgCall("GetActivityIDForQuestID", quest.id)
+            store("RECV", "questlist check: %s \"%s\" zone=%s tag=%s CanCreateQuestGroup=%s "
+                .. "GetActivityIDForQuestID=%s zoneActivity=%s", show(quest.id), show(quest.title), show(quest.zone),
+                show(quest.tag), canOk and show(can) or ("error " .. show(can)), show(activity),
+                show(zoneActivity(quest.zone)))
+        end
+        log("INFO", "questlist check: %d quests stored; next /fgp questlist try (optionally a questID)", #quests)
+    end,
+    try = function(rest)
+        local wanted = tonumber(rest:match("%d+"))
+        local dungeon = rest:find("dungeon") ~= nil
+        local noQuest = rest:find("noquest") ~= nil
+        local quests, quest = questsInLog(), nil
+        for _, entry in ipairs(quests) do
+            if (wanted and entry.id == wanted) or (not wanted and entry.tag == 1 and not quest) then
+                quest = entry
+            end
+        end
+        quest = quest or (wanted and { id = wanted, title = "#" .. wanted }) or quests[1]
+        if not quest then
+            log("FAIL", "questlist try: no quest in the log")
+            return
+        end
+        local activity = dungeon and 799 or zoneActivity(quest.zone) or zoneActivity(GetRealZoneText())
+        if not activity then
+            log("FAIL", "questlist try: no Group Finder activity for zone %s; add 'dungeon' to use 799",
+                show(quest.zone))
+            return
+        end
+        watchListing("try")
+        local ok, result = lfgCall("CreateListing", { activityIDs = { activity },
+            questID = not noQuest and quest.id or nil, generalPlaystyle = 1, newPlayerFriendly = false })
+        log(ok and "INFO" or "FAIL", "questlist try: CreateListing(activity %s, questID %s \"%s\") -> %s",
+            show(activity), noQuest and "none (control)" or show(quest.id), show(quest.title), show(result))
+    end,
+    seen = function()
+        local ok, info = lfgCall("GetActiveEntryInfo")
+        if not ok or type(info) ~= "table" or type(info.activityIDs) ~= "table" then
+            log("FAIL", "questlist seen: no active listing")
+            return
+        end
+        local _, activityInfo = lfgCall("GetActivityInfoTable", info.activityIDs[1])
+        local category = type(activityInfo) == "table" and activityInfo.categoryID or 116
+        questFrame = questFrame or CreateFrame("Frame")
+        questFrame:UnregisterAllEvents()
+        questFrame:SetScript("OnEvent", function(frame)
+            frame:UnregisterAllEvents()
+            local _, _, ids = lfgCall("GetSearchResults")
+            for _, id in ipairs(type(ids) == "table" and ids or {}) do
+                local _, result = lfgCall("GetSearchResultInfo", id)
+                if type(result) == "table" and result.hasSelf == true then
+                    log("RECV", "questlist seen: own listing questID=%s, name=%s, comment=%s", show(result.questID),
+                        dumpValue(result.name), dumpValue(result.comment))
+                    return
+                end
+            end
+            log("WARN", "questlist seen: own listing not among %d results", type(ids) == "table" and #ids or 0)
+        end)
+        questFrame:RegisterEvent("LFG_LIST_SEARCH_RESULTS_RECEIVED")
+        local called, err = lfgCall("Search", category, 0, 0, nil, false, nil, info.activityIDs)
+        log(called and "INFO" or "FAIL", "questlist seen: Search(category %s, %s) -> %s", show(category),
+            dumpTable(info.activityIDs), called and "called" or show(err))
+    end,
+    remove = function()
+        local ok, err = lfgCall("RemoveListing")
+        log("INFO", "questlist remove: RemoveListing -> %s", ok and "called" or show(err))
+    end,
+}
+
+function Extra.questList(rest)
+    local step, more = (rest or ""):match("^(%S*)%s*(.-)$")
+    step = (step or ""):lower()
+    if QUEST_STEPS[step] then
+        QUEST_STEPS[step](more or "")
+        return
+    end
+    log("INFO", "questlist steps: check, try [questID] [dungeon] [noquest], seen, remove")
+end
+end
+
 -- Which quests WoW tags Elite or Group (C_QuestLog.GetQuestTagInfo), for the
 -- quests tools/groupquests.py lists (QuestTagIds.lua). WoW answers nil for a
 -- quest it has not loaded yet as well as for one without a tag: those are
@@ -5287,6 +6230,10 @@ local COMMANDS = {
     { "ubrs", "Upper Blackrock Spire: where you are (raid or party), its Group Finder listings and places per role",
         Extra.ubrs },
     { "raid", "as party leader outside an instance: turn the party into a raid and back, from a timer", cmdRaid },
+    { "raids", "the raids in the Group Finder: categories, activities, sizes, and who lists for them now",
+        Extra.raids },
+    { "raidapi", "[try] raid functions, roster, loot and lockouts; try: as raid leader, subgroup, loot, marker, "
+        .. "assistant and ready check from timers, then undone", Extra.raidApi },
     { "setrole", "[tank|heal|dps] [party2] [now] as leader: set party1's role from a timer in 3 s (now: at once), "
         .. "to see if WoW takes it in combat", Extra.setRole },
     { "rescind", "[Name] [expire] invite your target (or Name), take it back on a key press after 5 s", cmdRescind },
@@ -5301,6 +6248,14 @@ local COMMANDS = {
         Extra.listNoteScan },
     { "notecomment", "set the note of our listing with SetLFGComment (after /fgp listnote try)",
         Extra.listNoteComment },
+    { "questlist", "<check | try [questID] [dungeon] [noquest] | seen | remove> a quest (questID) on our own listing",
+        Extra.questList },
+    { "notebox", "<check | try | update | embed [off] | seen | remove> does a note typed in WoW's own box go on our "
+        .. "listing", Extra.noteBox },
+    { "notefill", "<check | history [text] | watch [off] | swap [text]> ways to get text into WoW's note box",
+        Extra.noteFill },
+    { "noteread", "can an addon read other players' listing notes (browse a category with notes first)",
+        Extra.noteRead },
     { "questtags", "which quests WoW tags Elite or Group (for tools/groupquests.py; then /reload)",
         Extra.questTags },
     { "channels", "[name] member count of every joined channel (with a name: join it for the check)", cmdChannels },
@@ -5323,6 +6278,8 @@ local COMMANDS = {
     end },
     { "screen", "how big UIParent, the screen and the Forever Groups / LFG Forever windows are", Extra.screen },
     { "circle", "[off] which round mask draws a sharp edge (three test discs)", Extra.circle },
+    { "loadscreens", "[from | next | off] 40 loading screens by file id, to find a raid's picture",
+        Extra.loadscreens },
     { "log", "[n] print the last n stored log lines", cmdLog },
     { "clear", "clear the stored log", cmdClear },
 }

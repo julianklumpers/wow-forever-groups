@@ -16,6 +16,8 @@ local STALE = 75
 local reports = {}
 local sent
 local ticks = 0
+local silentSince
+local lockedAt
 
 local function insideOf(dungeon)
     local inInstance = IsInInstance()
@@ -42,7 +44,10 @@ function GroupPlaces.mine(dungeon)
     if yards then
         return math.floor(yards / 10 + 0.5) * 10
     end
-    return ns.Entrances.get(dungeon) and false or nil
+    if ns.Entrances.get(dungeon) then
+        return false
+    end
+    return nil
 end
 
 local function call(fn, ...)
@@ -101,6 +106,26 @@ function GroupPlaces.tick()
     if ticks % CHECK ~= 0 then
         return
     end
+    -- A group taken from the leader is let go once the leader stops naming
+    -- it (also right after a /reload, nothing heard yet, the leader gets time).
+    -- In a boss fight nobody can send a report: silence counts from its end.
+    local lockdown = C_ChatInfo.InChatMessagingLockdown
+    if lockdown and lockdown() then
+        lockedAt = GetTime()
+    end
+    local leader = ns.GroupView.leaderFollowed()
+    local heard = leader and reports[leader]
+    local last = math.max(heard and heard.at or 0, lockedAt or 0)
+    if not leader or (last > 0 and GetTime() - last <= STALE) then
+        silentSince = nil
+    else
+        silentSince = silentSince or (last > 0 and last) or GetTime()
+        if GetTime() - silentSince > STALE then
+            silentSince = nil
+            ns.Log.debug("no longer following %s's group: the leader no longer names it", leader)
+            ns.GroupView.forget()
+        end
+    end
     local dungeon = ns.GroupView.trackedDungeon()
     if not dungeon then
         sent = nil
@@ -114,8 +139,9 @@ function GroupPlaces.tick()
     if sent and sent.dungeon == dungeon and sent.text == text and GetTime() - sent.at < HEARTBEAT then
         return
     end
-    sent = { dungeon = dungeon, text = text, at = GetTime() }
-    ns.Comm.sendParty(PREFIX .. dungeon .. "|" .. text)
+    if ns.Comm.sendParty(PREFIX .. dungeon .. "|" .. text) then
+        sent = { dungeon = dungeon, text = text, at = GetTime() }
+    end
 end
 
 -- From the PARTY addon channel; returns true when the message was ours.
@@ -131,6 +157,9 @@ function GroupPlaces.onMessage(sender, text)
             reports[sender] = { dungeon = dungeon, place = false, at = GetTime() }
         elseif tonumber(place) and tonumber(place) < 1000000 then
             reports[sender] = { dungeon = dungeon, place = tonumber(place), at = GetTime() }
+        end
+        if reports[sender] then
+            ns.GroupView.followLeader(sender, dungeon)
         end
     end
     return true

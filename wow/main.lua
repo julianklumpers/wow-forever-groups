@@ -547,6 +547,8 @@ local function tick()
     step(ns.QuestQueue.tick)
     step(ns.BgQueue.tick)
     step(ns.BgFinder.tick)
+    step(ns.RaidFinder.tick)
+    step(ns.RaidRun.tick)
     if syncPending then
         step(syncEntry)
     end
@@ -620,10 +622,12 @@ ns.on("ADDON_LOADED", function(name)
     end
     ns.db.queueSort, ns.db.queueSortReverse, ns.db.queueSorts, ns.db.queueTab = nil, nil, nil, nil
     ns.db.dryRun, ns.db.slots, ns.db.ownLanguageOnly = nil, nil, nil
+    ns.charDb.questUnticked, ns.charDb.questOtherTicked = nil, nil
     Comm.init(onReady, onMessage, function(sender, text)
         ns.Presence.seen(sender)
         if not ns.QuestShare.onMessage(sender, text) and not ns.QuestGroup.onMessage(sender, text)
-            and not ns.GroupPlaces.onMessage(sender, text) and not ns.Spec.onMessage(sender, text) then
+            and not ns.GroupPlaces.onMessage(sender, text) and not ns.Spec.onMessage(sender, text)
+            and not ns.RaidRun.onMessage(sender, text) then
             PartyStatus.onMessage(sender, text)
         end
     end, function(sender)
@@ -665,6 +669,8 @@ ns.on("ADDON_LOADED", function(name)
     ns.BgQueue.init()
     ns.QuestFinder.init()
     ns.BgFinder.init()
+    ns.RaidFinder.init()
+    ns.RaidRun.init()
     ns.Spec.init()
     ns.Diagnostics.init()
     ns.QuestGroup.init()

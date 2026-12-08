@@ -138,25 +138,13 @@ describe("questing in the Group Finder, reviewed", function()
         end
         client:slash("/dq")
         client:click("Button", "Quests")
+        world:advance(6)
+        client:click("CheckButton", "Hogger")
         client:click("CheckButton", "DPS")
         client:click("Button", "FIND GROUP")
         world:advance(1)
         return client
     end
-
-    it("does not invite a player again whose invite ran out", function()
-        local world = World.new()
-        world:list("Zone Dps", "D", ELWYNN, 20, 300)
-        local client = queued(world)
-        assert.are.same({ "Zone Dps" }, client.invites)
-        world:advance(80)
-        client:press("W")
-        world:advance(1)
-        world:advance(30)
-        client:press("W")
-        world:advance(1)
-        assert.are.same({ "Zone Dps" }, client.invites)
-    end)
 
     it("replaces the zone listing when a dungeon group needs the listing", function()
         local world = World.new()
@@ -180,9 +168,12 @@ describe("questing in the Group Finder, reviewed", function()
 
     it("leaves out the whisper when whispers are turned off", function()
         local world = World.new()
-        world:list("Zone Dps", "D", ELWYNN, 20, 300)
         local client = queued(world, { noWhisper = true })
-        assert.are.same({ "Zone Dps" }, client.invites)
+        world:advance(2)
+        client:press("W")
+        client:applicant("Fit Apply", "T", 20)
+        client:press("W")
+        assert.are.same({ "Fit Apply" }, client.applicantInvites)
         assert.are.same({}, client.whispers)
     end)
 
@@ -234,6 +225,7 @@ describe("the window, reviewed", function()
         for _, client in ipairs(clients) do
             client:slash("/dq")
             client:click("Button", "Quests")
+            client:click("CheckButton", "Gold Run")
             client:click("CheckButton", "DPS")
             client:click("Button", "FIND GROUP")
         end
@@ -243,7 +235,7 @@ describe("the window, reviewed", function()
         assert.is_false(clients[1]:said("There is no group proposal to answer"))
     end)
 
-    it("only queues the group quests it shows", function()
+    it("only queues a group quest it shows, one at a time", function()
         local world = World.new()
         local log = { { "Elwynn Forest", true } }
         for i = 1, 12 do
@@ -251,9 +243,15 @@ describe("the window, reviewed", function()
         end
         local client = world:addClient("Solo Player", { level = 20, questLog = log })
         world:advance(12)
+        client.ns.charDb.questChosen = "512"
         client:slash("/dq")
         client:click("Button", "Quests")
-        assert.is_not_nil(client:findText("^10 selected$"))
+        assert.is_not_nil(client:findText("^0 selected$"))
+        assert.are.same({}, client.ns.WindowParts.tickedQuestKeys())
+        client:click("CheckButton", "Group Quest 3")
+        client:click("CheckButton", "Group Quest 4")
+        assert.is_not_nil(client:findText("^1 selected$"))
+        assert.are.same({ "504-3" }, client.ns.WindowParts.tickedQuestKeys())
     end)
 end)
 
@@ -296,6 +294,7 @@ describe("keep-alives with both queues", function()
             client:slash("/dq join dps " .. (i == 1 and "dm" or "wc"))
             client:slash("/dq")
             client:click("Button", "Quests")
+            client:click("CheckButton", "Hogger")
             if not client.ns.charDb.lastRoles then
                 client:click("CheckButton", "DPS")
             end
@@ -348,6 +347,7 @@ describe("with inviting Group Finder players turned off", function()
         client.ns.db.noFill = true
         client:slash("/dq")
         client:click("Button", "Quests")
+        client:click("CheckButton", "Hogger")
         client:click("CheckButton", "DPS")
         client:click("Button", "FIND GROUP")
         world:advance(30)

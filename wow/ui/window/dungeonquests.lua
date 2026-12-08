@@ -10,12 +10,11 @@ local DungeonQuests = ns.DungeonQuests
 -- under it), then those in the quest log. The block grows with its quests;
 -- the window's scroll bar scrolls the list. What is open stays open
 -- (charDb.openQuests).
-W.FOLD_WIDTH = 15
 -- The quests start this far into the row (under the name), and end a
 -- little before its right edge.
 -- The design's padding of a folded-open dungeon or quest: 2 16 12 46.
 local BLOCK_LEFT = 46
-local BLOCK_X = BLOCK_LEFT - W.CELL_X
+local BLOCK_X = BLOCK_LEFT - W.DUNGEON_CELL_X
 local BLOCK_WIDTH = W.ROW_W - BLOCK_LEFT - 16
 local HEADER = 2
 local LINE = 35

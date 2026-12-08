@@ -50,6 +50,37 @@ function GroupView.track(dungeon, playstyles)
     end
 end
 
+local function leads(name)
+    for _, member in ipairs(Party.members() or {}) do
+        if member.name == name then
+            return member.unit ~= nil and UnitIsGroupLeader(member.unit) == true
+        end
+    end
+    return false
+end
+
+-- A member whose party leader fills the party for a dungeon (the leader's
+-- place reports name it) follows that group too: a member who was in the
+-- party before the search began hears of no group otherwise. A group the
+-- member follows already is kept, unless it was taken from the leader too.
+function GroupView.followLeader(name, dungeon)
+    if Party.state() ~= "member" or not leads(name) then
+        return
+    end
+    if context and not (context.fromLeader and context.dungeon ~= dungeon) then
+        return
+    end
+    GroupView.track(dungeon)
+    context.fromLeader = name
+    Log.debug("following %s's group for %s", name, Dungeons.name(dungeon))
+end
+
+-- The leader whose group was taken over (GroupView.followLeader), or nil;
+-- GroupPlaces lets it go once that leader stops naming it.
+function GroupView.leaderFollowed()
+    return context and context.fromLeader
+end
+
 -- The same group goes on to another dungeon (or the same one again): it is
 -- followed for that one from now on, and complete as it is.
 function GroupView.goOn(dungeon)

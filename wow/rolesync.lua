@@ -64,6 +64,13 @@ local tickHeld = false
 -- is never reported, so a set counts for OWN_REPORT_WINDOW seconds only.
 local ownSets = {}
 local OWN_REPORT_WINDOW = 5
+-- Per member the role WoW reported taking from Forever Groups' own set
+-- (ROLE_CHANGED_INFORM). On Forever a member set to DAMAGER keeps showing
+-- their spec's role (UnitGroupRolesAssigned: a Protection paladin TANK, a
+-- Feral druid TANK) while WoW's report says DAMAGER (measured 2026-12-05);
+-- the report counts.
+local confirmed = {}
+local shownLogged = {}
 
 -- The player's name, also before the channel told it (right after a
 -- /reload, when WoW may already have changed the role).
@@ -199,7 +206,7 @@ end
 
 function RoleSync.forget(name)
     expected[name], attempts[name], settled[name], attemptedAt[name], resets[name] = nil, nil, nil, nil, nil
-    paused[name], ownSets[name], holdUntil[name] = nil, nil, nil
+    paused[name], ownSets[name], holdUntil[name], confirmed[name], shownLogged[name] = nil, nil, nil, nil, nil
     save()
 end
 
@@ -310,6 +317,21 @@ local function mustWait()
     return false
 end
 
+-- The role a member has in WoW: the one WoW reported as set when it still
+-- shows another.
+local function currentRole(name, unit, role)
+    local current = UnitGroupRolesAssigned and LETTERS[UnitGroupRolesAssigned(unit)]
+    if role and current ~= role and confirmed[name] == role then
+        if not shownLogged[name] then
+            shownLogged[name] = true
+            Log.debug("WoW took %s for %s but shows %s (the spec's role); keeping %s", WOW_ROLES[role], name,
+                tostring(current and WOW_ROLES[current]), WOW_ROLES[role])
+        end
+        return role
+    end
+    return current
+end
+
 -- One try to set a member's role. WoW tells nothing when it does not take,
 -- so it is looked at again; a try WoW blocked (a restriction mustWait does
 -- not know) is not counted and waits HOLD_RETRY seconds.
@@ -333,7 +355,7 @@ local function trySet(name, unit, role, now)
     Log.debug("set role of %s to %s (try %d): %s (%s)", name, WOW_ROLES[role], attempts[name],
         ok and "ok" or tostring(err), unitState(unit))
     watchUntil, watchName = GetTime() + WATCH, name
-    if LETTERS[UnitGroupRolesAssigned(unit)] == role then
+    if currentRole(name, unit, role) == role then
         -- Taken at once: the next change is answered at once too.
         settled[name], attemptedAt[name] = true, nil
     else
@@ -351,8 +373,7 @@ local function hasRoom(name, role, units)
     local counts = { T = 0, H = 0, D = 0 }
     for _, unit in ipairs(units) do
         local other = Party.unitName(unit)
-        local letter = other == name and role
-            or expected[other] or (UnitGroupRolesAssigned and LETTERS[UnitGroupRolesAssigned(unit)])
+        local letter = other == name and role or expected[other] or currentRole(other, unit)
         if letter then
             counts[letter] = counts[letter] + 1
         end
@@ -374,7 +395,7 @@ function RoleSync.apply()
     for _, unit in ipairs(units) do
         local name = Party.unitName(unit)
         local role = name and expected[name]
-        local current = UnitGroupRolesAssigned and LETTERS[UnitGroupRolesAssigned(unit)]
+        local current = currentRole(name, unit, role)
         local waiting = (attemptedAt[name] ~= nil and now - attemptedAt[name] < RETRY_AFTER)
             or (holdUntil[name] ~= nil and now < holdUntil[name])
         if role and current == role then
@@ -539,6 +560,15 @@ function onRoleChanged(who, changedBy, oldRole, newRole)
         Log.debug("WoW: %s made %s %s (was %s)", tostring(changedBy), tostring(who), tostring(newRole),
             tostring(oldRole))
     end
+    local named = memberNamed(who)
+    if named then
+        local mine = ownSets[named]
+        local ours = letter and mine and mine[letter] and GetTime() - mine[letter] <= OWN_REPORT_WINDOW
+        confirmed[named] = (ours or (letter and confirmed[named] == letter)) and letter or nil
+        if not confirmed[named] then
+            shownLogged[named] = nil
+        end
+    end
     leaderChanged(who, changedBy, letter)
     if name and letter and expected[name] and expected[name] ~= letter and changedBy ~= who
         and sameName(name, who) and isLeaderName(changedBy) then
@@ -594,7 +624,7 @@ local function onRosterUpdate()
             return
         end
         expected, attempts, settled, attemptedAt, resets, paused, ownSets = {}, {}, {}, {}, {}, {}, {}
-        holdUntil = {}
+        holdUntil, confirmed, shownLogged = {}, {}, {}
         tickHeld = false
         ns.charDb.roleSync, ns.charDb.roleSyncOffered, ns.charDb.roleSyncTick = nil, nil, nil
         return

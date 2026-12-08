@@ -59,6 +59,7 @@ local wow_read_globals = {
     "UnitIsDeadOrGhost",
     "UnitGetAvailableRoles",
     "C_RestrictedActions",
+    "C_Item",
     "UnitAffectingCombat",
     "UnitInRange",
     "UnitIsUnit",
@@ -110,6 +111,9 @@ local wow_read_globals = {
     "StaticPopup_Hide",
     "AcceptGroup",
     "CreateColor",
+    "PixelUtil",
+    "IsMouseButtonDown",
+    "IsMouselooking",
     "CreateFont",
     "GameFontNormalLarge",
     "Mixin",
@@ -130,7 +134,7 @@ local wow_read_globals = {
     "UnitName",
     "UnitSetRole",
     "date",
-    "issecretvalue", "canaccessvalue", "GameFontNormalSmall", "GameFontHighlightSmall", "GameFontNormal", "GameFontDisableSmall", "UnitFactionGroup", "geterrorhandler", "C_QuestLog", "QuestLogPushQuest", "QuestMapFrame_OpenToQuestDetails", "ToggleQuestLog", "WorldMapFrame", "C_EncounterJournal", "EJ_GetEncounterInfoByIndex", "EJ_GetInstanceForMap", "EJ_GetCreatureInfo", "EJ_GetInstanceByIndex", "EJ_GetNumTiers", "EJ_SelectInstance", "EJ_SelectTier", "GetNumQuestLogEntries", "GetQuestLogTitle", "C_Map", "UiMapPoint", "C_SuperTrack", "UnitPosition", "CreateVector2D", "GetInstanceInfo",
+    "issecretvalue", "canaccessvalue", "GameFontNormalSmall", "GameFontHighlightSmall", "GameFontNormal", "GameFontDisableSmall", "UnitFactionGroup", "geterrorhandler", "C_QuestLog", "QuestLogPushQuest", "QuestMapFrame_OpenToQuestDetails", "ToggleQuestLog", "WorldMapFrame", "C_EncounterJournal", "EJ_GetEncounterInfoByIndex", "EJ_GetInstanceForMap", "EJ_GetCreatureInfo", "EJ_GetInstanceByIndex", "EJ_GetNumTiers", "EJ_SelectInstance", "EJ_SelectTier", "GetNumQuestLogEntries", "GetQuestLogTitle", "C_Map", "UiMapPoint", "C_SuperTrack", "UnitPosition", "CreateVector2D", "GetInstanceInfo", "GetLootThreshold", "GetNumLootItems", "GetLootSlotLink", "GetLootSlotInfo", "GiveMasterLoot", "RandomRoll", "GetItemInfo", "DoReadyCheck", "UnitIsGroupAssistant",
     "strsplit",
     "time",
 }
@@ -154,7 +158,7 @@ files["wow/"] = {
     },
 }
 
-local probe_read_globals = { "GetCVar", "SetLFGComment", "GetFileIDFromPath", "GetQuestsCompleted", "GetLFGRoles", "LFGInvitePopupAccept_OnClick", "LFGInvitePopup_Show", "SetLFGRoles",
+local probe_read_globals = { "GetCVar", "SetLFGComment", "LoadAddOn", "LFGListingFrame", "GetRealZoneText", "StoreSecureReference", "GetFileIDFromPath", "GetQuestsCompleted", "GetLFGRoles", "LFGInvitePopupAccept_OnClick", "LFGInvitePopup_Show", "SetLFGRoles",
     "ChannelBan", "ChannelUnban", "DisplayChannelOwner", "GetChannelDisplayInfo", "GetChannelRosterInfo",
     "GetNumChannelMembers", "GetNumDisplayChannels", "SetChannelOwner", "SetChannelPassword",
     "SetSelectedDisplayChannel", "C_Club", "DEFAULT_CHAT_FRAME", "ChannelModerator",

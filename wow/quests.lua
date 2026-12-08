@@ -154,6 +154,38 @@ function Quests.has(questId)
     return inLog[questId] == true
 end
 
+-- Words of a quest's title too common to tell it apart.
+local COMMON_WORDS = { the = true, ["and"] = true, ["for"] = true, with = true, from = true, into = true,
+    wanted = true, quest = true, part = true }
+local MIN_WORD = 4
+
+local function plainWords(text)
+    return " " .. ns.Locale.lower(text):gsub("[%p%c]", " "):gsub("%s+", " ") .. " "
+end
+
+local function letters(word)
+    return #(string.gsub(word, "[\128-\191]", ""))
+end
+
+-- Whether a listing note names the quest: its whole title, or one of the
+-- title's telling words ("raptor" for Raptor Mastery), whatever the case
+-- or punctuation.
+function Quests.noteNames(note, title)
+    if type(note) ~= "string" or type(title) ~= "string" or title == "" then
+        return false
+    end
+    local text, name = plainWords(note), plainWords(title)
+    if string.find(text, name, 1, true) then
+        return true
+    end
+    for word in string.gmatch(name, "%S+") do
+        if letters(word) >= MIN_WORD and not COMMON_WORDS[word] and string.find(text, " " .. word .. " ", 1, true) then
+            return true
+        end
+    end
+    return false
+end
+
 function Quests.titleOf(questId)
     for _, quest in ipairs(Quests.groupQuests()) do
         if tostring(quest.questID) == tostring(questId) then

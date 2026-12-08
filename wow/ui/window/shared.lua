@@ -120,6 +120,8 @@ function W.shownRoles(tab)
         entry = ns.QuestQueue.entry()
     elseif tab == "battlegrounds" then
         entry = ns.BgQueue.entry()
+    elseif tab == "raids" then
+        entry = nil
     else
         entry = ns.engine and ns.engine.myEntry
     end
@@ -141,7 +143,7 @@ end
 
 -- The wish to lead, separately per tab: dungeons (charDb.wantsLead), group
 -- quests (wantsLeadQuests) and battlegrounds (wantsLeadBattlegrounds).
-local LEAD_KEYS = { quests = "wantsLeadQuests", battlegrounds = "wantsLeadBattlegrounds" }
+local LEAD_KEYS = { quests = "wantsLeadQuests", battlegrounds = "wantsLeadBattlegrounds", raids = "wantsLeadRaids" }
 
 function W.wantsLead(tab)
     return ns.charDb[LEAD_KEYS[tab] or "wantsLead"] == true
@@ -187,6 +189,8 @@ end
 local function groupTab()
     if not ns.Party.inGroup() then
         return nil
+    elseif ns.RaidRun.showing() then
+        return "raids"
     elseif ns.QuestGroup.isQuesting() then
         return not ns.QuestGroup.isDone() and "quests" or nil
     elseif ns.GroupView.isActive() then
@@ -216,6 +220,8 @@ function W.searching(tab)
         return ns.QuestQueue.isQueued()
     elseif tab == "battlegrounds" then
         return ns.BgQueue.isQueued() or ns.BgFinder.isActive()
+    elseif tab == "raids" then
+        return ns.RaidFinder.isActive()
     end
     return (ns.engine ~= nil and ns.engine.myEntry ~= nil) or ns.Filler.isActive()
 end
@@ -223,6 +229,9 @@ end
 -- The choices can't be changed while the tab's queue searches (Stop first)
 -- or a group proposal waits for an answer; they show what is searched for.
 function W.locked(tab)
+    if tab == "raids" then
+        return W.searching(tab)
+    end
     local engine = (tab == "quests" and ns.questEngine) or (tab == "battlegrounds" and ns.bgEngine) or ns.engine
     return W.searching(tab) or (engine ~= nil and ns.Queues.proposalOpen(engine))
 end
@@ -247,5 +256,5 @@ end
 
 function W.currentTab()
     local tab = ns.charDb and ns.charDb.tab
-    return (tab == "quests" or tab == "battlegrounds") and tab or "dungeons"
+    return (tab == "quests" or tab == "battlegrounds" or tab == "raids") and tab or "dungeons"
 end

@@ -5,6 +5,16 @@ local function plain(text)
 end
 
 local CONNECT = 8
+
+local function footerTags(client)
+    local texts = {}
+    for _, pill in ipairs(client.ns.WindowParts.ui.footerTags.pills) do
+        if pill.shown then
+            texts[#texts + 1] = pill.label.text
+        end
+    end
+    return texts
+end
 local MATCH = 20
 
 local PLAYERS = {
@@ -395,7 +405,8 @@ describe("WoW UI", function()
         assert.are.equal("D", entry.members[1].roles)
         assert.are.same({ "1", "2", "3", "5" }, entry.dungeons)
         assert.is_false(client:find("CheckButton", "Tank", client:frame("ForeverGroupsFrame")).enabled)
-        assert.are.equal("DPS  ·  4 dungeons  ·  Joining", plain(client.ns.WindowParts.ui.joinSummary.text))
+        assert.are.equal("DPS  ·  Joining", plain(client.ns.WindowParts.ui.joinSummary.text))
+        assert.are.same({ "RFC", "HoT", "RoL", "DM" }, footerTags(client))
         assert.are.equal("Searching  ·  0:00  ·  forming a new group (1/5)", client.ns.WindowParts.ui.searchLine.text)
         assert.is_nil(client:find("CheckButton", "Wailing Caverns"))
         assert.is_true(client.ns.WindowParts.ui.groupPanel.header.shown)
@@ -580,8 +591,15 @@ describe("WoW UI", function()
         client:slash("/dq")
         local cell = client:find("CheckButton", "Wailing Caverns")
         local W = client.ns.WindowParts
-        assert.are.equal(-(W.ROW_W - W.CELL_X - 19), cell.hitInsets[2])
-        assert.are.equal(-W.CELL_X, cell.hitInsets[1])
+        assert.are.equal(-(W.ROW_W - W.DUNGEON_CELL_X - 19), cell.hitInsets[2])
+        assert.are.equal(-W.DUNGEON_CELL_X, cell.hitInsets[1])
+        assert.are.equal("Your level", cell.suits.text)
+        client:click("Button", "Other dungeons")
+        assert.are.equal("Too high", client:find("CheckButton", "Stratholme: Undead").suits.text)
+        local file, crop = client.ns.Dungeons.art("4", 10.8)
+        assert.are.equal("Interface\\Glues\\LoadingScreens\\LoadScreenWailingCaverns", file)
+        assert.are.same({ 0.115, 0.885 }, { crop[1], crop[2] })
+        assert.is_true(math.abs((crop[4] - crop[3]) - 0.57 * 2.7 / 10.8) < 1e-9)
     end)
 
     it("shows the other dungeons below their own heading on request", function()
@@ -595,7 +613,7 @@ describe("WoW UI", function()
         assert.is_true(toggle.expanded)
         assert.are.equal(closedAt, toggle.point[5])
         assert.is_not_nil(client:find("CheckButton", "Stratholme: Undead"))
-        assert.is_true(tonumber(toggle.count:GetText()) > 0)
+        assert.is_true(tonumber(toggle.count:GetText():match("^(%d+) outside your level$")) > 0)
     end)
 
     it("queues a party with each member's role taken from WoW, flexible when unknown", function()
@@ -741,7 +759,7 @@ describe("WoW UI", function()
         dps:slash("/dq")
         dps:click("Button", "Lead")
         dps:click("CheckButton", "DPS")
-        assert.is_not_nil(dps:findText("lead  ·"))
+        assert.is_not_nil(dps:findText("  ·  lead$"))
         assert.is_not_nil(dps:find("Button", "CREATE GROUP"))
         assert.is_nil(dps:find("Button", "FIND GROUP"))
         for i, p in ipairs(PLAYERS) do
@@ -1084,7 +1102,8 @@ describe("Main window layout", function()
 
         client:click("CheckButton", "DPS")
         assert.is_true(dps.selected)
-        assert.is_not_nil(client:findText("^DPS  ·  5 dungeons$"))
+        assert.are.equal("DPS", plain(client.ns.WindowParts.ui.joinSummary.text))
+        assert.are.same({ "HoT", "RoL", "WC", "DM", "SFK" }, footerTags(client))
     end)
 end)
 
@@ -1228,7 +1247,7 @@ describe("Main window while queued", function()
         assert.is_false(W.roleToggles.T.enabled)
         assert.is_nil(client:find("CheckButton", "The Deadmines"))
         assert.is_true(W.ui.groupPanel.header.shown)
-        assert.is_truthy(plain(W.ui.joinSummary.text):find("^DPS  ·  1 dungeon  ·  Joining$"))
+        assert.is_truthy(plain(W.ui.joinSummary.text):find("^DPS  ·  Joining$"))
         client:click("Button", "STOP SEARCHING")
         assert.is_true(W.roleToggles.T.checked)
         assert.is_true(W.roleToggles.T.enabled)

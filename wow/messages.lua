@@ -32,9 +32,21 @@ Messages.LIST = {
     { id = "bgAsk", label = "Asking a group leader to invite you (battleground)",
         default = "Hi! Level {level} {spec} ({role}) here, could you invite me for {battleground}?",
         keys = { "level", "spec", "role", "battleground" }, markAtEnd = true },
+    { id = "raidAsk", label = "Asking a raid leader to invite you",
+        default = "Hi! Level {level} {spec} ({role}) here, could you invite me for {raid}?",
+        keys = { "level", "spec", "role", "raid" }, markAtEnd = true },
     { id = "bgInvite", label = "Inviting a player for a battleground group",
         default = "Hi! Making a {battleground} group of {size}, inviting you now.",
         keys = { "battleground", "size" } },
+    { id = "raidInvite", label = "Inviting a player for a raid group",
+        default = "Hi! Making a {raid} group of {size}, inviting you now.",
+        keys = { "raid", "size" } },
+    { id = "raidRoll", label = "Raid chat: rolling for an item",
+        default = "Roll for {item}: /roll {how}. Reserved by {reserved}: only they roll.",
+        keys = { "item", "how", "reserved" } },
+    { id = "raidRollWinner", label = "Raid chat: who won the item",
+        default = "{name} wins {item} (rolled {roll}).",
+        keys = { "name", "item", "roll" } },
     { id = "askAnswer", label = "Answer to an asked leader's question (level, class, spec)",
         default = "Level {level} {spec}, {role}.",
         keys = { "level", "spec", "role" }, markAtEnd = true },
@@ -77,7 +89,7 @@ Messages.LIST = {
 }
 
 Messages.PLACEHOLDERS = { "dungeon", "quest", "zone", "size", "role", "roles", "spec", "level", "battleground",
-    "progress", "about" }
+    "progress", "about", "raid", "item", "how", "reserved", "name", "roll" }
 
 local byId, known = {}, {}
 for _, message in ipairs(Messages.LIST) do
@@ -198,6 +210,8 @@ function Messages.sample(id)
         about = "elite, level 11, Elwynn Forest, group of 3",
         roles = "Healer, DPS", spec = spec ~= nil and spec or "Enhancement Shaman", level = UnitLevel("player"),
         battleground = "Warsong Gulch", progress = "1/6 bosses down, group is inside",
+        item = "[Felstriker]", how = "100 for main spec, /roll 99 for off spec", reserved = "Bruk Stonehide",
+        name = "Bruk Stonehide", roll = 64,
     })
 end
 

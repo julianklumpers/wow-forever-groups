@@ -28,12 +28,50 @@ function Window.selectedDungeonIds()
     return W.selectedVisibleIds()
 end
 
+-- The footer's dungeons as tags with their short names (RFC, DM), right
+-- to left from the footer's tags frame; past MAX_TAGS the rest as "+2".
+-- Returns whether any shows.
+local MAX_TAGS, TAG_GAP = 5, 4
+local function paintFooterTags(ids)
+    local tags = ui.footerTags
+    local texts = {}
+    for i, id in ipairs(ids) do
+        if i > MAX_TAGS then
+            texts[#texts + 1] = "+" .. (#ids - MAX_TAGS)
+            break
+        end
+        local dungeon = ns.Dungeons.get(id)
+        texts[#texts + 1] = dungeon and dungeon.short or tostring(id)
+    end
+    local width = 0
+    for i = 1, math.max(#texts, #tags.pills) do
+        local pill = tags.pills[i]
+        if texts[i] then
+            if not pill then
+                pill = ns.DS:CreateTag(tags, "", "goldMuted", ns.DS.size.pillHeight)
+                tags.pills[i] = pill
+            end
+            pill:SetText(texts[i])
+            pill:ClearAllPoints()
+            pill:SetPoint("LEFT", tags, "LEFT", width, 0)
+            pill:Show()
+            width = width + (pill:GetWidth() or 0) + TAG_GAP
+        elseif pill then
+            pill:Hide()
+        end
+    end
+    tags:SetWidth(math.max(1, width - TAG_GAP))
+    return #texts > 0
+end
+
 -- The middle column's content ends at y; the footer's buttons line up
--- from the right: the main button, then whichever others show.
+-- from the right: the main button, then whichever others show, and the
+-- summary left of them.
 function W.fitHeight(y)
     W.scroll:SetContentHeight(-y + W.SPACE.xl)
     local previous
-    for _, button in ipairs({ ui.join, ui.nextDungeon, ui.endRun, ui.fill, ui.takeLead, ui.delist }) do
+    for _, button in ipairs({ ui.join, ui.leaveRaid, ui.readyCheck, ui.nextDungeon, ui.endRun, ui.fill, ui.takeLead,
+        ui.delist }) do
         if button:IsShown() then
             button:ClearAllPoints()
             if previous then
@@ -44,6 +82,16 @@ function W.fitHeight(y)
             previous = button
         end
     end
+    local tags = ui.footerTags
+    tags:ClearAllPoints()
+    if previous then
+        tags:SetPoint("BOTTOMRIGHT", previous, "LEFT", -ns.DS.space.xl, 0)
+    else
+        tags:SetPoint("BOTTOMRIGHT", W.frame.footer, "RIGHT", -ns.DS.space.xxl, 2)
+    end
+    local shown = paintFooterTags(ui.joinSummary:IsShown() and ui.footerDungeons or {})
+    ui.joinSummary:ClearAllPoints()
+    ui.joinSummary:SetPoint("RIGHT", tags, shown and "LEFT" or "RIGHT", shown and -ns.DS.space.m or 0, 0)
     local hint = (ui.hint:GetText() or "") ~= ""
     ui.ready:SetShown(ui.ready:IsShown() and not hint)
 end
@@ -54,14 +102,15 @@ local function dungeonSummary()
         parts[#parts + 1] = ns.Playstyle.word(ns.Playstyle.mine())
     end
     parts[#parts + 1] = W.leadWord("dungeons")
-    parts[#parts + 1] = ns.Locale.count(#W.selectedVisibleIds(), "%d dungeon", "%d dungeons")
     return table.concat(parts, "  ·  ")
 end
 
 -- The footer's summary with its first part (the roles) in gold.
 function W.goldRoles(summary)
     local first, rest = string.match(summary, "^(.-)(  ·  .*)$")
-    if not first or first == "" then
+    if not first then
+        return summary ~= "" and ns.DS:Colored("gold", summary) or summary
+    elseif first == "" then
         return summary
     end
     return ns.DS:Colored("gold", first) .. rest
@@ -253,18 +302,18 @@ local function refreshDungeonsTab(y, state)
                 " " .. L["or"] .. " ")
         local leading = state == "leader" or entry.lead
         summary = W.searchSummary(entry.members[1].roles,
-            { styles or nil, ns.Locale.count(#entry.dungeons, "%d dungeon", "%d dungeons"),
+            { styles or nil,
                 L[leading and "Leading" or "Joining"] })
     elseif panel and panel.kind == "party" then
         summary = W.searchSummary(W.selectedRoles(), { L["In a party"] })
     elseif complete or replace or (panel and panel.kind == "joined") then
-        summary = W.searchSummary(W.selectedRoles(), { ns.Locale.count(#W.selectedVisibleIds(), "%d dungeon",
-            "%d dungeons"), L[state == "leader" and "Leading" or "Joining"] })
+        summary = W.searchSummary(W.selectedRoles(), { L[state == "leader" and "Leading" or "Joining"] })
     elseif listed and ready then
         summary = dungeonSummary()
     end
     ui.joinSummary:SetText(W.goldRoles(summary or ""))
     ui.joinSummary:SetShown(summary ~= nil)
+    ui.footerDungeons = (searching and entry and entry.dungeons) or W.selectedVisibleIds()
     W.paintSearchLine(searching and entry, view)
     Widgets.setEnabled(ui.join, engine ~= nil and ready)
     -- WoW can't take an invite back: after Stop, whoever still accepts one
@@ -309,6 +358,7 @@ local function refreshMain()
     local y = -W.SECTION_TOP
     local tab = W.currentTab()
     if tab ~= "dungeons" then
+        ui.footerDungeons = nil
         W.hideDungeonList()
         W.hideActions()
         ui.takeLead:Hide()
@@ -318,6 +368,9 @@ local function refreshMain()
         fitJoin(false)
         W.paintSearchLine(nil)
         W.hideGroupPanel()
+    end
+    if tab ~= "raids" then
+        W.hideRaidWidgets()
     end
     if tab == "quests" then
         W.hideBattlegroundWidgets()
@@ -329,6 +382,12 @@ local function refreshMain()
         W.fitHeight(W.refreshBattlegroundsTab(y, state))
         return
     end
+    if tab == "raids" then
+        W.hideQuestWidgets()
+        W.hideBattlegroundWidgets()
+        W.fitHeight(W.refreshRaidsTab(y, state))
+        return
+    end
     W.hideQuestWidgets()
     W.hideBattlegroundWidgets()
     ui.fill:Hide()
@@ -337,7 +396,22 @@ end
 
 -- The Who is looking drawer shows what the main window chooses (tab,
 -- roles, dungeons), so it follows every change.
+-- Each redraw hides the window's parts and shows them again, and WoW drops
+-- a click whose button was hidden between press and release: no redraw
+-- while a mouse button is held (the click's own, or the next second's,
+-- follows). A button held to turn the camera clicks nothing.
+local function mouseHeld()
+    local down, looking = IsMouseButtonDown, IsMouselooking
+    if type(looking) == "function" and looking() then
+        return false
+    end
+    return type(down) == "function" and (down("LeftButton") or down("RightButton")) == true
+end
+
 function Window.refresh()
+    if mouseHeld() then
+        return
+    end
     refreshMain()
     ns.BossPanel.refresh()
     ns.QueueWindow.refresh()
@@ -373,6 +447,10 @@ function Window.onJoinClicked()
     end
     if W.currentTab() == "battlegrounds" then
         W.onBattlegroundJoinClicked()
+        return
+    end
+    if W.currentTab() == "raids" then
+        W.onRaidJoinClicked()
         return
     end
     local engine = ns.engine
@@ -508,6 +586,7 @@ function W.build()
     W.middle = DS:CreateColumn(frame.body, "plain")
     W.middle:SetPoint("TOPLEFT", W.left, "TOPRIGHT")
     W.middle:SetPoint("BOTTOMRIGHT", W.right, "BOTTOMLEFT")
+    DS:Fill(W.middle, "window", 1, "BACKGROUND", -8)
     W.scroll = DS:CreateScrollArea(W.middle)
     W.scroll:SetPoint("TOPLEFT")
     W.scroll:SetPoint("BOTTOMRIGHT", -W.SCROLLBAR, 0)
@@ -516,6 +595,7 @@ function W.build()
     W.content:SetWidth(W.WIDTH)
     ns.QueueWindow.attach(frame)
     ns.BossPanel.attach(W.right)
+    ns.LootPanel.attach(W.right)
     W.buildTabs()
     W.buildStatus()
     W.buildRoles()
@@ -524,24 +604,34 @@ function W.build()
     W.buildBgCompose()
     W.buildLevels()
     W.buildPlaystyle()
+    W.buildNote()
     W.buildDungeons()
     W.buildQuests()
     W.buildBattlegrounds()
+    W.buildRaids()
     W.buildGroupPanel()
     W.buildQuestPanel()
     local footer = frame.footer
+    ui.footerTags = CreateFrame("Frame", nil, footer)
+    ui.footerTags:SetSize(1, DS.size.pillHeight)
+    ui.footerTags:SetPoint("BOTTOMRIGHT", footer, "RIGHT", -DS.space.xxl, 2)
+    ui.footerTags.pills = {}
     ui.joinSummary = DS:Text(footer, "bodyLarge", "")
-    ui.joinSummary:SetPoint("BOTTOMLEFT", footer, "LEFT", DS.space.xxl, 2)
+    ui.joinSummary:SetPoint("RIGHT", ui.footerTags, "RIGHT", 0, 0)
+    ui.joinSummary:SetJustifyH("RIGHT")
     ui.hint = DS:Text(footer, "small", "")
-    ui.hint:SetPoint("TOPLEFT", ui.joinSummary, "BOTTOMLEFT", 0, -4)
+    ui.hint:SetPoint("TOPRIGHT", ui.footerTags, "BOTTOMRIGHT", 0, -4)
     ui.hint:SetWidth(size.width / 2)
+    ui.hint:SetJustifyH("RIGHT")
     DS:SetTextColor(ui.hint, "dangerText")
     ui.ready = DS:Text(footer, "small", "")
-    ui.ready:SetPoint("TOPLEFT", ui.joinSummary, "BOTTOMLEFT", 0, -4)
+    ui.ready:SetPoint("TOPRIGHT", ui.footerTags, "BOTTOMRIGHT", 0, -4)
+    ui.ready:SetJustifyH("RIGHT")
     ui.ready:SetText(L["Choose a role and at least one dungeon."])
     -- While searching: a green dot, how long, and what Forever Groups is doing.
     ui.searchLine = DS:Text(footer, "small", "")
-    ui.searchLine:SetPoint("TOPLEFT", ui.joinSummary, "BOTTOMLEFT", 15, -4)
+    ui.searchLine:SetPoint("TOPRIGHT", ui.footerTags, "BOTTOMRIGHT", 0, -4)
+    ui.searchLine:SetJustifyH("RIGHT")
     DS:SetTextColor(ui.searchLine, "successText")
     ui.searchDot = footer:CreateTexture(nil, "ARTWORK")
     ui.searchDot:SetTexture(DS.assets.circleMask)
@@ -587,6 +677,7 @@ function W.build()
         ns.GroupView.removeListing()
         Window.refresh()
     end)
+    W.buildRaidRun()
     W.buildSizeGrip()
     frame:HookScript("OnShow", W.snapToPixels)
     frame.header:HookScript("OnDragStop", W.snapToPixels)

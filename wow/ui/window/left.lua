@@ -10,8 +10,8 @@ local roleToggles = W.roleToggles
 
 -- The left column: the player's character, the roles (shared by the
 -- tabs), join or lead, and the playstyle (dungeons) or the group size
--- (battlegrounds). While a search runs they make way for a note that
--- they are locked.
+-- (battlegrounds), and the note on the group's listing. While a search
+-- runs they make way for a notice that they are locked.
 local SEGMENT_GAP = 2
 -- The design's padding: the character's block 20 20 18 round a 42 icon, the
 -- sections (Role, I want to, Playstyle) 18 20; a label's line (11 in
@@ -149,7 +149,7 @@ function W.layoutChoices(y, withPlaystyle, lockedHere)
         button.label:SetText(ns.Playstyle.word(ns.Playstyle.mine()))
         button:SetSize(inner(), 36)
         button.boxWidth = inner()
-        local locked = forced or W.locked("dungeons")
+        local locked = forced or W.locked(W.currentTab() == "raids" and "raids" or "dungeons")
         Widgets.setEnabled(button, not locked)
         button.label:SetAlpha(locked and DS.alpha.lockedText or 1)
         W.placeLeft(button, x, below - LABEL_LINE - LABEL_GAP)
@@ -157,6 +157,9 @@ function W.layoutChoices(y, withPlaystyle, lockedHere)
         W.hidePlaystyleMenu()
     end
     W.placeBattlegroundSize(x, below)
+    local tab = W.currentTab()
+    W.placeNote(x, withPlaystyle and below - LABEL_LINE - LABEL_GAP - 36 - SECTION_PAD or below, tab,
+        forced or W.locked(tab))
     ui.roleHint:Hide()
     return y
 end
@@ -178,6 +181,7 @@ function W.hideChoices()
     ui.playstyleLabel:Hide()
     W.hidePlaystyleMenu()
     W.hideBattlegroundSize()
+    W.hideNote()
     W.hideCompose()
     W.hideLevels()
     refreshCharacter()

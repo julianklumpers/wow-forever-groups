@@ -1321,6 +1321,38 @@ describe("A player who switches roles after joining", function()
         assert.are.equal("H", leader.ns.RoleSync.expected("Feral Heal"))
     end)
 
+    it("counts a DPS role WoW reported as set while it keeps showing the spec's tank role", function()
+        local world = World.new()
+        local leader = world:addClient("Tanky Mctank", { level = 20 })
+        world:list("Prot Dps", "D", 799, 20, 300)
+        world:advance(CONNECT)
+        leader:slash("/dq")
+        leader:click("CheckButton", "Tank")
+        leader:click("Button", "None")
+        leader:click("CheckButton", "The Deadmines")
+        leader:slash("/dq fill")
+        world:advance(2)
+        leader.specRoles = { ["Prot Dps"] = "TANK" }
+        leader.roles["Prot Dps"] = "TANK"
+        leader:joins("Prot Dps")
+        world:advance(120)
+        assert.are.equal("D", leader.ns.RoleSync.expected("Prot Dps"))
+        local sets = 0
+        for _, set in ipairs(leader.roleSets) do
+            if set:find("^Prot Dps=") then
+                sets = sets + 1
+            end
+        end
+        assert.are.equal(1, sets)
+        assert.is_true(leader:logged("WoW took DAMAGER for Prot Dps but shows TANK"))
+        assert.is_false(leader:logged("WoW never took"))
+
+        leader.roles["Prot Dps"] = "HEALER"
+        leader:fire("ROLE_CHANGED_INFORM", "Prot", "Prot", "DAMAGER", "HEALER")
+        world:advance(5)
+        assert.are.equal("DAMAGER", leader.roles["Prot Dps"])
+    end)
+
     it("is set back when WoW gives a role from the spec, also after their /reloads and twice in a row", function()
         local world = World.new()
         local leader = world:addClient("Tanky Mctank", { level = 20 })
@@ -1825,6 +1857,58 @@ describe("Filling with classes the group lacks first", function()
         assert.is_false(invited(client, "Dps War Two"))
         world:advance(40)
         assert.is_true(invited(client, "Dps Pala"))
+    end)
+
+    local function twoPriests()
+        local world = World.new()
+        local client = world:addClient("Hunter Lead", { level = 20, class = "HUNTER", classVariety = true })
+        world:advance(CONNECT)
+        for _, name in ipairs({ "Dps Priest", "Dps Priest Two" }) do
+            client.partyClasses[name], client.roles[name] = "PRIEST", "DAMAGER"
+            client:joins(name)
+        end
+        client:slash("/dq")
+        client:click("CheckButton", "DPS")
+        return world, client
+    end
+
+    it("holds a listed tank or healer of a class the group has enough of for 1 minute only", function()
+        local world, client = twoPriests()
+        client:slash("/dq fill")
+        listClass(world, "Heal Priest", "H", "PRIEST", 100)
+        listClass(world, "Dps Priest Three", "D", "PRIEST", 100)
+        world:advance(50)
+        assert.is_false(invited(client, "Heal Priest"))
+        assert.is_true(client:logged("Healer: 1 listed %(1 of a class your group has in that role or twice, "
+            .. "for 59 s more%)"))
+        world:advance(15)
+        assert.is_true(invited(client, "Heal Priest"))
+        assert.is_false(invited(client, "Dps Priest Three"))
+    end)
+
+    it("still takes a listed healer of another class first once that 1 minute is over", function()
+        local world, client = twoPriests()
+        client:slash("/dq fill")
+        world:advance(65)
+        listClass(world, "Heal Priest", "H", "PRIEST", 900)
+        listClass(world, "Heal Druid", "H", "DRUID", 100)
+        client:press("W")
+        world:advance(3)
+        client:press("W")
+        world:advance(3)
+        assert.is_true(invited(client, "Heal Druid"))
+        assert.is_false(invited(client, "Heal Priest"))
+    end)
+
+    it("holds a whispering healer of a class the group has enough of for 1 minute only", function()
+        local world, client = twoPriests()
+        client:slash("/dq fill")
+        world:advance(2)
+        client:whisperFrom("Whisper Priest", "heal inv?", "PRIEST")
+        world:advance(40)
+        assert.is_false(invited(client, "Whisper Priest"))
+        world:advance(20)
+        assert.is_true(invited(client, "Whisper Priest"))
     end)
 
     it("logs the wait for a held class once, not again every second it counts down", function()

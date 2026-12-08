@@ -1,5 +1,50 @@
 # Release notes
 
+## Unreleased
+
+### New
+
+- **Raids (beta):** a Raids tab for Upper Blackrock Spire, Barrow Deeps, Hyjal Summit and Onyxia's Lair, sorted by
+  size. Pick a raid and your role, and Find group gets you into a raid group. Upper Blackrock Spire moved here from
+  the Dungeons tab and works right away. Leading? Plan your tanks, healers and DPS (or classes) and Create group
+  invites players who fit. The other raids work from 9 December, when they open. Not attuned for Onyxia yet?
+  The tab walks you through the quest chain to the Drakefire Amulet, step by step, with a button per step that
+  finds a group for its dungeon or elite quests at once.
+- **Dungeons tab:** a new look in line with the Raids tab: a card per dungeon with its picture, how its level suits
+  you and a button that folds its quests open.
+- **In the raid:** the Raids tab shows your raid's bosses, groups and loot. The leader hands out the loot by the
+  rules chosen at Create group: master loot, soft reserves, main spec before off spec and +1 per item. Rolls, the
+  winner and why show in the window; players with Forever Groups reserve items (until the first boss is down) and
+  roll with one click.
+- **Note on your listing:** type a note in the left column (like "MS > OS" or the quest you're doing) and it shows
+  on your group's listing in WoW's Group Finder.
+
+### Improved
+
+- **Battlegrounds:** out of beta.
+- **Quests:** Forever Groups no longer invites random players from a quest's zone, who were often doing other
+  quests. Players with Forever Groups on the same quest are still matched with you; otherwise you're listed in the
+  zone, and players who apply or whisper you are invited. The note is now required on the Quests tab: type the
+  quest in it before you search. You now pick one quest at a time, so your listing, note and match are all about
+  the same quest.
+
+### Fixed
+
+- **Who is looking:** after a quick switch between tabs the list of the Dungeons tab could stay empty ("0:00 ago")
+  until you clicked Refresh.
+- **Quests:** the player cards of your questing group are wide again, so names and quest progress are no
+  longer cut off.
+- **Battlegrounds:** a listed player no longer gets the invite whisper over and over while your premade is full.
+- **Filling a group:** a tank or healer of a class your group already has is invited after 1 minute instead of 5,
+  so a scarce healer is no longer missed while the addon waits for another class.
+- **Group Finder:** a group's note no longer shows as "Unknown" when you hover it.
+- **Your group:** party members with Forever Groups who were in your party before you started filling it now see
+  the group, its entrance and quests, and you see where they are instead of "Unknown".
+- **Your group:** a group that went into the dungeon before it was full no longer says "Left the group" and
+  "Finding replacements" for its open spots: nobody left them.
+- **Roles:** a DPS player with a tank spec is no longer set to DPS over and over during the run. WoW still shows
+  them with a tank icon in its party frames; Forever Groups shows the role they joined as.
+
 ## 0.36.2 (2026-12-03)
 
 ### Fixed

@@ -38,6 +38,7 @@ describe("chat-messaging lockdown", function()
         world:advance(30)
         client:slash("/dq")
         client:click("Button", "Quests")
+        client:click("CheckButton", "Hogger")
         client:click("CheckButton", "DPS")
         client.lockdown = true
         client:click("Button", "FIND GROUP")

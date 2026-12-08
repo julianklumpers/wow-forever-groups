@@ -10,7 +10,7 @@ local ui = W.ui
 
 -- The leader's places on the Quests tab, as the dungeon composer draws them
 -- (wow/ui/window/compose.lua): "Your party" with the group's size and what
--- the ticked quests suggest, then five places side by side: the player and
+-- the chosen quest suggests, then five places side by side: the player and
 -- the party, players invited, and the open places, each a dropdown with "Any
 -- class", the classes and "Not needed" (closed: it stays empty). Only while
 -- the player builds the group (wow/questcompose.lua).
@@ -99,15 +99,10 @@ function W.hideQuestCompose()
     end
 end
 
--- "Your quests suggest 3 players", "... 3-5 players", or nil.
+-- "Your quest suggests 3 players", or nil.
 local function suggestion()
-    local low, high = QuestCompose.suggested(W.tickedQuestKeys())
-    if not low then
-        return nil
-    elseif low == high then
-        return string.format(L["Your quests suggest %d players"], low)
-    end
-    return string.format(L["Your quests suggest %d-%d players"], low, high)
+    local _, high = QuestCompose.suggested(W.tickedQuestKeys())
+    return high and string.format(L["Your quest suggests %d players"], high) or nil
 end
 
 local function paintPerson(card, person, width)

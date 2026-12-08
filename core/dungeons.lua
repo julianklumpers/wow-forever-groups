@@ -218,13 +218,9 @@ local ART_CROP = {
     lfg = { 0.02, 0.98, 0.12, 0.84 },
 }
 
--- The dungeon's picture (a texture path or file id) and its crop
--- { left, right, top, bottom }, or nil (no picture in the client).
-function Dungeons.art(id)
-    local dungeon = Dungeons.byId[id]
-    if not dungeon then
-        return nil
-    end
+local ART_ASPECT = 2.7
+
+local function picture(dungeon)
     if type(dungeon.screen) == "number" then
         return dungeon.screen, ART_CROP.forever
     elseif dungeon.screen then
@@ -233,6 +229,29 @@ function Dungeons.art(id)
         return "Interface\\LFGFrame\\UI-LFG-BACKGROUND-" .. dungeon.lfgArt, ART_CROP.lfg
     end
     return nil
+end
+
+-- The dungeon's picture (a texture path or file id) and its crop
+-- { left, right, top, bottom }, or nil (no picture in the client). With an
+-- aspect (width / height) the banner is cut further to it, from its middle.
+function Dungeons.art(id, aspect)
+    local dungeon = Dungeons.byId[id]
+    if not dungeon then
+        return nil
+    end
+    local file, crop = picture(dungeon)
+    if not file or not (aspect and aspect > 0) then
+        return file, crop
+    end
+    local l, r, t, b = crop[1], crop[2], crop[3], crop[4]
+    if aspect >= ART_ASPECT then
+        local part = (b - t) * ART_ASPECT / aspect
+        t = t + ((b - t) - part) / 2
+        return file, { l, r, t, t + part }
+    end
+    local part = (r - l) * aspect / ART_ASPECT
+    l = l + ((r - l) - part) / 2
+    return file, { l, l + part, t, b }
 end
 
 -- The names in the player's language, from WoW's Group Finder (set by

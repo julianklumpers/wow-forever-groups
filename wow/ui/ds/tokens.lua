@@ -68,6 +68,11 @@ DS.colors = {
     -- players who left the group: the state's dot, the open places' bars
     danger = "#ff7a5c",
     beta = "#ff9a5c",
+    -- WoW's colour of an uncommon (green) item: a raid's key on the Raids tab
+    itemUncommon = "#1eff00",
+    -- a rare (blue) and an epic (purple) item, as WoW colours their names
+    itemRare = "#0070dd",
+    itemEpic = "#a335ee",
     -- roles
     tank = "#5aa2ff",
     heal = "#4fd06a",
@@ -333,10 +338,13 @@ DS.assets = {
     roleAtlas = { T = "UI-LFG-RoleIcon-Tank", H = "UI-LFG-RoleIcon-Healer", D = "UI-LFG-RoleIcon-DPS" },
     roleFile = "Interface\\LFGFrame\\UI-LFG-ICON-ROLES",
     classFile = "Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES",
-    background = DS.MEDIA .. "background",
+    -- The window's faint picture: Forever's loading screen of the Excavation
+    -- Site in the Wetlands, in the client (the picture sits between bars).
+    background = 7963777,
     chevronDown = DS.MEDIA .. "ui\\chevron-down",
     search = DS.MEDIA .. "ui\\icon-search",
     circleRing = DS.MEDIA .. "ui\\circle-ring",
+    circleDashed = DS.MEDIA .. "ui\\circle-dashed",
     circleFill = DS.MEDIA .. "ui\\circle-fill",
     checkMark = DS.MEDIA .. "ui\\icon-check",
     clock = DS.MEDIA .. "ui\\icon-clock",
@@ -353,6 +361,7 @@ DS.assets = {
     refreshIcon = DS.MEDIA .. "ui\\icon-refresh",
     plus = DS.MEDIA .. "ui\\icon-plus",
     lock = DS.MEDIA .. "ui\\icon-lock",
+    pin = DS.MEDIA .. "ui\\icon-pin",
     glow = DS.MEDIA .. "ui\\glow-soft",
     glowCorner = DS.MEDIA .. "ui\\glow-corner",
     glowEdge = DS.MEDIA .. "ui\\glow-edge",

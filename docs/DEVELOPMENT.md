@@ -5,7 +5,7 @@ How the addon works inside, for anyone reading or changing the code. The player-
 
 ## Parts
 
-The addon by part, with its main files. `/bugscan` scans a part by it, so it names every file in `core/` and `wow/`
+The addon by part, with its main files. `/bugscan` and `/cleanup` scan a part by it, so it names every file in `core/` and `wow/`
 (`tests/parts_spec.lua` fails otherwise): a new file goes in with its part.
 
 | Part | What it does | Main files |
@@ -19,6 +19,7 @@ The addon by part, with its main files. `/bugscan` scans a part by it, so it nam
 | In the group | Places, roles, specs, entrance, bosses, replacements, taking the lead, the raid of ten | `wow/group`, `raid`, `groupview`, `groupplaces`, `run`, `takelead`, `partystatus`, `partyroles`, `rolesync`, `spec`, `inspectspec`, `entrances`, `zonemap`; `core/specs`, `dungeonbosses`, `dungeonbossdata` |
 | Quests | The questing queue, finding and sharing quests, dungeon quests to pick up | `wow/quests`, `questqueue`, `questfinder`, `questgroup`, `questshare`, `questprep`, `questwelcome`; `core/questmatch`, `dungeonquests`, `dungeonquestdata`, `groupquests`, `groupquestdata` |
 | Battlegrounds | The battleground tab and its search, a leader's places | `wow/bgqueue`, `bgfinder`, `bgcompose`; `core/battlegrounds`, `bgmatch`, `compose` |
+| Raids | The raid tab (beta): joining or leading a raid through the Group Finder, the leader's plan, in the raid (bosses, groups, loot) | `wow/raidfinder`, `raidcompose`, `raidrun`; `core/raids`, `raidloot` |
 | Window and UI | The window, status, notices, the demo | `wow/ui/`, `wow/status`, `seekstatus`, `notify`, `demo` |
 | Other | Commands, bug report, log, languages, translations | `wow/slash`, `diagnostics`, `log`, `matchlanguages`, `playstyle`, `party`; `core/locale`, `languages`, `playstyles`, `locales/` |
 
@@ -27,7 +28,7 @@ The addon by part, with its main files. `/bugscan` scans a part by it, so it nam
 - `core/` – pure Lua 5.1, no WoW API: protocol, queue, matchmaking, election, proposals, engine
 - `wow/` – thin WoW layer: hidden channel, send queue, invites, `/fg` commands (`/dq` still works); `wow/ui/` window and proposal popup;
   the main window is `wow/ui/window.lua` plus its parts in `wow/ui/window/` (shared, card, setup, left, dungeonlist, dungeonquests, compose, levels,
-  quests, battlegrounds, tabs). It is one screen per tab that stays the same while choosing, searching and in a
+  quests, battlegrounds, raids, attunement, tabs). It is one screen per tab that stays the same while choosing, searching and in a
   group: the tabs (not in a group Forever Groups follows), the role tiles with join/lead and the playstyle (`W.layoutChoices`), then the
   status (`W.layoutStatus` in `card.lua`: a title line such as "In queue 4:31 as DPS" with the crown when leading,
   a line or two under it, and on the Dungeons tab the group's five places as place cards, `W.paintPlace`; with a group the
@@ -173,8 +174,33 @@ The addon by part, with its main files. `/bugscan` scans a part by it, so it nam
   or clears them when all were: a check (a plain menu button did nothing in Forever's client) in
   `GameFontNormalSmall`, gold (set again, the check makes its text white), with its box and tick (`leftTexture1`, and `leftTexture2`, which WoW makes only while it is ticked) hidden and the text moved to the
   left, a `CreateSpacer` of 4 above it; what the client offers is logged once ("menu header: …"), and whatever is
-  missing is left as WoW draws it. Open while ticking; our own list (`wow/ui/classmenu.lua`) on a client without it. And Reset. Not done: a note in the own Group Finder listing (whether Forever's CreateListing takes
-  one is unknown)
+  missing is left as WoW draws it. Open while ticking; our own list (`wow/ui/classmenu.lua`) on a client without it. And Reset.
+- the note on the own Group Finder listing (`wow/ui/window/note.lua`, `W.placeNote` from `W.layoutChoices`, under
+  the playstyle or Join / Lead; not on the Battlegrounds tab, nor when `C_LFGList.IsPlayerAuthenticatedForLFG`
+  says no). Addons can't write a listing's note: WoW's own box (`LFGListingFrame.ActivityView.Comment`,
+  `SetSecurityDisableSetText`/`SetSecurityDisablePaste`) is read by the client on every `CreateListing` and
+  `UpdateListing`, ours too (probe `/fgp notebox`, 2026-12-05). So that box itself is moved into the left column
+  (`SetParent` into `ui.noteHolder`, loading `Blizzard_GroupFinder_VanillaStyle` for it) while our window is open
+  and WoW's tab is not, and given back when our window closes (to the anchors it had) or WoW's Create Listing tab
+  shows (a post-hook on its `ActivityView` `OnShow`: WoW anchored the box to its parent of that moment, ours, and
+  it goes back on that same point). Only its place, its edit box's width and its frame textures and scroll bar
+  (alpha 0) change; its fonts and enabled state stay WoW's. The box moves only from a `C_Timer.After(0)`
+  (`settle`, `giveBackLater`). The first version crashed the client (2026-12-05, EXC_BAD_ACCESS around WoW's
+  Create Listing tab, not with Forever Groups off): it moved the box inside the `OnShow`, then still with our fonts
+  and `SetEnabled`. Only its text is read (the letter count, `GetNumLetters`/`GetMaxLetters`); the example text is
+  the box's `Instructions` font string. Locked like the other choices while searching, by a frame of ours over it
+  (`ui.noteBlocker`): the listing keeps the note it went up with, as Forever Groups doesn't call `UpdateListing`.
+  Paste doesn't work in it, also for the player. No way to fill it from an addon: `SetText`/`Insert`, a note in
+  `CreateListing`, `SetLFGComment`, a `questID`, shift-click links, `StoreSecureReference` with our own box (no
+  error, not read) and the box's history (`AddHistoryLine`: the client hung) were all tried (`/fgp notefill`).
+  On the Quests tab a warning line under the box (`ui.noteWarning`) asks for a quest in the note when it names none
+  of the quests queued for (the one the entry narrowed to, `QuestFinder.focus`), else of those ticked:
+  `Quests.noteNames` takes the whole title or one telling word of it (4+ letters, not bytes; not "wanted", "quest"
+  and such), whatever the case (`Locale.lower`, also Cyrillic and accented letters) or punctuation, and the quest's title in it is gold. The note is required there ("· required"
+  instead of "· optional"): while `W.noteLacksQuest()` Find group / Create group stay off, with "Type your quest in
+  the note first." (also the hint when a click gets through, e.g. an attunement step). Only while the box is in our
+  window: with it in WoW's tab, or no box, nothing is required. Typing that makes the line come or go refreshes the
+  window. Other players' notes can't be read (`/fgp noteread`, 2026-12-08), so this is the only use of note text.
 - the test mock makes clients that used the addon before unless `fresh = true` (see Demo for a new player's
   first opening)
 - matchmaking (`core/matchmaker.lua`): `findGroups` goes over the queue once, each entry in turn anchoring a group
@@ -376,12 +402,19 @@ LOAD_CLIENTS=150 LOAD_SECONDS=300 .lua51/bin/busted tests/load_spec.lua   # a bi
 .lua51/bin/busted --helper=tools/random_high.lua   # math.random() pinned to 0.999 (also tools/random_low.lua: 0)
 python3 tools/mutate.py wow/x.lua 'fixed' 'buggy' tests/x_spec.lua   # KILLED when a test catches the bug; the file
                                   # is always put back (after a hard kill, by the next run from <file>.mutate-backup)
+python3 tools/cleanscan.py wow/bgfinder.lua wow/raidfinder.lua   # functions nothing calls, repeated code blocks
 python3 scripts/package.py        # dist/ForeverGroups-<version>.zip with only what the .toc loads
 ```
 
 In Claude Code, `/bugscan [scope]` (a local command in `.claude/commands/bugscan.md`) runs a bug
 scan of the uncommitted changes or of one part from the Parts table (without a scope it asks which): two reviewer agents (logic and state; the real client, translations and the
 mock), every finding checked, each real bug fixed with a regression test and a mutation check.
+
+`/cleanup [scope]` (`.claude/commands/cleanup.md`) cleans up the same scopes without changing behaviour: it scans with
+`tools/cleanscan.py` (module functions no source file calls, with how many tests use them; blocks of 6+ code lines
+found twice or more) and luacheck, two reviewer agents look for dead and duplicated code and for refactor and
+efficiency gains (DRY, SOLID, KISS), safe cleanups are applied and the other proposals are offered to choose from.
+The protocol, SavedVariables keys, translation keys and globals WoW calls stay as they are.
 
 `tests/soak_spec.lua` runs ten simulated players doing random things in both queues (joining, leaving, answering
 proposals, logging out) and checks after every step that nobody is stuck: no queue held without a proposal in the
@@ -584,6 +617,178 @@ rounded boxes (role tiles, member places) art runs up to the border and follows 
 (`Widgets.roundArt`, `Interface\Common\common-iconmask`; `/fgp mask`); without mask support it stays 5 px in. `/fg demo` shows the places with a
 whole group (see Demo below).
 
+### Raids tab (beta)
+
+Forever opens three raids on 2026-12-09: Barrow Deeps (10 players), Hyjal Summit (20) and Onyxia's Lair (40),
+listed in `core/raids.lua` with their bosses (Hyjal Summit from OneForAll's data, which has them from wowtbc.gg's
+Forever loot tables; Barrow Deeps from the client's achievement as the guides read it, with Chillhowl where older
+data had Deepscar Matriarch), Onyxia's entrance (Dustwallow Marsh 52.6, 76.8, from QuestieDB Forever; the
+others are not known yet) and its attunement (quest 6502 Alliance, 6602 Horde, `C_QuestLog.IsQuestFlaggedCompleted`).
+A raid's card shows its loading screen from the client behind it (`art`: file id and the picture's place in the
+file as OneForAll's tool measured them; `Raids.art` cuts it to the card's shape from the middle; darkened with
+`SetVertexColor` so the text reads, a little lighter on the chosen card). Barrow Deeps has no loading screen in the
+client (not found with `/fgp loadscreens`, which shows file ids by the forty): it uses OneForAll's own picture
+(`media/raids/barrow-deeps.tga`, GPL-3.0, halved to 512 x 256).
+Before the patch the client has no raid in its Group Finder (`/fgp raids`, 2026-12-03: categories 2 Dungeons, 116
+Quests & Zones, 118 Battlegrounds, 120 Custom; only Upper Blackrock Spire has more than five players). So `LfgList`
+looks through every category for them (`raidsNeeded`, at most once a minute while none is found): an activity of
+more than five players that is no dungeon's (`Dungeons.byActivity`, which keeps Upper Blackrock Spire out), matched
+by name, else by size, as each raid has its own (`Raids.match`; the name WoW gives is the local one). The first
+category with one is the raids' (`raidCategory`); raid results are a fourth kind (`searchRaids`, `raidListings`),
+each with `open` (the raid's size less its members) and WoW's places left per role only when some are left and they
+add up within `open` (for Upper Blackrock Spire they did not, so a raid's may not either). `/fgp raidapi` reads what
+a raid leader's addon may do (subgroups, loot, markers, assistant, ready check), with `try` from timers.
+
+The tab (`wow/ui/window/raids.lua`) shows the role tiles, Join or Lead and the playstyle, and in the middle the raids
+by size (`Raids.bySize`; within a size by `order`) in sections that fold open one at a time (`charDb.raidSection`:
+the size opened, 0 for none; by default the chosen raid's, else the smallest). A section's header has its size, how
+many raids, their names while folded and how many groups with room for the player its raids have; an open one shows
+a row per raid: its picture, where it is and its bosses, this week's lockout (`RaidFinder.lockout`, from
+`GetSavedInstanceInfo` after `RequestRaidInfo`; by size only for a raid alone of its size, `Raids.onlyOfSize`; a raid kept among
+the dungeons, UBRS, shows it only once WoW reports one, as Classic gave it none), groups
+with room for the player (leading: every listed group with room, `RaidFinder.groupsWithRoom` for all roles, as the
+leader joins none; the section's count too) and who looks per role, and "Attunement needed" while Onyxia's quest is not done. One raid
+is chosen at a time (`charDb.raid`), and its row folds open at once (`charDb.raidFolded` keeps it shut after the
+square button at the row's right folds it; that button on another row chooses that raid). The row's card
+(`row.card`) grows round what it folds open, the raid's picture cut to its whole height (`Raids.art` with the
+card's width / height); the row itself stays the line that chooses. Inside, each part has no box of its own, only
+a line on top (`W.newRaidPart`): that it opens on 9 December while the Group Finder does not list it, leading the
+plan and loot rules, then the bosses, attunement or key and the entrance (Waypoint where known). While the
+player still needs the raid's attunement (`W.raidAttuning`), joining or leading, the row folds open to the
+attunement alone.
+
+Upper Blackrock Spire (`ubrs`) is a raid WoW keeps among the dungeons (`dungeon = "29"`, its activity 837 fixed in
+`lfg`, `Raids.byDungeon`): never matched among the raid activities (`Raids.match`), left out of the raid search, and
+found with the dungeons' search instead (`RaidFinder.search`, `RaidFinder.dungeonIds` in `searchParts`' main part
+while the Raids tab shows or it is looked for). `LfgList.raidListings` adds its dungeon listings as raid ones
+(`raids = { "ubrs" }`, `open` its size less the members), so joining, leading, Who is looking and the counts treat it
+as any raid; `RaidFinder.searched`/`secondsSinceSearch` read the dungeon search for it. On the Raids tab an input
+searches, after the attunement's dungeons, a chosen raid kept among the dungeons, then the raids, then (for the
+counts) the dungeons of those raids. A dungeon search for the tab covers only what it needs (`searchParts` returns
+those dungeons alone and no rest while the Raids tab shows, so no 100-result cap cuts them and no rest search uses up
+the server's room), and never goes out while one is on its way or within 10 s of one that covered them
+(`searchDungeons`, `RAID_DUNGEON_AGE`): a tab click (age 0) after the window opened sent a second search whose
+answer threw the first away, and Upper Blackrock Spire showed only 15-20 s later. Onyxia's attunement steps in it have Find group, which opens the Raids tab with
+it chosen and finds a group there. Where the design has more (`INFO` in the tab, so far Barrow Deeps): a line beside the raid's name,
+its key item (`key`: the Brooch of the Wardens, item 277136 from Wowhead's Forever data; its name from
+`C_Item.GetItemNameByID` once WoW has it, its icon and rarity colour from `RaidFinder.itemIcon` and
+`RaidFinder.itemColor`, "1/1" or "0/1" from `C_Item.GetItemCount` with the bank,
+`RaidFinder.hasKey`), the raid group it usually takes (`typical`) and the ways in. While the player still needs
+Onyxia's attunement (`RaidFinder.attuned`), its box shows the quest chain instead of the boss
+(`wow/ui/window/attunement.lua`): per faction (`attunement` in `core/raids.lua`, from QuestieDB Forever: the quests
+of each step, who starts it and where) the start with a Waypoint to the quest giver until a quest of it is done or
+in the log, then the steps, each done once its last quest is (`Raids.attunementProgress` over
+`C_QuestLog.IsQuestFlaggedCompleted` and `IsOnQuest`), named after one of its quests in the player's language
+(`C_QuestLog.GetTitleForQuestID`, asked for with `RequestLoadQuestByID`; the English name until then), with its
+places (zones by `C_Map.GetMapInfo`, dungeons by `Dungeons.name`), for the player's own faction
+(`UnitFactionGroup`). A step not done has a button after its places (on a row under them when they don't fit):
+Queue up for its dungeon, else Find group for its elite quests the Quests tab can queue (`W.questsOf`: rows of
+the quest log, else `GroupQuests.nearby`), with how many look for it (`QueueWindow.playersLooking`, each player
+once; shown once the Group Finder searched that dungeon or those quests' zones). The Raids tab's searches cover
+them too (`W.attunementSearch`, only for the chosen raid while not attuned, the steps not done): an input there
+searches the attunement's dungeons first when stale (added to the dungeon search's main part, `searchParts`), else
+the raids, else the elite steps' zones (with the Quests tab's), one search per input. A click ticks only that (`charDb.lastDungeons`, or `W.chooseQuest` with the step's first quest), opens the tab (`W.openTab`, as a
+tab click) and presses Find group there; while that tab's queue already searches, or a group is followed, it only
+opens the tab. An elite step (pill "Elite") always has Find group: with none of its quests to queue it only opens
+the Quests tab, without a count. After the raids open, the
+activity ids, boss names and entrances are to be read from the client (as for dungeons) instead of the guides.
+
+Leading (Lead alone, `charDb.wantsLeadRaids`, or as the leader of a party or raid) shows the plan above the chosen
+raid's box (`wow/ui/window/raidcompose.lua`): "Your raid" with Any class or Choose classes, then the raid's groups of
+five spots (two columns, four for 40), each spot a role and the classes it takes (a mask; with one class the spec's
+name follows: `RaidCompose.specName`, four columns show the class alone; several: a class icon for each, each under the one before (the first on top), and their names,
+"Druid / Paladin / Warrior", or "4 classes" where the names don't fit beside the role icon), a role alone ("Any healer", its role icon as big as a class icon; also with every class of the role
+ticked, kept as any class) or open ("Open · any class", a + in
+a dashed ring: `media/ui/circle-dashed.tga` from `tools/uitextures.py`); the role icon after a name is as big as Who
+is looking's, and a group named by its spots (`RaidCompose.groupKind`: Tanks, Healers, Casters, Melee, Ranged, Open).
+Any class (the default) shows the typical layout of the raid's size (`LAYOUTS` in `wow/raidcompose.lua`, from the
+user's designs for 10, 20 and 40; another size: its `typical` roles) under a note: each spot takes any class of its
+role, a player of its class invited first (`RaidCompose.preferred` in `RaidFinder`'s picks). Choose classes starts
+from that layout and is the leader's own (`charDb.raidCompose[raid].spots`): each spot is a dungeon place's dropdown
+(`W.newClassCard` with the tab's own source: role, Any class, the classes by armour; `RaidCompose.setRole`,
+`setClasses`); × opens a spot; Start from typical and Clear all. A spot takes only its classes, an open spot any
+role and class (`RaidCompose.places`). The tab's redraw leaves the plan shown (`W.hideRaidWidgets(true)`), as hiding
+a dropdown's button closes its menu. Seating (`RaidCompose.seating`): a player first takes a spot that prefers their class for a
+role of theirs, then the rest as for a battleground leader (`Compose.seatPlaces`), with the invites out. In WoW's
+raid each member is moved to the raid group of their spot (`RaidCompose.sortRaid`, from `RaidFinder.tick`: out of
+combat, one move a second, `SetRaidSubgroup` into a group with room, else `SwapRaidSubgroup` with a member not in their
+own group, each once; after the raid became full it goes on for `SORT_TIME` s, with the roles the players were
+invited with). Member i of the roster is named by the raid unit `raid<i>` (`Party.unitName`), as the roster's own
+name form is unmeasured. `/fgp raidapi try` (2026-12-05): `SetRaidSubgroup` from a timer moves the member (1 to 2);
+`SwapRaidSubgroup` not tried yet. From timers `PromoteToAssistant` and `DoReadyCheck` work too, `SetRaidTarget` is
+forbidden (ADDON_ACTION_FORBIDDEN), and `SetLootMethod("group")` left the method as it was (3): that call wants
+`Enum.LootMethod`, a number (2 master looter, 3 group loot), not a word; LayerSwap sets it by number on Forever. The
+loot rules (Need / Greed, MS > OS, Soft reserve, +1 per item, loot master) are what the raid's loot follows in the raid
+(below). Their tick boxes are WoW's own (UICheckButtonTemplate); what the leader ticks is kept in `charDb.lootRules`
+(by rule key, else `RaidLoot.DEFAULTS`) and Soft reserve's per-player count in `charDb.lootReserve` (1 or 2).
+Create group (`RaidFinder.start` with `lead`) lists the group in the Group Finder for the raid (`raid:` target, also
+as a raid's leader) and invites players listed alone for it, longest listed first, only while each fits a free
+place (`Compose.fitsFree`, with the `raidInvite` whisper), up to five in a party; then the party becomes a raid
+(`C_PartyInfo.ConvertToRaid`) and fills up to the raid's size. Applicants to the listing who fit a free place are
+invited on the next input (`RaidFinder.takeApplicant`; before the raid, only while the party's five places, invites
+out included, have room). The `raidInvite` whisper goes to each player once. An invite holds its place for 62 s or until declined or
+refused. It ends once the raid is full, when the group breaks up (once a second member joined: the party of one
+WoW makes of the first invite does not count), or when someone else leads; a /reload keeps it
+with the invites out. Find group
+(`wow/raidfinder.lua`) is for a player on their own: it lists them in the Group Finder for the raid
+(`Listing`'s `raid:` target), so leaders browsing there can invite them, and asks the leaders of listed groups for
+the raid with room for one of their roles (`RaidFinder.groupsWithRoom`; a group whose places per role WoW does not
+give, `*_REMAINING`, has room for any role: `readResult` guesses those only for a party), one at a time, the fullest first (the
+`raidAsk` whisper; 20 s each, at once on a no; answers and questions as for dungeons). An invite from a leader asked
+or from a leader whose group is listed for the raid is joined (`noAutoAcceptAsked` turns that off); one from anyone
+else is left to the player. A raid leader asked by hand (`RaidFinder.request`) counts as asked for the whisper
+invites (`RaidFinder.wasAsked`). Starting and joining leave the other queues (`Queues.leaveOthers("raids")`, with
+`started` the chat line says the player looks for a raid instead of a group having formed), and a group formed
+elsewhere ends the raid search. Joining, only a group someone else leads counts as the raid joined, and not the
+leader's party of a group another queue proposed that the player said Yes to (`Queues.joining`): the party of one
+from the player's own first invite filling a dungeon group is not a raid. A /reload keeps it (`charDb.raidFinder`). The mock has the raids only when a test
+sets `world.raidActivities` (`World.RAID_ACTIVITIES`, category 114).
+
+#### In the raid
+
+Once the player is in a raid Forever Groups found, joined or built (`RaidRun.remember` from `RaidFinder`:
+`charDb.raidJoined`, six hours), or in the instance of one of the raids (`GetInstanceInfo`), and no longer building it,
+`wow/raidrun.lua` follows it (`charDb.raidRun`, kept over a /reload, gone after 10 s in no group, `UNGROUPED_WAIT`, as
+right after a login WoW may not know the group yet; `charDb.raidJoined` goes the same way while not building one, and
+when another group forms while building one, `RaidFinder.cancel`) and the
+Raids tab shows it as the design draws it (`wow/ui/window/raidrun.lua`, the tab followed as a group's tab): in the
+left column the raid's picture, how long it runs and its name, its bosses (down with the time after the start from
+`ENCOUNTER_END` matched by name, `RaidLoot.bossIndex`, else by encounter id from the dungeon boss data for a raid
+WoW keeps among the dungeons, and a raid of one boss takes any kill: WoW names the boss in the client's language;
+a kill of a name the list lacks is added under it; the next
+one marked); in the middle "Your raid" with the raid groups (WoW's subgroups, the plan's kind of group) and the next
+pull; in the footer Ready check (leader or assistant, `DoReadyCheck`) and Leave raid. The right column holds the loot
+(`wow/ui/lootpanel.lua`, in place of Who is looking) in four tabs: Now rolling, Loot log, Reserves, Items won.
+
+Loot (`core/raidloot.lua` decides, `wow/raidrun.lua` does): with the leader's rules other than Need / Greed the
+leader becomes master looter (`C_PartyInfo.SetLootMethod(2, name)`, out of combat, at most 3 tries 30 s apart, until
+master loot is on: after that the leader's own change in WoW stays, `run.masterSet`; the
+rules go to the raid's Forever Groups players as `v1|RL|U|msp1`). Forever has vanilla loot methods (master looter,
+group loot, need before greed; no personal loot, BoP raid loot can't be traded on: RCLootCouncil's Forever build
+removes those options), and Gargul and RCLootCouncil hand out loot on Forever with `GiveMasterLoot(slot,
+GetMasterLootCandidate index)`. With the loot window open (`LOOT_READY`) the master looter sees its items of the
+loot threshold or better and starts a roll for one (a click): one line in raid chat (`raidRoll`: the item's link,
+/roll 100 for main spec, 99 for off spec, who reserved it) and `v1|RL|S|id|20` for the players with Forever Groups,
+who see the roll with Roll and Off spec (`RandomRoll`). The rolls are read from WoW's `RANDOM_ROLL_RESULT` lines
+(`RaidLoot.parseRoll`, also with the arguments in another order) for 20 s, a player's first roll of 1-100 (or 1-99
+with MS > OS) counting. `RaidLoot.decide`: with soft reserves only who reserved the item (anyone while nobody did),
+then main spec before off spec, then fewer items won this raid (+1 per item), then the highest roll; when the highest
+roll did not win it says why. Who started the roll then says the winner in raid chat (`raidRollWinner`,
+`v1|RL|W`; `S` and `W` count from the raid leader or the master looter), and Give
+hands the item over (a click; checked 1.5 s later whether it left the loot window, else full bags are named). Every
+rare or better item anyone in the raid gets inside the instance comes in from WoW's loot lines (`LOOT_ITEM`,
+`RaidLoot.parseLoot`) into the loot log with the boss last killed and, when it was rolled for, how and the roll; it
+counts as an item won, and its drop is learned for that boss (`db.raidLootSeen`). Reserves: players with Forever
+Groups reserve up to the leader's count in WoW's menu (Reserve an item), from the known drops (`RaidLoot.TABLES`:
+Upper Blackrock Spire and Onyxia from OneForAll's data) and the learned ones, sent as `v1|RL|R|id,id`; a player who
+comes in or reloads asks with `v1|RL|Q` and gets the rules and the reserves again (from the tick, at most once per
+10 s: a whole raid asks at once, and past 20 messages `Comm.limit` would mute the leader). Only reserves of players
+in the raid count (`RaidRun.reservers`). Reserves lock once the first
+boss is down (`RaidRun.reservesLocked`: a kill seen here, or the leader's rules message ending in `|L`), so nobody
+picks an item after seeing what drops; after that a `v1|RL|R` changes nothing, also at the leader. Unmeasured: `GiveMasterLoot` from
+our addon (two Forever loot addons use it), the roll line's form in each client language (WoW's own format string
+is read), the reported master loot roll bugs (rolls not seen), which the /roll flow does not use.
+
 ### Battlegrounds tab
 
 `core/battlegrounds.lua` lists the battlegrounds: Warsong Gulch (10 players, from level 10), Arathi Basin (15, from
@@ -616,10 +821,13 @@ off); after 60 s without one (also when no group is listed, so the Forever Group
 with the wish to lead, or as a party leader, it builds the group from listed solo
 players in the bracket (the longest listed first, each only while everyone picked still gets a free place: a role
 they listed with, a class the place takes (`Compose.fitsFree` over `BgCompose.seating().free`; its search skips a
-place alike one that failed, so many alike DPS places stay fast); a player who fits
+place alike one that failed, so many alike DPS places stay fast, and a choice after which the members still to
+seat can't all get a place (`completable`, augmenting paths), so a raid's open places for any role stay fast too;
+same places as a plain search); a player who fits
 none is logged once ("fits none of your free places"); while healer or tank places are free the status says "Still
 looking for N healers" / "tanks"; the
-`bgInvite` whisper before each invite; a decline frees the place at once, no answer when WoW drops the invite (62 s), read from WoW's own
+`bgInvite` whisper before a player's first invite (once, also when WoW refuses an invite for a full party and
+they are picked again); a decline frees the place at once, no answer when WoW drops the invite (62 s), read from WoW's own
 `ERR_DECLINE_GROUP_S` / `ERR_ALREADY_IN_GROUP_S` texts through `Filler.declinedName`). Once a player it invited
 joins, the dungeon and questing queues are left (`Queues.leaveOthers`; while it builds they ignore the roster). While
 it looks, the role tiles and battleground ticks are locked. A leader asked by hand from Who is looking counts as asked
@@ -681,19 +889,29 @@ tab's picture runs on under it across the content and fades out, as one picture 
 `wow/ui/window/tabs.lua`, parts of the atlas through `Widgets.atlasPart`); the other tab shows only its name. With tabs
 the inner panel starts right under their gold base line, which replaces its top border (the Inset's
 `NineSlice.TopEdge` and top corners are hidden, `W.fitInset`) and runs between its side edges (`W.panelEdges`); the
-chosen tab's sides run into it with an outward rounded corner. The Battlegrounds tab carries a small orange
-"Beta" in its top right corner (out of the way of the name and the status dot), with a tooltip that it is not fully
-tested in the game yet and points to `/fg bugreport`. The Quests tab lists the group and elite quests in the quest
+chosen tab's sides run into it with an outward rounded corner. The Raids tab carries a small orange
+"Beta" after its name (before the status dot), with a tooltip on joining and leading that points to
+`/fg bugreport`. The Quests tab lists the group and elite quests in the quest
 log outside dungeons: quests WoW tags Group (`C_QuestLog.GetQuestTagInfo`, tagID `Enum.QuestTag.Group`) or suggests
 a group size for (`suggestedGroup`); Dungeon, Raid and PvP quests and quests under a dungeon's header are left out.
-Every listed quest is ticked until the player unticks it. The list follows the design like the Dungeons tab's
-(`wow/ui/window/quests.lua`, built from the same parts in `dungeonlist.lua`: `W.buildListTools` for All / None and
-the search box, `W.buildBand` for the column titles, `W.buildTickCell` for a row's tick box and panel,
-`W.buildRowCounts`/`W.paintRowCounts` for who is looking, and the shared `W.listScroll`): "Group quests" with how
-many are ticked, then per quest its title with WoW's tag ("ELITE", from `C_QuestLog.GetQuestTagInfo`), its zone and
-how far the player is ("Not started", "4 of 7 done" from the objectives' counts, or Complete from
-`C_QuestLog.IsComplete`), its level pill, the group size ("3 players"), the listed groups that need the player and
-who looks, per role. The arrow folds a quest open (`charDb.openGroupQuests`): its objectives (WoW's words without
+The player chooses one quest at a time (`charDb.questChosen`, by quest id, so a key's size can change with what
+others queue while the choice stays; `W.isQuestChosen`, `W.chooseQuest`; nothing chosen at first), so the listing,
+the required note and the matching are about the same quest; `W.tickedQuestKeys` gives that quest's key, or none
+when it has no row (past `MAX_QUEST_ROWS`, or gone from "Not in your quest log"). The list follows the design like
+the Dungeons tab's (`wow/ui/window/quests.lua`, built from the same parts in `dungeonlist.lua`: `W.buildListTools`
+for the search box (its All / None hidden), a band with "Your quest log · pick one" instead of column titles, as
+the Dungeons tab's "For your level", `W.buildTickCell` for a row's box,
+here a round choice (`circleRing` with a `circleFill` dot), its row panel hidden for a card as a dungeon's
+(`cell.card`, a gold edge on the "open" surface when chosen, lit under the mouse by `W.hoverCard`, as tall as the
+row and its folded-open part, `W.CARD_GAP` apart), `W.buildRowCounts`/`W.paintRowCounts` for who
+is looking, and the shared `W.listScroll`): "Group quests" with how many are chosen, then a card per quest laid out
+as a dungeon card (`W.ROW_H` tall, the choice `W.DUNGEON_CELL_X` in, the text from `W.NAME_LEFT`): on the first line
+the quest mark and its title in the card title font with WoW's tag ("ELITE", from `C_QuestLog.GetQuestTagInfo`), on
+the second its level pill, zone and how far the player is ("Not started", "4 of 7 done" from the objectives' counts,
+or Complete from `C_QuestLog.IsComplete`); to the right, without column titles, the group size ("3 players"), the
+listed groups that need the player and who looks, per role, at a dungeon card's places. The fold button on the
+card's right (`W.FOLD_BOX`, as a dungeon card's) folds a quest
+open (`charDb.openGroupQuests`): its objectives (WoW's words without
 their count, the count apart), its zone, Waypoint (`C_SuperTrack.SetSuperTrackedQuestID`, WoW's own arrow; hidden
 on a client without it, not measured in game yet) and Share quest (`QuestShare.share`, only in a party and for a
 quest WoW lets be shared). Without group quests in the log a box says how they show up. While queued the roles and
@@ -705,13 +923,14 @@ words them (`C_QuestLog.GetQuestObjectives`' `text`, finished ones green) and wh
 (`QuestMapFrame_OpenToQuestDetails`; without it `C_QuestLog.SetSelectedQuest` and `ToggleQuestLog`, the debug log
 says which).
 
-Under the log's quests, "Not in your quest log" (`W.otherQuests`, a fold-out header, open by itself when the log
-has no group quests, else as the player left it, `charDb.questOthersOpen`) lists up to `W.MAX_OTHER_QUESTS` group
+Under the log's quests, "Not in your quest log" (`W.otherQuests`, a band that folds open as "Other dungeons" does, `W.buildFoldBand`,
+with how many; folded in until the player
+opens it, then as they left it, `charDb.questOthersOpen`; folded in, only the chosen quest shows) lists up to `W.MAX_OTHER_QUESTS` group
 and elite quests from `core/groupquestdata.lua` that the player could pick up (`GroupQuests.nearby`: the player's
 faction, `requires` at most the player's level, quest level from 5 under to 6 over it, not in the log, not turned
-in): those others wait for first, then the nearest in level. Each goes under the key others queue it with, else
-its own size (`size`, else 3 as in the quest log). Quest levels are coloured by `DS:QuestLevelColorName` (WoW's quest colours, its green range), not the dungeon ranges' `DS:LevelColorName`. Not ticked until the player ticks it (`charDb.questOtherTicked`, by quest id: the key's size can change with what
-others queue; `W.isOtherTicked`);
+in): those others wait for first, then the nearest in level; choosing one leaves the order alone, and a chosen one the
+list would cut off takes the last place. Each goes under the key others queue it with, else
+its own size (`size`, else 3 as in the quest log). Quest levels are coloured by `DS:QuestLevelColorName` (WoW's quest colours, its green range), not the dungeon ranges' `DS:LevelColorName`. Chosen like a quest in the log (`W.isQuestChosen`);
 folded open it says "Get from <giver> · <zone>" with Waypoint (`QuestPrep.setWaypoint`). `Quests.forKey` finds a
 key's quest in the log or the data (zone names from `C_Map.GetMapInfo`), for the zones Who is looking and the
 Group Finder search.
@@ -736,7 +955,7 @@ corrections on top. That file is GPL-3.0 (QuestieDB's licence). 2026-11-26: 170 
 corrections.
 
 Find group (Create group when leading) queues the player with the chosen
-roles; a party leader queues the whole party (members keep their party roles) for the ticked quests the party is
+roles; a party leader queues the whole party (members keep their party roles) for the chosen quest the party is
 not already big enough for, and a party that changes leaves the questing queue. Playstyles do not apply to quests.
 A `/reload` keeps the place in the questing queue (`charDb.questQueue`), and the finder's invites still out, who
 was tried and the quest the entry was narrowed to (`charDb.questFinder`, taken back by `QuestFinder.restore` with the
@@ -756,7 +975,7 @@ group, as a player still in another party cannot accept the
 invite. Playstyles do not apply; the group is complete at the quest's size.
 
 A leader on the Quests tab (Lead alone, or a party's leader; `wow/questcompose.lua`) has five places like the dungeon
-composer, without roles: as many places are open as the ticked quests suggest (the largest, `QuestCompose.baseSize`),
+composer, without roles: as many places are open as the chosen quest suggests (`QuestCompose.baseSize`),
 the others are "Not needed" (they stay empty) until the leader opens them; each open place takes any class or the
 classes chosen for it (`charDb.questCompose` = `{ masks, closed, opened }` per place, closed / opened against that
 start; at least one place besides the player stays open). `Compose.seatQuest` seats the player and the party on places without a wish first, invites coming on a
@@ -775,7 +994,7 @@ one results pass fills every wished place) and logs the others ("not a class you
 class, so they hold their place (`QuestFinder.coming`). A player who whispers about the questing listing is held to
 the same wishes (`WhisperInvite` `fits`), and applicants are invited only while inviting Group Finder players is on
 (`Features.fill`). The window shows the places (`W.layoutQuestCompose`, `wow/ui/window/questcompose.lua`), the level limit on
-their title line (`W.layoutLevelsInline(y, "quests")`, as on the Dungeons tab), with the size and what the ticked quests suggest ("Your quests suggest 3-4
+their title line (`W.layoutLevelsInline(y, "quests")`, as on the Dungeons tab), with the size and what the chosen quest suggests ("Your quest suggests 4
 players"); the class menus come from `W.newClassCard` with a source that can close a place.
 
 Once a group forms, a small progress panel of its own folds out (`wow/ui/progresswindow.lua`, under the minimap
@@ -819,12 +1038,16 @@ While queued, the questing queue also uses WoW's Group Finder (`wow/questfinder.
 Zones" category (one activity per zone, matched by name to the quest log's zone headers) for the zones of the queued
 quests, on the click that queues and then on key presses like the dungeon side. A player who joins (not "Lead a
 group") and is still alone first asks the leader of a listed group in the zone that still has room, one at a time
-(the next after 20 s without an invite); only when there is no group left to ask, or when leading, are players
-listed alone in a quest's zone invited. Players and asked groups' leaders must be near the quest's level: the
+(the next after 20 s without an invite). Players listed alone in a quest's zone are never invited (since
+2026-12-08): someone listed for a zone may be doing any quest there, and an addon cannot read a listing's note
+(`/fgp noteread`: a protected `|K…|k` string, also when put into a font string, edit box, tooltip or message frame of
+our own). Others come through the questing queue (Forever Groups players on the same quest), and through the
+player's own zone listing: who applies to it or whispers about it. Applicants and asked groups' leaders must be near
+the quest's level: the
 player's own level limit when set, else `LEVEL_SPREAD` (3) either side of the quest's level from the quest log
 (`level` of `C_QuestLog.GetInfo`, kept as `quest.level` by `wow/quests.lua`; unknown: the player's level); who is
 left out for it is logged once per queue entry ("quest finder: left out for Hogger, level outside 21-27: …"). Invites
-go out with a whisper that names the quest and offers to share it ("Inviting you
+(applicants, whisperers) go out with a whisper that names the quest and offers to share it ("Inviting you
 for Hogger (Elwynn Forest, group of 3). I can share the quest."); the entry then narrows to that quest with the
 invited roles reserved, invitees who join become members (their level follows the party: WoW often gives 0 at the
 moment they join, and the real level comes with a later roster update), and the group is complete at the quest's
@@ -891,7 +1114,9 @@ leader's class wishes have a free place; `db.noClassVariety` turns it off) nobod
 (members, the players a formed queue group brought who have not joined yet with the class of their queue entry,
 and invites out, with their roles) already has in that role, or has twice (`Fill.avoided`, `MAX_OF_CLASS`;
 `Filler.avoidClasses` → `Fill.pick`'s `avoid`, also for applicants to our listing): a Paladin tank and a Paladin DPS
-are fine, a third Paladin waits. The matchmaker holds groups from the queue to the same rule while their anchor (who
+are fine, a third Paladin waits. A tank or healer, who are scarce, waits so only for the first minute
+(`Config.VARIETY_TIME_SCARCE`, `Filler.varietyLeft(role)`; the avoid set's `freeRoles` then frees those roles),
+listed or whispering. The matchmaker holds groups from the queue to the same rule while their anchor (who
 waited longest) has waited less than `Config.VARIETY_TIME` and has no class wishes (`checkFor` in
 `core/matchmaker.lua`: a complete set is accepted only with a role assignment, from every assignment
 `Roles.options(…, true)`, that passes `varied`; partial groups too). It knows each entry's owner's class (from
@@ -901,8 +1126,8 @@ with WoW's class id, `Classes.code`; left out when the message would pass 255 by
 group's places when a run queues for a replacement, `queueGroup` in `wow/run.lua`); places held
 for invites count as unknown and are never held back.
 Only the elected matchmaker computes groups, so an older one simply leaves the rule out. Past that time the rule is a
-preference: `Fill.pick`'s `prefer` (`Filler.preferClasses`) picks with it first and fills the roles left open with
-anyone who fits ("Passed over … another class was listed" in the log); the matchmaker keeps the first complete set that
+preference: `Fill.pick`'s `prefer` (`Filler.preferClasses`, for a tank or healer already after their minute, next
+to the DPS's `avoid`) picks with it first and fills the roles left open with anyone who fits ("Passed over … another class was listed" in the log); the matchmaker keeps the first complete set that
 is not varied as a fallback, looks `PREFER_BUDGET` steps further for a varied one (the steps that cuts off are not
 charged to the round's budget, `share.unused`), and takes the fallback when there is none (`canStayVaried` prunes sets that can never be varied while the rule is hard).
 Under the leader's class wishes the rule is a preference from the start, but distance goes first and nobody waits
@@ -1079,7 +1304,13 @@ answered then either. A try WoW still blocks (`ADDON_ACTION_BLOCKED` for this ad
 not counted and waits `HOLD_RETRY` (15 s, `holdUntil`). A role WoW gives that the followed dungeon group has no room
 for (`hasRoom`: the others' held roles plus this one, checked with `GroupSize.fits` on `GroupView.layout()`; a fourth
 DPS, a second tank) is never taken over: the role is kept and the 3 tries start again after `HOLD_RETRY`. Other
-groups always have room. While a role waits, the window, the run's replacements and the class mix show the agreed
+groups always have room. On Forever a member set to DAMAGER shows their spec's role in `UnitGroupRolesAssigned`
+(measured 2026-12-05: a Protection paladin stayed TANK and a Feral druid showed TANK while `ROLE_CHANGED_INFORM`
+said DAMAGER, also for the paladin's own set; a set to HEALER showed at once), so without more the no-room hold
+retried every `HOLD_RETRY` for the whole run. `confirmed` keeps per member the role a `ROLE_CHANGED_INFORM` reported
+for Forever Groups' own set (`ownSets`, within `OWN_REPORT_WINDOW`; a later report of that same role keeps it, any
+other clears it), and `currentRole` takes that over WoW's shown role ("WoW took X for Y but shows Z" logged once).
+The mock's `specRoles` shows this: DAMAGER reads as the spec's role and each set is reported a second later. While a role waits, the window, the run's replacements and the class mix show the agreed
 role, not WoW's (`roleOf` in `wow/groupview.lua` takes `RoleSync.expected` first, WoW's role only for a player
 Forever Groups agreed nothing with). `unitState` logs "you in combat" too. The mock blocks `UnitSetRole` in combat or under
 `restrictions` the same way. The
@@ -1193,7 +1424,7 @@ again instead of waiting on the old results. Wailing Caverns alone already gives
 languages, the `true` ones; nil is the own language) for 15 s. An answer belongs to the searches its results fit (same
 kind, most listings with an activity the search asked for: whether the server keeps strictly to them with a role
 filter is not known). A newer search of ours of the same kind replaces an older one still out, unless that one is
-from before the languages changed: then both fit and the answer is only merged. Only when that is one search of ours alone, sent with the
+from before the languages changed: then both fit and the answer is only merged. A search sent while another is unanswered ends that one: WoW answers it at once with nothing (debug log 2026-12-08, 0.0 s after the next search, e.g. the Raids tab's Upper Blackrock Spire search and then the Dungeons tab's). So an empty answer within 0.15 s (`ENDED_ANSWER`) of a search sent while another was out (`record.ends`) is the answer of the searches it ended: they leave `open` (ours are undone and go again on a later input) and the newer one stays out for its real answer. Only when that is one search of ours alone, sent with the
 current languages and not followed by `ClearSearchResults`, do the results replace listings, only those of the
 dungeons it searched (`record.covered`), and count as fresh (`updatedAt`, `zoneUpdatedAt`, `resultZones`,
 `battlegroundsUpdatedAt`). Every other answer (another addon's search, several fitting at once, none seen) is merged
@@ -1275,7 +1506,10 @@ main window unless the player closed it (the tab, its close button or Escape whi
 `db.whoClosed`); `/fg queue` opens it. A search started with Find group (or Find replacement) on any tab closes it
 (`QueueWindow.collapse`); that is not remembered as closed, so it opens with the main window next time. Opening with the main window doesn't search (that can come from code; a
 search must follow a click), the tab and `/fg queue` do. `Window.refresh` also refreshes it, so it follows the main
-window's tab, roles and dungeons, and so do new Group Finder results (`LfgList.onUpdate`). Ticking or unticking a
+window's tab, roles and dungeons, and so do new Group Finder results (`LfgList.onUpdate`). `Window.refresh` does
+nothing while a mouse button is held (`IsMouseButtonDown`): a redraw hides and shows the window's parts, and WoW
+drops a click whose button was hidden between press and release. A button held to turn the camera
+(`IsMouselooking`) clicks nothing, so the window is redrawn then. Ticking or unticking a
 dungeon searches at once, however recent the last search (`LfgList.searchTicked`, from that click): listings of a
 dungeon outside the searches expire after `KEEP_LISTINGS` s, so one ticked again had none until a later input. Not
 with nothing ticked, nor while filling or queued (the ticks don't decide the search then), so no search uses up the
@@ -1305,8 +1539,10 @@ without it). A listed
 group's members are read with `GetSearchResultPlayerInfo(id, i)` (class, assigned role and level, the leader first;
 `listing.memberInfo`) and listed in its row's tooltip, tank, healer, DPS, as two columns (`AddDoubleLine`: class
 icon through `|A:classicon-<class>:14:14|a`, class, the leader's crown and name; role and level). Hovering a party or group lists who is in it and what it needs, plus a Group Finder listing's note
-(`listing.comment`, also for a solo player). WoW passes the note as a protected `|K...|k` string: shown as text by a
-font string or tooltip, but unreadable to addons, so it cannot be matched to quests. An empty table shows only its caption and a line of
+(`LfgList.noteOf(listing)`, also for a solo player). WoW passes the note as a protected `|K...|k` string: shown as text by a
+font string or tooltip, but unreadable to addons, so it cannot be matched to quests. WoW resolves it from its current
+search results only (one kept from an older search showed as "Unknown"), so it is read at hover time, and only while
+the listing's id is in the latest results under the same leader; otherwise no note shows. An empty table shows only its caption and a line of
 text, without column headers. Each table folds (its caption is a +/- button) to one line with a summary ("5 tanks,
 16 DPS", "12 need DPS"). Both tables are open by default; a fold the player sets is kept in `db.queueFold`
 (`{ groups, players }`), also when they switch between joining and leading. A click
@@ -1336,11 +1572,14 @@ minutes too, also while not queued (`Asks:add`'s `request`, `Asks:keepRequests`)
 tab the window shows group quests instead (`QueueWindow.subject()`, which follows the main window's page, also when
 that page changes by itself), without the playstyle filter and without a Needs column for questing parties (quest
 groups have their own sizes and no fixed roles): the questing queue, and the Group Finder's "Quests & Zones"
-listings (`LfgList.zoneListings`) in the zones of the wanted quests (the questing entry's, else the ticked ones); with
+listings (`LfgList.zoneListings`) in the zones of the wanted quests (the questing entry's, else the chosen one); with
 no such quest, in every zone whose suggested levels (the zone activity's `minLevelSuggestion`/`maxLevelSuggestion`,
 verified for all 41 zones) include the player's level (`LfgList.zonesForLevel`). The Group Finder cannot tell who
 does which quest (no quest activities on Forever), so a ticked quest narrows the list to its zone. With a
-Quests/Zone column; it searches those zones on input. An open window switches along with the main window's tab (`QueueWindow.follow`). The Quests tab shows
+Quests/Zone column; it searches those zones on input: when their results are older than the window's age, or
+do not cover one of them (`LfgList.zonesStale`: a quest chosen after the tab searched the zones of the player's
+level), never while a zone search is on its way. Choosing a quest is such input, and a key press while queued
+(`QuestFinder.searchIfUseful`) searches an uncovered zone too, without waiting for the 20 s refresh. An open window switches along with the main window's tab (`QueueWindow.follow`). The Quests tab shows
 the same counts per quest (`lookingCounts(wanted, "quests")`, `groupsNeedingMe(wanted, "quests")`). The main window
 counts, per dungeon and in "Looking now", the listed groups that need one of the player's ticked roles
 (`QueueWindow.groupsNeedingMe`, from the listings' `remaining`); a dungeon row has no tooltip (taken out,
@@ -1473,7 +1712,8 @@ searches after the filler started, so the one search covers the run's dungeon.
   (`GroupView.isActive`) that was complete once (`GroupView.wasComplete`: `context.complete` or entered) and has
   open places, before and while Find replacement searches (`searching`); a Filler invite takes its open place as
   invited; a group that went in before it was ever full (`GroupView.wasFull` false, `neverFull`) says "2 open" in
-  place of "2 players left". `Run.leavers()` lists who left during the run and is not back (`charDb.leavers`, newest first, once per
+  place of "2 players left", also while searching (not "Finding replacements"), and its open places have no "Left the
+  group" pill. `Run.leavers()` lists who left during the run and is not back (`charDb.leavers`, newest first, once per
   player; cleared by a new search, End run, or GroupView no longer following; at most 3 h old;
   recorded on `GROUP_ROSTER_UPDATE` from the members seen before: class, role, offline then = "Disconnected").
   The group panel (`grouppanel.lua`) shows "Your group", a red "2 players left" (gold
@@ -1557,11 +1797,23 @@ the first. Opened from the gear in the main window's title bar, the minimap butt
   saved per character (`charDb.knownSpecs`, name → spec, points, class, when) and kept for 4 hours after it was
   last learned (`KEEP_SPECS`), so a /reload with the group far away keeps showing their trees.
 - **Where everyone is:** members send `v1|GP|<dungeon>|<in|far|yards>` on PARTY (`wow/groupplaces.lua`), so the places
-  show "inside" or the distance to the entrance even when the player is already inside.
+  show "inside" or the distance to the entrance even when the player is already inside; "far" when the entrance is
+  known but not the distance (another continent). A party member that follows no group takes the dungeon from its
+  leader's `GP` (`GroupView.followLeader`, `context.fromLeader`): a member who was in the party before the leader
+  searched hears of no group otherwise. Such a group is let go 75 s after the leader last named it (`STALE`; a
+chat-messaging lockdown, in which nobody can send, counts as heard, and a report WoW did not take is sent again on
+the next check), and
+  a later dungeon from the leader replaces it; a group the member follows by itself is never replaced.
 - **Secret values:** during boss fights Midnight makes chat event arguments secret (strings that error on any string
   operation). `wow/events.lua` replaces them with nil before any handler sees them (`ns.isSecret`).
 
 ### A group of ten (Upper Blackrock Spire)
+
+Since 2026-12-05 Upper Blackrock Spire is on the Raids tab (`ubrs` in `core/raids.lua`, see Raids), not on the
+Dungeons tab: `W.dungeonSections` leaves it out, `/fg join` refuses it ("... is on the Raids tab now"), and Fill to
+ten (`W.goOnToRaid`) opens the Raids tab with it chosen and presses Create group there. What follows is the
+dungeon-side support for a group of ten, still in the code (an older version's queue, a group of ten followed), no
+longer reachable from the Dungeons tab's list.
 
 Every dungeon in Forever's Group Finder is for five players except Upper Blackrock Spire, activity 837, with
 `maxNumPlayers` 10 and `useDungeonRoleExpectations` false (`/fgp lfg info`, 2026-11-30). `core/dungeons.lua` gives it
@@ -1663,11 +1915,12 @@ place in window order.
   shadow) in Inter Tight, SemiBold for the gold GameFontNormal* ones; `Widgets.font(template)` returns it, or WoW's own
   object where the client can't copy one. Tooltips and WoW's menus keep WoW's letter. A new font file needs a
   full game restart, not a /reload. Colours are the design's (`DS.colors`); the faint window picture
-  is `media/background.tga`. The design's source (`new-design/`) is only a reference and not loaded.
+  is Forever's loading screen of the Excavation Site (file id 7963777 in the client, `DS.assets.background`), cut
+  from its middle to the window's shape (`DS:CoverCrop`, again on every resize). The design's source (`new-design/`) is only a reference and not loaded.
 - The main window (`W.build`): header (title, tabs `W.paintTabs`, connection, gear, close), three columns — left
   `W.left` (`wow/ui/window/left.lua`: character, roles, join or lead, playstyle or group size; `W.placeLeft`),
   middle `W.middle` with a scroll area whose content `W.content` is `W.WIDTH` wide (the parts lay out in it with
-  `W.place`; `W.fitHeight` sets its height and lines up the footer buttons), right `W.right` with Who is looking
+  `W.place`; `W.fitHeight` sets its height and lines up the footer buttons from the right, the summary right-aligned left of them, and on the Dungeons tab the dungeons as tags with their short names (`ui.footerTags`, `ui.footerDungeons`: five, then "+2") between the summary and the buttons), right `W.right` with Who is looking
   (`QueueWindow.attach` builds it into the column: the title with the last search and Refresh; while joining
   (`ns.SeekStatus.current()` in `wow/seekstatus.lua`, kind "joining": a group's leader asked for your invite,
   `Apply.current`, a proposal led by a party or a leader's invite on its way) a gold banner
@@ -1708,11 +1961,15 @@ place in window order.
   chosen alone, or a party's leader), else Find group.
   (roles, round class icon, name, class and dungeon pills, level, wait)) — and the footer (summary, a hint such as
   how many groups in the selection need you, Find group and the other buttons). The Dungeons tab's list
-  (`wow/ui/window/dungeonlist.lua`): title with level and how many are ticked, All / None, a search box, column
-  titles on a dark band, rows of 44 (tick, the arrow folding the quests open, name, level pill in the difficulty
-  colour, quests pill "! 5", groups, who looks), an open row on a faint gold panel, Other dungeons under a header
-  that folds. Rounded corners come from `DS:Round`: the fill (straight parts and a quarter disc per corner)
-  under a frame's own textures, the 1 px edge (lines and a quarter ring per corner) on a frame above its children;
+  (`wow/ui/window/dungeonlist.lua`): title with how many are ticked, All / None, a search box, "For your level ·
+  pick one or more", then a rounded card of 58 per dungeon, as the Raids tab's rows: its loading screen
+  (`Dungeons.art` cut to the card's width / height, faded to the right, warm while ticked), WoW's tick box, the
+  name with its level pill in the difficulty colour and how it suits the player ("Your level", "Nearly your
+  level", "Hard", "Too high", "Too low"), "5 quests" (to get and in the log), groups, who looks and a square button
+  folding the quests open; ticked, a gold edge. A card folded open grows round its quests. Other dungeons sit
+  under a band like the Raids tab's sections, with how many fall outside the player's level. Rounded corners come from `DS:Round`: the fill (straight parts and a quarter disc per corner)
+  under a frame's own textures, the 1 px edge (lines and a quarter ring per corner; the lines at least one screen pixel through `PixelUtil`, as a
+  line of 1 at a UI scale below 1 vanishes where it falls between pixels) on a frame above its children;
   the corner pieces are `media/ui/corner-*.tga`, written by `python3 tools/uitextures.py`; the icons for settings,
   close and refresh (`media/ui/icon-*.tga`) come from the design. Titles get a
   soft glow (`DS:Glow`: a blurred oval, `media/ui/glow-soft.tga`, added behind them). A chosen role row glows
@@ -1777,8 +2034,8 @@ place in window order.
   (`RequestLoadQuestByID` the first time, `QUEST_DATA_LOAD_RESULT`), the English name until then. Waypoint sets
   `C_Map.SetUserWaypoint` and the arrow (`Entrances.setWaypointAt`; pin and arrow seen on Forever, 2026-11-24). WoW
   keeps one waypoint at a time.
-- **Rows:** `wow/ui/window/dungeonquests.lua`. A detailed dungeon row has an arrow before its name (`cell.fold`,
-  shown when there are quests to get or in the log; the name moves `W.FOLD_WIDTH` right) and the ! count
+- **Rows:** `wow/ui/window/dungeonquests.lua`. A dungeon card has a fold button on its right (`cell.fold`,
+  shown when there are quests to get or in the log) and the quest count
   (`cell.toGet`); both fold the row open (`W.toggleQuests`, kept in `charDb.openQuests`). Under it a block
   (`cell.questBlock`, a child of the cell, so it hides with it): "Dungeon quests · 5 to get · 2 in your quest log",
   then lines with WoW's quest mark (`DS.assets.questAvailable` !, `questActive` ?, desaturated until complete), the name, "Get from giver · zone" ("Starts from item · zone" for a quest an
@@ -1792,8 +2049,8 @@ place in window order.
   to get it or that step with Waypoint or its note. Every quest shows; the block has no scrolling of its own
   (the wheel stays with the list's scroll area). `W.layoutCells` stacks the blocks
   between the rows. The rows, their blocks, Other dungeons and the empty note live in `W.listScroll`
-  (`W.listContent`, placed with `W.placeInList`), a scroll area of its own from under the column titles to the
-  middle column's bottom; the title, tools and column titles stay in `W.content`, and `W.layoutDungeonList`
+  (`W.listContent`, placed with `W.placeInList`), a scroll area of its own from under "For your level" to the
+  middle column's bottom; the title, tools and that label stay in `W.content`, and `W.layoutDungeonList`
   returns the y under them, so the middle column itself only scrolls when what is above the list is too tall. Quest log, level and zone changes refresh it (0.3 s).
 
 ### Bosses of a complete group
@@ -1835,8 +2092,7 @@ place in window order.
 ### Demo
 
 `/fg demo` (`wow/demo.lua`) walks through every screen with fixed example data, for screenshots: choosing alone with
-Who is looking open, leading a party with class wishes and a level limit, leading a group of ten for Upper Blackrock
-Spire (ten places, the healer-or-DPS place on both roles, its own list title), joining a group that fits and forming a
+Who is looking open, leading a party with class wishes and a level limit, joining a group that fits and forming a
 new group (Who is looking's banner from `world.seek`; `/fg demo joining` and `/fg demo forming` open these two
 screens directly, `/fg demo finding` and `group-complete` (also `complete`) the other states (not steps of the tour), without the bar and the darkening so they can be looked at as they are, `Demo.open`), the group-found
 popup, in the group as its leader (the group in the middle: places, distances, getting there, dungeon quests; the

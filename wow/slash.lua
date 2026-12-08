@@ -40,7 +40,9 @@ local function parseDungeons(text)
     if text == "" or lower == "auto" or lower == "all" then
         local ids = {}
         for _, dungeon in ipairs(Dungeons.forLevel(UnitLevel("player"))) do
-            ids[#ids + 1] = dungeon.id
+            if not ns.Raids.byDungeon[dungeon.id] then
+                ids[#ids + 1] = dungeon.id
+            end
         end
         if #ids == 0 then
             return nil, ns.L["No dungeons for your level. Name them: /fg join dps Deadmines, WC"]
@@ -52,6 +54,9 @@ local function parseDungeons(text)
         local dungeon = Dungeons.find(trim(part))
         if not dungeon then
             return nil, string.format(ns.L["Unknown dungeon '%s'. See /fg dungeons."], trim(part))
+        end
+        if ns.Raids.byDungeon[dungeon.id] then
+            return nil, string.format(ns.L["%s is on the Raids tab now: /fg to open it."], Dungeons.name(dungeon.id))
         end
         if not seen[dungeon.id] then
             seen[dungeon.id] = true

@@ -32,7 +32,7 @@ local function onInput()
         return
     end
     if ns.QuestFinder.searchIfUseful(INTERVAL) or ns.Filler.searchIfUseful(INTERVAL)
-        or ns.BgFinder.searchIfUseful(INTERVAL) then
+        or ns.BgFinder.searchIfUseful(INTERVAL) or ns.RaidFinder.searchIfUseful(INTERVAL) then
         return
     end
     -- The dungeon queue comes first: an open Who is looking on the Quests
@@ -45,6 +45,9 @@ local function onInput()
     end
     if windowLooks and ns.WindowParts.currentTab() == "battlegrounds"
         and ns.QueueWindow.searchIfStale(INTERVAL, "battlegrounds") then
+        return
+    end
+    if windowLooks and ns.WindowParts.currentTab() == "raids" and ns.QueueWindow.searchIfStale(INTERVAL, "raids") then
         return
     end
     if ns.QueueWindow.isShown() and windowLooks then

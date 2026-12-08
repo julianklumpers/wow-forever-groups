@@ -21,11 +21,20 @@ people use it, though, the faster groups form.
 
 ## What you get
 
-- **Dungeons**, one or more at a time, solo or with your party. Upper Blackrock Spire works with ten players.
-- **Group quests**: the group and elite quests in your log, and the ones nearby you could still pick up.
-- **Battlegrounds** (beta): team up for Warsong Gulch, Arathi Basin and Darkspear Islands, from a party of five to a
+- **Dungeons**, one or more at a time, solo or with your party.
+- **Group quests**: the group and elite quests in your log, and the ones nearby you could still pick up; pick one
+  at a time. Forever Groups players on the same quest are matched with you; otherwise you're listed in the quest's zone, with the quest
+  in your note (required for quests).
+- **Raids** (beta): join or lead a raid group for Upper Blackrock Spire, Barrow Deeps, Hyjal Summit or Onyxia's
+  Lair, sorted by size, with your lockout and the bosses at a glance. Leading, you plan how many tanks, healers and
+  DPS (or how many of each class) the raid takes, and Forever Groups invites players from WoW's Group Finder who fit.
+  In the raid you see its bosses and groups, and the leader hands out the loot by your rules: master loot, soft
+  reserves (locked once the first boss is down), main spec before off spec and +1 per item, with the rolls, the
+  winner and why in the window.
+- **Battlegrounds**: team up for Warsong Gulch, Arathi Basin and Darkspear Islands, from a party of five to a
   full premade.
 - **Join or lead**: join a group, or lead one and choose the classes and levels you want.
+- **A note on your listing**: tell the Group Finder what you're after ("MS > OS", the quest you're doing).
 - **Good groups, not just fast ones**: a mix of classes, players close to the dungeon and close to your level.
 - **Who is looking**: see who's searching for the same dungeons, and whisper, invite or ask to join with a
   right-click.
@@ -72,8 +81,12 @@ If Forever Groups saves you some time, you can buy me a coffee:
 ## Credits
 
 - Dungeon entrances, bosses and dungeon quests are based on the ForeverDungeonJournal addon by Exehn. The names of
-  rare bosses come from the OneForAll addon.
-- The group quests outside dungeons come from the Forever QuestieDB, the database of the Questie addon, by Muehe,
+  rare bosses and the bosses of Hyjal Summit come from the OneForAll addon (which has the raid's from wowtbc.gg's
+  Forever loot tables) and the raids' loading screens in the game (which picture and where it sits in the file);
+  the picture of Barrow Deeps is OneForAll's own (GPL-3.0); the loot of Upper Blackrock Spire and Onyxia's Lair
+  (to reserve) also comes from OneForAll's data (foreverchanges.pro and wowtbc.gg loot tables);
+  Onyxia's entrance from the Forever QuestieDB.
+- The group quests outside dungeons and Onyxia's attunement chain come from the Forever QuestieDB, the database of the Questie addon, by Muehe,
   TheCrux (BreakBB), Drejjmit, Dyaxler, Cheeq, TechnoHunter, Yttrium and everyone else who worked on it.
 - The minimap button uses LibDBIcon-1.0, LibDataBroker-1.1, CallbackHandler-1.0 and LibStub (see
   `libs/README.md`).

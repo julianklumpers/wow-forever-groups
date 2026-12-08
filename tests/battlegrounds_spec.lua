@@ -202,19 +202,6 @@ describe("Find group on the Battlegrounds tab", function()
         world:advance(1)
     end
 
-    it("marks the tab as beta, with a tooltip that says why", function()
-        local world = World.new()
-        local client = world:addClient("Solo Player", { level = 25 })
-        world:advance(CONNECT)
-        client:slash("/dq")
-        local tab = client:find("Button", "Battlegrounds", client:frame("ForeverGroupsFrame"))
-        assert.are.equal("BETA", tab.beta.text)
-        assert.is_true(tab.beta.shown)
-        tab.scripts.OnEnter(tab)
-        assert.are.equal("Battlegrounds (Beta)", client.env.GameTooltip.text)
-        assert.is_truthy(client.env.GameTooltip.lines[1]:find("not fully tested", 1, true))
-    end)
-
     it("asks a listed group's leader in the player's bracket and joins when invited", function()
         local world = World.new()
         world:listGroup("Bg Lead", 920, { T = 0, H = 0, D = 1 })
@@ -386,6 +373,33 @@ describe("Find group on the Battlegrounds tab", function()
         world:advance(25)
         assert.are.equal(5, #client.invites)
         assert.are.same({}, client.refusedInvites)
+    end)
+
+    it("whispers a listed player once, however often WoW refuses the invite for a full party", function()
+        local world = World.new()
+        for i = 1, 4 do
+            world:list("Bg Player" .. i, "D", 920, 22, 900)
+        end
+        local client = world:addClient("Solo Player", { level = 25 })
+        client.inviteLifetime, client.silentExpiry = 120, true
+        ready(world, client, { "Healer" })
+        client:click("Button", "Lead")
+        client:click("Button", "CREATE GROUP")
+        world:advance(2)
+        world:list("Late Player", "D", 920, 22, 100)
+        client:press("W")
+        for i = 1, 100 do
+            world:advance(1)
+            if i % 10 == 0 then
+                client:press("W")
+            end
+        end
+        local told = 0
+        for _, sent in ipairs(client.whispers) do
+            told = told + (sent.target == "Late Player" and 1 or 0)
+        end
+        assert.is_true(#client.refusedInvites > 1)
+        assert.are.equal(1, told)
     end)
 
     it("stops building when the player leaves the group", function()

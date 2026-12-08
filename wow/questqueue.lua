@@ -218,7 +218,7 @@ function QuestQueue.join(keys, members, joinedAt)
         return false, ns.Locale.mark("not connected to the channel yet, try again in a few seconds")
     end
     if #keys == 0 then
-        return false, ns.Locale.mark("choose at least one quest")
+        return false, ns.Locale.mark("choose a quest")
     end
     -- Building the group: the leader's size in the keys, their class wishes
     -- in the entry (wow/questcompose.lua).

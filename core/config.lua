@@ -27,6 +27,9 @@ local Config = {
     -- A group gets varied classes while its longest waiting player has
     -- waited less than this, or Forever Groups builds it this long (Fill.avoided).
     VARIETY_TIME = 300,
+    -- Tanks and healers are scarce: one of a class the group has enough of
+    -- waits only this long for another class.
+    VARIETY_TIME_SCARCE = 60,
     SLOTS = { T = 1, H = 1, D = 3 },
 }
 

@@ -190,7 +190,10 @@ local function invite(listing)
     state.pending[listing.name] = now()
     state.listedRoles[listing.name] = listing.roles
     state.listedClass[listing.name] = listing.classToken
-    whisper(listing.name, ns.Messages.text("bgInvite", { battleground = englishName(), size = state.size }))
+    if not state.told[listing.name] then
+        state.told[listing.name] = true
+        whisper(listing.name, ns.Messages.text("bgInvite", { battleground = englishName(), size = state.size }))
+    end
     ns.Invites.send(listing.name, "battlegrounds")
     Log.detail("Invited %s from the Group Finder for %s.", listing.name, battlegroundName())
 end
@@ -250,7 +253,7 @@ local function newState(opts)
         battleground = opts.battleground, size = opts.size, roles = opts.roles, startedAt = now(),
         phase = (IsInGroup() or opts.lead or not ns.Features.apply()) and "build" or "ask",
         asks = ns.Asks.new({ clock = now, find = ns.Whispers.find, wait = ASK_WAIT, promiseWait = PROMISE_WAIT }),
-        pending = {}, tried = {}, skipped = {},
+        pending = {}, tried = {}, told = {}, skipped = {},
         listedRoles = {}, listedClass = {}, formedRoles = {},
     }
 end

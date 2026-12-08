@@ -16,6 +16,12 @@ local CATEGORY_ZONES = 116
 -- Forever's "Battlegrounds" category.
 local CATEGORY_BATTLEGROUNDS = 118
 local SEARCH_TIMEOUT = 15
+-- A search sent while another is unanswered ends that one: WoW answers it
+-- at once with nothing (debug log 2026-12-08, 0.0 s after the next search).
+-- Real answers take 0.2 s or more, so an empty answer sooner than this is
+-- the ended searches': ours among them go again on a later input, the new
+-- one stays out.
+local ENDED_ANSWER = 0.15
 local EXPECTED = { T = 1, H = 1, D = 3 }
 local ROLE_LETTERS = { TANK = "T", HEALER = "H", DAMAGER = "D" }
 local ROLE_KEYS = { TANK = "T", HEALER = "H", DAMAGER = "D", DPS = "D" }
@@ -91,6 +97,16 @@ local battlegroundsSearchedAt = -math.huge
 -- found to be no battleground's.
 local battlegroundBracket
 local notBattleground = {}
+local raidListings = {}
+local raidsUpdatedAt
+local raidsSearchedAt = -math.huge
+-- The raids' activities come with Forever's patch of 2026-12-09, in a
+-- category not known before: every category is looked through for them
+-- (Raids.match), again at most every RAID_LOOK_GAP s while none is found.
+-- raidCategory: the category of the first one found.
+local RAID_LOOK_GAP = 60
+local raidCategory
+local raidsLookedAt = -math.huge
 -- WoW may not have its activities ready at login (0 zones then, 41 later in
 -- the same session): an empty list is read again a few times, when the
 -- Group Finder says it is available, and before it is needed.
@@ -223,6 +239,45 @@ local function battlegroundsNeeded()
     Log.debug("group finder battlegrounds: %d activities for level %s", count, tostring(level))
 end
 
+local function raidsNeeded()
+    if raidCategory or GetTime() - raidsLookedAt < RAID_LOOK_GAP then
+        return
+    end
+    raidsLookedAt = GetTime()
+    local count = 0
+    local categories = call("GetAvailableCategories")
+    for _, category in ipairs(type(categories) == "table" and categories or {}) do
+        if not isSecret(category) and category ~= CATEGORY_BATTLEGROUNDS and category ~= zoneCategory then
+            local activities = call("GetAvailableActivities", category)
+            for _, activity in ipairs(type(activities) == "table" and activities or {}) do
+                local info = call("GetActivityInfoTable", activity)
+                local size = type(info) == "table" and not isSecret(info.maxNumPlayers) and info.maxNumPlayers
+                local name = type(info) == "table" and readableText(info.fullName)
+                local raid = type(size) == "number" and size > 5
+                    and ns.Raids.match(name, size, Dungeons.byActivity[activity] ~= nil)
+                if raid then
+                    ns.Raids.setActivity(activity, raid, name)
+                    raidCategory = raidCategory or category
+                    count = count + 1
+                end
+            end
+        end
+    end
+    Log.debug("group finder raids: %d activities%s", count,
+        raidCategory and (" in category " .. tostring(raidCategory)) or "")
+end
+
+local function raidsOf(info)
+    local ids = {}
+    for _, activity in ipairs(info.activityIDs or { info.activityID }) do
+        local raid = not isSecret(activity) and ns.Raids.byActivity[activity]
+        if raid then
+            ids[#ids + 1] = raid.id
+        end
+    end
+    return ids
+end
+
 local function battlegroundsOf(info)
     local ids = {}
     for _, activity in ipairs(info.activityIDs or { info.activityID }) do
@@ -277,17 +332,20 @@ local function readResult(id, areasOf, field)
         local counts = call("GetSearchResultMemberCounts", id)
         if type(counts) == "table" and not isSecret(counts) then
             remaining = {}
-            local present = {}
+            local present, guessed = {}, false
             for role, key in pairs({ T = "TANK", H = "HEALER", D = "DAMAGER" }) do
                 present[role] = tonumber(counts[key]) or 0
                 local left = counts[key .. "_REMAINING"]
                 if type(left) ~= "number" then
+                    guessed = true
                     left = EXPECTED[role] - present[role]
                 end
                 remaining[role] = math.max(0, left)
             end
             if raid then
                 remaining = ns.GroupSize.open(ns.GroupSize.RAID, present)
+            elseif guessed and field == "raids" then
+                remaining = nil
             end
         end
     end
@@ -306,15 +364,8 @@ local function readResult(id, areasOf, field)
             end
         end
     end
-    -- The listing's note is a protected string (|K...|k): it can be shown in
-    -- a tooltip or font string, but its text cannot be read.
-    local comment = info.comment
-    if type(comment) ~= "string" or isSecret(comment) or comment == "" then
-        comment = nil
-    end
     return {
         id = id, name = name, leader = name, level = tonumber(leader.level), classToken = leader.classFilename,
-        comment = comment,
         roles = roles, [field] = areas, age = tonumber(info.age) or 0, solo = info.numMembers == 1,
         members = tonumber(info.numMembers) or 1,
         remaining = remaining, playstyle = ns.Playstyle.fromWoW(info.generalPlaystyle), memberInfo = memberInfo,
@@ -348,15 +399,34 @@ local READERS = {
         listing.open = math.max(0, (battleground and battleground.size or 10) - listing.members)
         return listing
     end,
+    -- WoW's places left per role are not known to fit a raid (for Upper
+    -- Blackrock Spire they did not): kept only when some are left and they
+    -- add up within the places left.
+    raids = function(id)
+        local listing, why = readResult(id, raidsOf, "raids")
+        if not listing then
+            return nil, why
+        end
+        local raid = ns.Raids.get(listing.raids[1])
+        listing.open = math.max(0, (raid and raid.size or 40) - listing.members)
+        local left = listing.remaining
+        local sum = left and (left.T or 0) + (left.H or 0) + (left.D or 0) or 0
+        if sum == 0 or sum > listing.open then
+            listing.remaining = nil
+        end
+        return listing
+    end,
 }
 
-local KINDS = { "dungeons", "zones", "battlegrounds" }
+local KINDS = { "dungeons", "zones", "battlegrounds", "raids" }
 
 local function listOf(kind)
     if kind == "zones" then
         return zoneListings
     elseif kind == "battlegrounds" then
         return battlegroundListings
+    elseif kind == "raids" then
+        return raidListings
     end
     return listings
 end
@@ -366,6 +436,8 @@ local function setList(kind, list)
         zoneListings = list
     elseif kind == "battlegrounds" then
         battlegroundListings = list
+    elseif kind == "raids" then
+        raidListings = list
     else
         listings = list
     end
@@ -462,10 +534,23 @@ local function refreshBattlegrounds(ids)
     notify()
 end
 
+local function refreshRaids(ids)
+    local result, secret, skipped = readAll("raids", ids)
+    if #result == 0 and secret > 0 then
+        return
+    end
+    raidListings = result
+    raidsUpdatedAt = GetTime()
+    dropElsewhere("raids", result)
+    version = version + 1
+    Log.debug("group finder raids: %d usable listings of %d results%s", #result, #ids, skippedText(skipped))
+    notify()
+end
+
 -- The kind of these results by their activities; nil for results we can't
 -- place (another category of WoW's window, or none at all).
 local function kindOf(ids)
-    local zones, dungeons, battlegrounds = 0, 0, 0
+    local zones, dungeons, battlegrounds, raids = 0, 0, 0, 0
     for _, id in ipairs(ids) do
         local info = call("GetSearchResultInfo", id)
         local activities = type(info) == "table" and not isSecret(info.activityIDs) and info.activityIDs
@@ -474,6 +559,8 @@ local function kindOf(ids)
                 zones = zones + 1
             elseif Dungeons.byActivity[activity] then
                 dungeons = dungeons + 1
+            elseif ns.Raids.byActivity[activity] then
+                raids = raids + 1
             elseif battlegroundOf(activity) then
                 battlegrounds = battlegrounds + 1
             end
@@ -483,6 +570,8 @@ local function kindOf(ids)
         return "dungeons"
     elseif zones > 0 then
         return "zones"
+    elseif raids > 0 then
+        return "raids"
     elseif battlegrounds > 0 then
         return "battlegrounds"
     end
@@ -638,6 +727,29 @@ function LfgList.refresh()
     if type(ids) ~= "table" then
         return
     end
+    local now = GetTime()
+    local ender
+    for _, record in ipairs(#ids == 0 and open or {}) do
+        if record.ends and now - record.at < ENDED_ANSWER then
+            ender = record
+        end
+    end
+    if ender then
+        local kept = {}
+        for _, record in ipairs(open) do
+            if record ~= ender and record.at <= ender.at then
+                if record.mine then
+                    undoOwn(record, false)
+                end
+            else
+                kept[#kept + 1] = record
+            end
+        end
+        open = kept
+        remember(ids, nil, false)
+        Log.debug("group finder: the empty answer to a search the next one ended")
+        return
+    end
     local kind = kindOf(ids)
     local settled, rest = {}, {}
     for _, record in ipairs(open) do
@@ -681,6 +793,9 @@ function LfgList.refresh()
     elseif kind == "battlegrounds" then
         refreshBattlegrounds(ids)
         return
+    elseif kind == "raids" then
+        refreshRaids(ids)
+        return
     end
     local result, secret, skipped = readAll("dungeons", ids)
     if #result == 0 and secret > 0 then
@@ -693,7 +808,6 @@ function LfgList.refresh()
     -- They are kept for KEEP_LISTINGS s, not forever: the other part may not
     -- be searched again (once queued, only the queued dungeons are).
     local covered = record.covered
-    local now = GetTime()
     if covered then
         local fresh = {}
         for _, listing in ipairs(result) do
@@ -782,7 +896,7 @@ local function onResultUpdated(id)
     if LfgList.isDelisted(id) then
         notifySoon()
     end
-    if updateIn("zones", id) or updateIn("battlegrounds", id) or updateIn("dungeons", id) then
+    if updateIn("zones", id) or updateIn("battlegrounds", id) or updateIn("raids", id) or updateIn("dungeons", id) then
         return
     end
     -- A result of the current set not placed yet: its leader's name came
@@ -824,10 +938,19 @@ end
 
 -- What to search for, in two parts. WoW returns at most 100 results per
 -- search, and five dungeons together already reach that, so the dungeons
--- that matter (being filled, else queued for, else ticked) are searched on
+-- that matter (being filled, else queued for, else ticked, those of the
+-- raids WoW keeps among the dungeons while the Raids tab shows them or one
+-- is looked for, and those of the Raids tab's attunement) are searched on
 -- their own; the rest of the player's level, only for the window's numbers,
 -- in a search of their own (only while browsing). Returns the main
 -- activities and the rest's.
+-- The Raids tab shows no dungeon's numbers: it searches only the dungeons
+-- it needs, and no rest.
+local function onRaidsTab()
+    local W = ns.WindowParts
+    return W ~= nil and W.currentTab ~= nil and W.currentTab() == "raids"
+end
+
 local function searchParts()
     local ids = ns.Filler and ns.Filler.dungeonIds() or nil
     if ids and #ids > 0 then
@@ -838,8 +961,21 @@ local function searchParts()
         return activitiesOf(entry.dungeons), {}
     end
     local ticked, seen = {}, {}
+    local extra = ns.RaidFinder and ns.RaidFinder.dungeonIds() or {}
+    for _, id in ipairs(ns.WindowParts and ns.WindowParts.attunementSearch and (ns.WindowParts.attunementSearch())
+        or {}) do
+        extra[#extra + 1] = id
+    end
+    if onRaidsTab() and #extra > 0 then
+        return activitiesOf(extra), {}
+    end
     for _, id in ipairs(ns.Window and ns.Window.selectedDungeonIds() or {}) do
         ticked[#ticked + 1], seen[id] = id, true
+    end
+    for _, id in ipairs(extra) do
+        if not seen[id] then
+            ticked[#ticked + 1], seen[id] = id, true
+        end
     end
     local rest = {}
     for _, dungeon in ipairs(Dungeons.forLevel(ns.Party.playerLevel())) do
@@ -993,6 +1129,11 @@ undoOwn = function(record, refused)
             battlegroundsSearchedAt = undo.searchedAt
         end
         return
+    elseif record.kind == "raids" then
+        if raidsSearchedAt == record.at then
+            raidsSearchedAt = undo.searchedAt
+        end
+        return
     end
     if lastDungeonSearch == record then
         for _, activity in ipairs(undo.new) do
@@ -1061,6 +1202,8 @@ local function categoryKind(category)
         return "zones"
     elseif category == CATEGORY_BATTLEGROUNDS then
         return "battlegrounds"
+    elseif category == raidCategory then
+        return "raids"
     end
     return "other"
 end
@@ -1102,6 +1245,7 @@ local function onSearch(category, _, _, languages, _, _, activities)
     end
     searchFrame = now
     expireOpen()
+    local ends = #open > 0
     if record then
         -- A newer search of ours of the same kind takes the place of one
         -- still out: an answer to the older one is no longer awaited. One
@@ -1117,7 +1261,7 @@ local function onSearch(category, _, _, languages, _, _, activities)
     else
         record = { mine = false, kind = categoryKind(category), activities = activitySet(activities) }
     end
-    record.at, record.generation = now, generation
+    record.at, record.generation, record.ends = now, generation, ends
     record.languages = copyLanguages(languages)
     open[#open + 1] = record
     sentAt[#sentAt + 1] = now
@@ -1211,7 +1355,7 @@ function LfgList.search(part)
     retryPart = nil
     local mainPart, rest = searchParts()
     part = (part == "rest" and #rest > 0) and "rest" or "main"
-    if part == "main" and #rest > 0 and restNeverSearched(rest) then
+    if part == "main" and #rest > 0 and restNeverSearched(rest) and not onRaidsTab() then
         part = "all"
         for _, activity in ipairs(rest) do
             mainPart[#mainPart + 1] = activity
@@ -1331,6 +1475,101 @@ function LfgList.searchBattlegrounds()
     return ok
 end
 
+-- Only from a click or key press, like LfgList.search: every raid whose
+-- activity the Group Finder has.
+function LfgList.searchRaids()
+    if ns.Demo.isOn() then
+        return false
+    end
+    local fn = C_LFGList and C_LFGList.Search
+    if type(fn) ~= "function" or not ns.Features.groupFinder() or not roomToSearch() then
+        return false
+    end
+    raidsNeeded()
+    local activities = {}
+    for _, raid in ipairs(ns.Raids.list) do
+        if not raid.dungeon then
+            activities[#activities + 1] = raid.lfg
+        end
+    end
+    if #activities == 0 or not raidCategory then
+        return false
+    end
+    local record = { mine = true, kind = "raids", activities = activitySet(activities),
+        undo = { searchedAt = raidsSearchedAt, anySearchAt = anySearchAt } }
+    raidsSearchedAt, anySearchAt = GetTime(), GetTime()
+    local ok, err = send(fn, record, raidCategory, 0, 0, languageFilter(), false, nil, activities)
+    if err == "blocked" then
+        record.at = GetTime()
+        undoOwn(record, false)
+    elseif not ok then
+        Log.debug("raid search failed: %s", tostring(err))
+    end
+    return ok
+end
+
+-- The Group Finder's activity of a raid; nil while it lists none (before
+-- Forever's raids open).
+function LfgList.raidActivity(id)
+    raidsNeeded()
+    local raid = ns.Raids.get(id)
+    return raid and raid.lfg
+end
+
+-- The raids WoW keeps among the dungeons (Upper Blackrock Spire): their
+-- dungeon listings, as raid ones (`raids`, `open`: the raid's size less its
+-- members).
+local merged, mergedAt
+
+local function dungeonRaidListings(list)
+    for _, raid in ipairs(ns.Raids.list) do
+        if raid.dungeon then
+            for _, listing in ipairs(listings) do
+                local found = false
+                for _, id in ipairs(listing.dungeons or {}) do
+                    found = found or id == raid.dungeon
+                end
+                if found then
+                    local copy = {}
+                    for key, value in pairs(listing) do
+                        copy[key] = value
+                    end
+                    copy.raids = { raid.id }
+                    copy.open = math.max(0, raid.size - (copy.members or 1))
+                    list[#list + 1] = copy
+                end
+            end
+        end
+    end
+end
+
+-- Every raid listing, those of the raids kept among the dungeons too, and
+-- when the latest of them came.
+function LfgList.raidListings()
+    if not merged or mergedAt.version ~= version or mergedAt.listings ~= listings
+        or mergedAt.raids ~= raidListings then
+        merged = {}
+        for i, listing in ipairs(raidListings) do
+            merged[i] = listing
+        end
+        dungeonRaidListings(merged)
+        mergedAt = { version = version, listings = listings, raids = raidListings }
+    end
+    local at = raidsUpdatedAt
+    if updatedAt and (not at or updatedAt > at) then
+        at = updatedAt
+    end
+    return merged, at
+end
+
+function LfgList.raidsSearched()
+    return raidsUpdatedAt ~= nil or not ns.Features.groupFinder()
+end
+
+function LfgList.secondsSinceRaidSearch()
+    return GetTime() - raidsSearchedAt
+end
+
 -- The Group Finder's activity of this battleground for the player's level
 -- bracket; nil when it lists none.
 function LfgList.battlegroundActivity(id)
@@ -1364,6 +1603,29 @@ end
 
 function LfgList.secondsSinceZoneSearch()
     return GetTime() - zoneSearchedAt
+end
+
+-- Whether a zone search of ours is on its way.
+function LfgList.isSearchingZones()
+    return zoneSearchedAt > (zoneUpdatedAt or -math.huge) and GetTime() - zoneSearchedAt < SEARCH_TIMEOUT
+end
+
+-- Whether these zones need a search: their results are older than `age`
+-- seconds, or don't cover one of them (another quest was chosen since), and
+-- no zone search is on its way.
+function LfgList.zonesStale(zones, age)
+    if #zones == 0 or LfgList.isSearchingZones() then
+        return false
+    end
+    if LfgList.secondsSinceZoneSearch() >= age then
+        return true
+    end
+    for _, zone in ipairs(zones) do
+        if activityByZone[zone] and not LfgList.zoneSearched(zone) then
+            return true
+        end
+    end
+    return false
 end
 
 function LfgList.zoneCount()
@@ -1492,6 +1754,26 @@ function LfgList.stillListed(id)
     end
     local info = call("GetSearchResultInfo", id)
     return type(info) == "table" and not isSecret(info.isDelisted) and not info.isDelisted
+end
+
+-- A listing's note to show now, else nil. The note is a protected string
+-- (|K...|k): shown by a tooltip or font string but unreadable to addons, and
+-- WoW resolves it from its current results only. Kept from an older search
+-- it shows as "Unknown", so it is read afresh from the current results.
+function LfgList.noteOf(listing)
+    local id = listing and listing.id
+    if id == nil or not resultSet.ids[id] then
+        return nil
+    end
+    local info = call("GetSearchResultInfo", id)
+    if type(info) ~= "table" or isSecret(info.leaderName) or info.leaderName ~= listing.name then
+        return nil
+    end
+    local comment = info.comment
+    if type(comment) ~= "string" or isSecret(comment) or comment == "" then
+        return nil
+    end
+    return comment
 end
 
 function LfgList.groups()

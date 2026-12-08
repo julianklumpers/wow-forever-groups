@@ -26,7 +26,7 @@ local function saved()
     return db
 end
 
--- The smallest and largest group size the ticked quests suggest, or nil.
+-- The smallest and largest group size the quests suggest, or nil.
 function QuestCompose.suggested(keys)
     local low, high
     for _, key in ipairs(keys) do

@@ -109,8 +109,11 @@ function W.dungeonSections()
         forLevel[dungeon.id] = true
     end
     local levelList, otherList, others, raidList = {}, {}, 0, {}
+    -- Upper Blackrock Spire is on the Raids tab.
     for _, dungeon in ipairs(Dungeons.list) do
-        if W.isRaidDungeon(dungeon.id) then
+        if ns.Raids.byDungeon[dungeon.id] then
+            forLevel[dungeon.id] = nil
+        elseif W.isRaidDungeon(dungeon.id) then
             if forLevel[dungeon.id] or W.showOthers or selected[dungeon.id] then
                 raidList[#raidList + 1] = dungeon
             end

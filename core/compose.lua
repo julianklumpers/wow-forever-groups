@@ -144,6 +144,38 @@ end
 
 local ANY_ROLE = "*"
 
+local function takes(place, member)
+    local roles = member.roles or member.role or ""
+    return (place.role == ANY_ROLE or string.find(roles, place.role, 1, true) ~= nil)
+        and (member.anyClass or Compose.allows(place.mask, member.class))
+end
+
+-- Whether members from `from` on can each still get a place not taken
+-- (augmenting paths): lets `match` drop a choice that leads nowhere at once,
+-- instead of trying every way to seat the members before it (a raid's open
+-- places for any role made that exponential).
+local function completable(places, members, from, taken)
+    local owner = {}
+    local function augment(index, seen)
+        for at = 1, #places do
+            if not taken[at] and not seen[at] and takes(places[at], members[index]) then
+                seen[at] = true
+                if not owner[at] or augment(owner[at], seen) then
+                    owner[at] = index
+                    return true
+                end
+            end
+        end
+        return false
+    end
+    for index = from, #members do
+        if not augment(index, {}) then
+            return false
+        end
+    end
+    return true
+end
+
 local function match(places, members)
     local order = {}
     for i = 1, #places do
@@ -165,18 +197,15 @@ local function match(places, members)
             return true
         end
         local member = members[index]
-        local roles = member.roles or member.role or ""
         -- A place like one that failed here fails too: without this, ten
         -- alike DPS places make a misfit try every order of those before it.
         local failed = {}
         for _, at in ipairs(order) do
             local place = places[at]
             local kind = place.role .. ":" .. place.mask .. ":" .. tostring(place.last == true)
-            if not taken[at] and not failed[kind]
-                and (place.role == ANY_ROLE or string.find(roles, place.role, 1, true))
-                and (member.anyClass or Compose.allows(place.mask, member.class)) then
+            if not taken[at] and not failed[kind] and takes(place, member) then
                 taken[at], placed[index] = true, at
-                if walk(index + 1) then
+                if completable(places, members, index + 1, taken) and walk(index + 1) then
                     return true
                 end
                 taken[at], placed[index] = nil, nil

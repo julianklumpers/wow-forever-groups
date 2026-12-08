@@ -226,7 +226,7 @@ local function inviteForDungeon(name, role, class, roles)
         if not (waiting[name] and waiting[name].variety) then
             Log.detail("%s whispered you for a %s place, but your group has a %s in that role or two already; "
                 .. "inviting them in %d s if no other class came by then.", name, Widgets.ROLE_NAMES[role],
-                ns.Spec.className(class), ns.Filler.varietyLeft())
+                ns.Spec.className(class), ns.Filler.varietyLeft(role))
         end
         waiting[name] = { roles = roles or role, class = class, at = GetTime(), variety = true }
         return false
@@ -297,7 +297,11 @@ function WhisperInvite.onWhisper(text, sender, ...)
     end
     local guid = select(10, ...)
     local goal = target()
-    if not goal or sender == ns.selfName then
+    if sender == ns.selfName then
+        return
+    end
+    if not goal then
+        Log.debug("whisper from %s left alone: no group being filled that needs someone", sender)
         return
     end
     if goal.excluded[sender] and not (goal.invite == inviteForDungeon and ns.Filler.letBack(sender, text)) then
@@ -305,10 +309,13 @@ function WhisperInvite.onWhisper(text, sender, ...)
         return
     end
     -- A leader we asked to invite us is answering that, not asking to join.
-    if ns.Apply.wasAsked(sender) or ns.QuestFinder.wasAsked(sender) or ns.BgFinder.wasAsked(sender) then
+    if ns.Apply.wasAsked(sender) or ns.QuestFinder.wasAsked(sender) or ns.BgFinder.wasAsked(sender)
+        or ns.RaidFinder.wasAsked(sender) then
+        Log.debug("whisper from %s left alone: a leader you asked to invite you", sender)
         return
     end
     if string.find(text, "^%[Forever Groups%]") or string.find(text, "^%[DungeonQueue%]") then
+        Log.debug("whisper from %s left alone: sent by their Forever Groups", sender)
         return
     end
     local forQuest = goal.invite == inviteForQuest
@@ -330,6 +337,9 @@ function WhisperInvite.onWhisper(text, sender, ...)
             Log.detail("%s whispered you, but no open place takes a %s; told them so.", sender,
                 ns.Spec.className(class))
             reply(sender, ns.Messages.text("whisperClass", { class = ns.Spec.englishClass(class) }))
+        else
+            Log.debug("whisper from %s (\"%s\") left alone: no open place takes a %s, %s", sender, quote(text),
+                ns.Spec.className(class), aboutJoining and "told them so already" or "not about joining")
         end
         return
     end
@@ -393,6 +403,10 @@ function WhisperInvite.onWhisper(text, sender, ...)
         end
     end
     if not question then
+        if not joining then
+            Log.debug("whisper from %s (\"%s\") left alone: names no role and does not ask to join", sender,
+                quote(text))
+        end
         if joining then
             asked[sender] = { needed = needed, count = 1, at = GetTime() }
             Log.detail("%s whispered \"%s\" without a role; asked which role they play.", sender, quote(text))
@@ -402,6 +416,7 @@ function WhisperInvite.onWhisper(text, sender, ...)
         return
     end
     if question.told or question.silent then
+        Log.debug("whisper from %s (\"%s\") left alone: told already which roles are needed", sender, quote(text))
         return
     end
     if question.count >= MAX_ASKS then

@@ -6,6 +6,11 @@ local _, ns = ...
 local DS = ns.DS
 local S, Z = DS.space, DS.size
 
+-- Where the window's picture sits in its file { left, right, top, bottom },
+-- and that part's own width / height (OneForAll's tool measured them).
+local BACKGROUND_AREA = { 0, 1, 0.1591, 0.8385 }
+local BACKGROUND_ASPECT = 2.615
+
 -- A window with a header (title, status, gear, close), gold lines under
 -- the header and over the footer, a body and a footer.
 function DS:CreateWindow(name, width, height, title)
@@ -67,6 +72,14 @@ function DS:CreateWindow(name, width, height, title)
     local art = body:CreateTexture(nil, "BACKGROUND", nil, -7)
     art:SetAllPoints(body)
     art:SetTexture(self.assets.background)
+    local function fitArt()
+        local w, h = body:GetWidth(), body:GetHeight()
+        if (tonumber(w) or 0) > 0 and (tonumber(h) or 0) > 0 then
+            art:SetTexCoord(DS:CoverCrop(BACKGROUND_AREA, BACKGROUND_ASPECT, w / h))
+        end
+    end
+    body:SetScript("OnSizeChanged", fitArt)
+    fitArt()
     local veil = body:CreateTexture(nil, "BACKGROUND", nil, -6)
     veil:SetAllPoints(body)
     veil:SetColorTexture(self:Color("window", 1))

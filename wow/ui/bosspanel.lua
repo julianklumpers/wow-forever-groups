@@ -351,7 +351,8 @@ function BossPanel.refresh()
     end
     local dungeon = BossPanel.dungeon()
     panel.dungeon = dungeon
-    ns.QueueWindow.setVisible(dungeon == nil)
+    local loot = ns.LootPanel.refresh()
+    ns.QueueWindow.setVisible(dungeon == nil and not loot)
     frame:SetShown(dungeon ~= nil)
     if dungeon then
         local width = ns.DS.size.columnRight - 2 * PAD
