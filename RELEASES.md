@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## 0.37.0 (2026-12-08)
 
 ### New
 
@@ -44,6 +44,9 @@
   "Finding replacements" for its open spots: nobody left them.
 - **Roles:** a DPS player with a tank spec is no longer set to DPS over and over during the run. WoW still shows
   them with a tank icon in its party frames; Forever Groups shows the role they joined as.
+
+The full list of changes is in
+[CHANGELOG.md](https://github.com/julianklumpers/wow-forever-groups/blob/main/CHANGELOG.md).
 
 ## 0.36.2 (2026-12-03)
 

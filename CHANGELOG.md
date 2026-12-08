@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.37.0 (2026-12-08)
 
 - Added: Onyxia's attunement shows how far you are within each step: "2/7" after each step's name, and under the
   step you're on its quests one by one, those turned in ticked and struck through and the next one in gold ("You are

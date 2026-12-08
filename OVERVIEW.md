@@ -1,6 +1,6 @@
 # Forever Groups
 
-**Pick a role, get a group.** Dungeons, group quests and battlegrounds on WoW Forever, without the waiting and the chat spam.
+**Pick a role, get a group.** Dungeons, raids, group quests and battlegrounds on WoW Forever, without the waiting and the chat spam.
 
 ![Forever Groups: pick your role, click Find group, and your group forms itself](https://raw.githubusercontent.com/julianklumpers/wow-forever-groups/main/media/banner.png)
 
@@ -11,6 +11,7 @@
 - Works with everyone in WoW's Group Finder, so other players don't need the addon.
 - Players close to the dungeon are invited first, so nobody waits for someone across the world.
 - Dungeons, group quests and battlegrounds, even all three at once.
+- A note on your listing ("MS > OS") shows in WoW's Group Finder.
 - Each dungeon shows its level, the quests you can still pick up (with a waypoint to the quest giver) and who is looking per role.
 
 ## Lead your own group
@@ -21,18 +22,16 @@
 - **Choose the classes** you want: a Mage for water, a Warrior to tank.
 - **Limit levels** to players close to yours.
 
-## Upper Blackrock Spire with ten
+## Raids (beta)
 
-![Upper Blackrock Spire: ten places](https://raw.githubusercontent.com/julianklumpers/wow-forever-groups/main/media/screenshots/ubrs-group.png)
-
-- Upper Blackrock Spire is searched on its own, as the group of ten it is on Forever.
-- Two tanks, two healers, five DPS, and one place you set to healer, DPS or either.
-- Your party turns into a raid by itself once it is full, and keeps filling until all ten are there.
-- Just did Lower Blackrock Spire? Take the same group on to Upper in one click.
+- Upper Blackrock Spire, Barrow Deeps, Hyjal Summit and Onyxia's Lair, with your lockout and the bosses at a glance.
+- **Join** a raid group, or **lead** one: plan how many tanks, healers and DPS (or which classes) it takes, and players from WoW's Group Finder who fit are invited.
+- Not attuned for Onyxia yet? The tab walks you through the quest chain quest by quest, with a button per step that finds a group for it.
+- In the raid: its bosses and groups, and loot by your rules: master loot, soft reserves, main spec before off spec and +1 per item, with the rolls and the winner in the window.
 
 ## Group quests and battlegrounds
 
-- **Group quests**: tick the elite and group quests in your log, or ones nearby you could still pick up. Whoever has the quest shares it.
+- **Group quests**: pick one of the elite and group quests in your log, or one nearby you could still pick up, and type it in your note. Players with Forever Groups on the same quest are matched with you; otherwise you're listed in the quest's zone. Whoever has the quest shares it.
 - Leading a questing group: up to five places, as many as your quest needs, with the classes you want.
 - **Battlegrounds**: a party of five or a premade of ten (fifteen for the big ones). As the leader you pick tank, healer or DPS and the classes for every place.
 

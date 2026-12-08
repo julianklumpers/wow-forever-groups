@@ -11,23 +11,32 @@ local WhatsNew = {}
 -- and changes the number of points in those RELEASES.md sections, so a
 -- release can't go out with last version's.
 WhatsNew.NOTES = {
-    version = "0.36.2",
-    covers = { "0.36.2", "0.36.1", "0.36.0" },
-    date = "December 3, 2026",
-    changes = 13,
-    new = {},
+    version = "0.37.0",
+    covers = { "0.37.0" },
+    date = "December 8, 2026",
+    changes = 14,
+    new = {
+        { "Raids (beta)", "A new Raids tab for Upper Blackrock Spire, Barrow Deeps, Hyjal Summit and Onyxia's "
+            .. "Lair. Join a raid group or lead one; the raids open on December 9. Not attuned for Onyxia yet? "
+            .. "The tab walks you through the quest chain, quest by quest." },
+        { "Loot in the raid", "The leader hands out the loot by the rules picked at Create group: master loot, "
+            .. "soft reserves, main spec before off spec. The rolls and the winner show in the window." },
+        { "A note on your listing", "Type a note in the left column, like \"MS > OS\", and it shows on your "
+            .. "group's listing in WoW's Group Finder." },
+    },
     improved = {
-        { "A calmer quick tracker", "It takes up less of your screen and keeps its quests folded until you want "
-            .. "them." },
-        { "Only quests you can do", "Inside a dungeon the tracker skips quests that merely unlock one, like Raptor "
-            .. "Horns. You'll find those in the dungeon list." },
+        { "Battlegrounds out of beta", "Premades for Warsong Gulch, Arathi Basin and Darkspear Islands are no "
+            .. "longer marked beta." },
+        { "Quests, one at a time", "No more random invites from a quest's zone. Pick one quest, type it in your "
+            .. "note, and you're matched or listed for that quest." },
     },
     fixed = {
-        { "Right roles, even mid-fight", "Inviting while you're fighting no longer leaves you with four DPS. "
-            .. "Everyone gets the role they were invited for the moment the fight is over." },
-        { "Tanks stay tanks", "A player listed only as tank or healer is no longer invited as DPS." },
-        { "The Group Finder keeps going", "Even when WoW won't let you into the Forever Groups channel, Find group "
-            .. "still finds you a group through the Group Finder." },
+        { "Who is looking stays filled", "A quick switch between tabs no longer leaves the Dungeons list empty "
+            .. "until you click Refresh." },
+        { "Scarce healers get their invite", "A tank or healer of a class your group already has is invited after "
+            .. "1 minute instead of 5." },
+        { "No more role flips", "A DPS player with a tank spec is no longer set to DPS over and over during the "
+            .. "run." },
     },
 }
 
