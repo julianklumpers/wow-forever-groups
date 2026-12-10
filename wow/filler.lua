@@ -632,6 +632,9 @@ function Filler.start(opts)
     for _, name in ipairs(opts.members or {}) do
         exclude[name] = true
     end
+    for _, name in ipairs(ns.Run.departed()) do
+        exclude[name] = true
+    end
     local dungeons = opts.dungeons or { opts.dungeon }
     local dungeon = opts.dungeon or (#dungeons == 1 and dungeons[1] or nil)
     state = {
@@ -744,6 +747,13 @@ function Filler.pendingRoles()
         roles = roles .. pending.role
     end
     return roles
+end
+
+-- One who left the group (Run.departed) while this fill goes on.
+function Filler.keepOut(name)
+    if state then
+        state.exclude[name] = true
+    end
 end
 
 function Filler.excluded()

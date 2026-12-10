@@ -489,6 +489,7 @@ local function onReady(selfName)
         trusts = ns.Version.atLeastMine,
     })
     ns.engine:setZone(ns.ZoneMap.myZone())
+    ns.engine:setAvoid(ns.Run.avoidText())
     ns.engine:start(false)
     ns.QuestQueue.start(selfName)
     ns.BgQueue.start(selfName)

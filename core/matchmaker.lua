@@ -179,6 +179,40 @@ local function canStillComplete(states, supply)
     return false
 end
 
+-- Whether a party's avoid list ("Name One,Name Two": who left its group
+-- this run) names one of the members.
+function Matchmaker.avoids(avoid, members)
+    if type(avoid) ~= "string" then
+        return false
+    end
+    for name in string.gmatch(avoid, "[^,]+") do
+        for _, member in ipairs(members or {}) do
+            if member.name == name then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+local function apart(a, b)
+    return Matchmaker.avoids(a.avoid, b.members) or Matchmaker.avoids(b.avoid, a.members)
+end
+
+-- Whether the candidate may join everyone chosen: language, and nobody
+-- one of them must not be grouped with again.
+local function fitsAll(chosen, candidate)
+    if not Languages.fitsAll(chosen, candidate) then
+        return false
+    end
+    for _, other in ipairs(chosen) do
+        if apart(other, candidate) then
+            return false
+        end
+    end
+    return true
+end
+
 local function overlaps(candidate, taken)
     for _, member in ipairs(candidate.members) do
         if member.name and taken[member.name] then
@@ -225,7 +259,7 @@ local function search(candidates, suffixSupply, start, states, chosen, budget, h
         local candidate = candidates[i]
         local isPremade = #candidate.members > 1
         if not (isPremade and hasPremade) and not overlaps(candidate, taken)
-            and Playstyles.compatible(style, candidate.playstyle) and Languages.fitsAll(chosen, candidate) then
+            and Playstyles.compatible(style, candidate.playstyle) and fitsAll(chosen, candidate) then
             local nextStates = apply(states, candidate.options)
             if #nextStates > 0 then
                 chosen[#chosen + 1] = candidate
@@ -544,7 +578,7 @@ local function tryAnchor(sorted, anchorIndex, slots, budget, usedNames, now)
     for _, i in ipairs(candidateIndices(anchor, anchorIndex, #sorted)) do
         local candidate = not overlaps(sorted[i], usedNames) and candidateFor(anchor, sorted[i], slots)
         if candidate and Playstyles.compatible(anchor.playstyle, candidate.playstyle)
-            and Languages.compatible(anchor.language, candidate.language) then
+            and Languages.compatible(anchor.language, candidate.language) and not apart(anchor, candidate) then
             pool[#pool + 1] = candidate
         end
     end
@@ -852,6 +886,7 @@ local function wrapAll(entries, slots, now)
             levels = now and Levels.active(entry.levels, now) or nil,
             language = Languages.decode(entry.language),
             zone = entry.zone,
+            avoid = entry.avoid,
         }
     end
     return wrapped
@@ -943,7 +978,7 @@ function Matchmaker.findPartialGroup(entries, slots, now, waitAfter, minPlayers)
                 local isPremade = candidate and #candidate.members > 1
                 if candidate and #states > 0 and wantsDungeon(candidate, dungeon) and not (isPremade and hasPremade)
                     and Playstyles.compatible(style, candidate.playstyle) and not overlaps(candidate, names)
-                    and Languages.fitsAll(chosen, candidate) then
+                    and fitsAll(chosen, candidate) then
                     local nextStates = apply(states, candidate.options)
                     chosen[#chosen + 1] = candidate
                     if #nextStates > 0 and (not check or partialPick(chosen, nextStates, slots, check)) then

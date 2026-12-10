@@ -188,6 +188,22 @@ describe("Matchmaker", function()
         assert.are.same({ "GDps1", "GDps2", "GDps3", "GHeal", "GTank" }, ids(groups[1]))
     end)
 
+    it("never groups a party with a player on its avoid list, either way round", function()
+        local party = entry("Lead", 1, "T", nil, { { "Heal", "H" }, { "Dps B", "D" }, { "Dps C", "D" } })
+        party.avoid = "Dps A"
+        local entries = { party, entry("Dps A", 2, "D"), entry("Dps New", 3, "D") }
+        local groups = Matchmaker.findGroups(entries)
+        assert.are.equal(1, #groups)
+        assert.are.same({ "Dps New", "Lead" }, ids(groups[1]))
+        entries = { party, entry("Dps A", 2, "D") }
+        assert.are.equal(0, #Matchmaker.findGroups(entries))
+        assert.is_nil(Matchmaker.findPartialGroup(entries, nil, 60, 0, 2))
+        local solo = entry("Dps A", 2, "D")
+        solo.avoid = "Lead"
+        assert.are.equal(0, #Matchmaker.findGroups({ entry("Lead", 1, "T", nil,
+            { { "Heal", "H" }, { "Dps B", "D" }, { "Dps C", "D" } }), solo }))
+    end)
+
     it("tries a player's other dungeons when the first one can never fill", function()
         local function lang(id, joinedAt, role, list, language)
             local e = entry(id, joinedAt, role, list)

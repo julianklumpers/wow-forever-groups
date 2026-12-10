@@ -20,7 +20,8 @@ local run
 local journalChecked = {}
 local lastNames = {}
 local lastSize = 0
-local lastLeaver
+local DEPARTED_KEEP = 3 * 3600
+local AVOID_MOST = 4
 -- The run kept at entering until the party is known (right after a login
 -- WoW may not know it yet): then it goes on, or another group starts over.
 local pending
@@ -94,6 +95,35 @@ local function insideOf(dungeon)
         end
     end
     return false
+end
+
+-- Stratholme's two wings share one instance name, so a run there starts as
+-- a guess (ambiguous); the followed group's dungeon or a boss only one wing
+-- has settles it.
+local function settleWing(dungeon, why)
+    if not run or not run.ambiguous or not dungeon or not insideOf(dungeon) then
+        return
+    end
+    if dungeon ~= run.dungeon then
+        Log.debug("run is %s, not %s (%s)", Dungeons.name(dungeon), Dungeons.name(run.dungeon), why)
+    end
+    run.dungeon, run.ambiguous = dungeon, nil
+    ns.charDb.run = run
+end
+
+local function wingOfKill(encounterId, name)
+    local single, found = { [tostring(encounterId)] = name }, nil
+    for _, id in ipairs(Dungeons.forArea((GetInstanceInfo()))) do
+        for _, boss in ipairs(ns.DungeonBosses.list(id)) do
+            if ns.DungeonBosses.isKilled(boss, single) then
+                if found and found ~= id then
+                    return nil
+                end
+                found = id
+            end
+        end
+    end
+    return found
 end
 
 -- The Adventure Guide's bosses of the dungeon, found by the map the player
@@ -197,6 +227,85 @@ function Run.replacementProgress(dungeon)
     return text
 end
 
+-- Who left the group, { [name] = server time } in charDb.departed: Forever
+-- Groups invites none of them again (Group Finder, applicants, whispers, the
+-- queue's matchmaking through the entry's avoid list) until a new search or
+-- a new group; Invite back still can, and one back in the group is off it.
+function Run.departed()
+    local list, now = {}, GetServerTime()
+    for name, at in pairs(ns.charDb and ns.charDb.departed or {}) do
+        if now - at < DEPARTED_KEEP then
+            list[#list + 1] = { name = name, at = at }
+        end
+    end
+    table.sort(list, function(a, b)
+        return a.at > b.at or (a.at == b.at and a.name < b.name)
+    end)
+    local names = {}
+    for i, entry in ipairs(list) do
+        names[i] = entry.name
+    end
+    return names
+end
+
+function Run.hasLeft(name)
+    local at = ns.charDb and ns.charDb.departed and ns.charDb.departed[name]
+    return at ~= nil and GetServerTime() - at < DEPARTED_KEEP
+end
+
+-- The queue entry's avoid list: the newest who left, or nil.
+function Run.avoidText()
+    local names = {}
+    for i, name in ipairs(Run.departed()) do
+        if i <= AVOID_MOST then
+            names[#names + 1] = name
+        end
+    end
+    return #names > 0 and table.concat(names, ",") or nil
+end
+
+local function departedChanged()
+    if not ns.engine then
+        return
+    end
+    if not ns.engine:setAvoid(Run.avoidText()) then
+        Log.debug("the players who left do not fit in the queue message; the queue may group them again")
+        ns.engine:setAvoid(nil)
+    end
+end
+
+function Run.forgetDeparted()
+    if ns.charDb and ns.charDb.departed then
+        ns.charDb.departed = nil
+        departedChanged()
+    end
+end
+
+local function noteDeparted(previous, names, size)
+    if not ns.inWorld or size < 2 then
+        return
+    end
+    local changed = false
+    for name in pairs(previous) do
+        if not names[name] and name ~= ns.selfName then
+            ns.charDb.departed = ns.charDb.departed or {}
+            ns.charDb.departed[name] = GetServerTime()
+            ns.Filler.keepOut(name)
+            Log.debug("%s left the group; not invited again until a new search", name)
+            changed = true
+        end
+    end
+    for name in pairs(names) do
+        if ns.charDb.departed and ns.charDb.departed[name] then
+            ns.charDb.departed[name] = nil
+            changed = true
+        end
+    end
+    if changed then
+        departedChanged()
+    end
+end
+
 local function partyNames()
     local members = ns.Party.members()
     if not members then
@@ -286,9 +395,17 @@ local function onEnteringWorld()
     end
     local dungeon, known = ids[1], #ids == 1
     local tracked = ns.GroupView.trackedDungeon()
+    if run and run.instance == instanceId then
+        settleWing(tracked, "the followed group's dungeon")
+    end
     for _, id in ipairs(ids) do
-        if id == tracked or (run and id == run.dungeon) then
-            dungeon, known = id, known or id == tracked or not run.ambiguous
+        if run and id == run.dungeon then
+            dungeon, known = id, known or not run.ambiguous
+        end
+    end
+    for _, id in ipairs(ids) do
+        if id == tracked then
+            dungeon, known = id, true
         end
     end
     pending = nil
@@ -342,6 +459,9 @@ local function onEncounterEnd(encounterId, encounterName, _, _, success)
         startRun(run.dungeon, run.instance, run.ambiguous)
     end
     local name = not isSecret(encounterName) and type(encounterName) == "string" and encounterName or true
+    if run.ambiguous then
+        settleWing(wingOfKill(encounterId, name), "a boss of that wing down")
+    end
     if Dungeons.isRareBoss(run.dungeon, name) then
         run.rares = run.rares or {}
         run.rares[tostring(encounterId)] = name
@@ -398,10 +518,17 @@ end
 -- Group Finder; otherwise the next key press refreshes it. Returns the
 -- dungeon and the open roles, or nil.
 local function queueGroup(fromClick)
-    local dungeon = run and run.dungeon or ns.GroupView.trackedDungeon()
+    local tracked = ns.GroupView.trackedDungeon()
+    settleWing(tracked, "the followed group's dungeon")
+    local dungeon = tracked or (run and run.dungeon)
     local composition = ns.GroupView.composition()
     local open = composition.open
     if not dungeon or open == "" or ns.Party.state() ~= "leader" then
+        return nil
+    end
+    if not tracked and run.ambiguous then
+        Log.debug("no replacement asked for: which wing of %s this is is not known yet (no boss down)",
+            (GetInstanceInfo()))
         return nil
     end
     local members, names = {}, {}
@@ -417,9 +544,6 @@ local function queueGroup(fromClick)
     end
     for _, member in ipairs(members) do
         ns.RoleSync.expect(member.name, member.roles)
-    end
-    if lastLeaver then
-        names[#names + 1] = lastLeaver
     end
     if ns.engine and not ns.engine.myEntry then
         ns.join(members, { dungeon })
@@ -474,7 +598,7 @@ function Run.startOver()
     end
     endRun(run and "a new search for a group" or nil)
     ns.RoleSync.forgetAll()
-    lastLeaver = nil
+    Run.forgetDeparted()
     ns.charDb.leavers = nil
     pcall(StaticPopup_Hide, POPUP)
 end
@@ -586,6 +710,7 @@ local function onRosterUpdate()
         return
     end
     noteLeavers(names)
+    settleWing(ns.GroupView.trackedDungeon(), "the followed group's dungeon")
     -- Who joins inside belongs to the run too: a group formed in the dungeon
     -- (the player waited there alone) is the same run after a /reload.
     if run and insideOf(run.dungeon) then
@@ -601,6 +726,7 @@ local function onRosterUpdate()
     local full = ns.GroupView.layout().size
     local hadFull, previous = lastSize >= full, lastNames
     lastSize, lastNames = size, names
+    noteDeparted(previous, names, size)
     if not hadFull or size >= full or size < 2 or ns.Party.state() ~= "leader" or ns.Filler.isActive() then
         return
     end
@@ -608,6 +734,11 @@ local function onRosterUpdate()
     local current = run and (not tracked or run.dungeon == tracked) and run or nil
     if current and current.ended then
         Log.info("Someone left; you ended this run, so no replacement is asked for.")
+        return
+    end
+    if current and current.ambiguous then
+        Log.debug("someone left; no replacement asked for: which wing of %s this is is not known yet (no boss down)",
+            (GetInstanceInfo()))
         return
     end
     local dungeon = current and current.dungeon or ns.GroupView.dungeon()
@@ -625,7 +756,6 @@ local function onRosterUpdate()
             leaver = name
         end
     end
-    lastLeaver = leaver
     if leaver then
         ns.RoleSync.forget(leaver)
     end

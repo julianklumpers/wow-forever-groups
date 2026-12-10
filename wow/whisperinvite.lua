@@ -305,7 +305,8 @@ function WhisperInvite.onWhisper(text, sender, ...)
         return
     end
     if goal.excluded[sender] and not (goal.invite == inviteForDungeon and ns.Filler.letBack(sender, text)) then
-        Log.debug("whisper from %s left alone: invited already in this fill", sender)
+        Log.debug("whisper from %s left alone: %s", sender,
+            ns.Run.hasLeft(sender) and "they left this group" or "invited already in this fill")
         return
     end
     -- A leader we asked to invite us is answering that, not asking to join.

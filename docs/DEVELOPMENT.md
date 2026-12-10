@@ -1460,7 +1460,7 @@ its reason in the debug log line of that answer (`readResult`'s second return: y
 name or info, an activity not known, no roles; "left out: 1 no roles, 1 your own"). Taking a language off (`MatchLanguages.set` →
 `LfgList.languagesChanged`) drops all three lists and their search state, as a listing does not say its language;
 adding one keeps them, but the search times go back so the next input searches with it, and `freshResults` in
-`wow/lfgapply.lua` waits for results from after the change before building a group instead of joining one. A dungeon search with no activity to search (The Stockade alone) is not sent. Alone and looking with one role, the main
+`wow/lfgapply.lua` waits for results from after the change before building a group instead of joining one. A dungeon search with no activity to search (The Stockade alone, for the Horde) is not sent. Alone and looking with one role, the main
 search uses WoW's advanced filter (`Search`'s sixth argument, built from `C_LFGList.GetAdvancedFilter` with the
 activities' `groupFinderActivityGroupID`s, which Forever requires, and one of `needsTank`/`needsHealer`/
 `needsDamage`): the server then leaves out groups without a place for that role, solo players stay. With several
@@ -1668,7 +1668,9 @@ could take that place, else DPS, also before a search; kept while searching.
   Forever Groups player stood on just before zoning in, shared on the channel (`v1|E|id|map|x|y`, asked for with
   `v1|E?|id`; `wow/entrances.lua`).
 - **Level ranges:** only from WoW's Group Finder suggestion per activity (`C_LFGList.GetActivityInfoTable`), read at
-  login. A dungeon without one (The Stockade) is only listed under "Other dungeons". Below level 10 (`W.DUNGEON_LEVEL`; WoW's Group
+  login. The Stockade has no built-in activity: WoW doesn't offer it to the Horde, so it is found by its instance map
+  (`instance = 34`, the activity's `mapID`) among the Dungeons category's activities, at login and again (at most once a
+  minute) before a search. Where it isn't offered, it is only listed under "Other dungeons". Below level 10 (`W.DUNGEON_LEVEL`; WoW's Group
   Finder is closed to the player then) the window lists no dungeons and no "Other dungeons", only "Dungeons open up
   at level 10."
 - **Quest sharing:** in a group being built, party members with Forever Groups exchange which quests they have for the
@@ -1716,8 +1718,22 @@ could take that place, else DPS, also before a search; kept while searching.
   dungeon again builds a new group: no bosses in the invite whisper, and Stop lets go of it as of any group never
   complete instead of offering "Find replacement". Why a run ends or starts over is logged ("run ended: …", "run kept until the party is known"). A dungeon's boss count comes from WoW's
   Adventure Guide when it lists the dungeon, else the built-in count (`core/dungeons.lua`), raised by finished runs (the most ever killed in one run). A rare spawn's kill (`Dungeons.isRareBoss`, names from OneForAll's data with its German and Spanish names) is not counted ("rare boss down, not counted: …"), so it can't raise that number. When someone leaves the full group before every known boss is down, the leader gets a popup to
-  queue the group for a replacement (Forever Groups and the Group Finder, the leaver excluded); with
-  `db.autoReplace` that happens without the popup. Only the popup's click searches the Group Finder; without it the
+  queue the group for a replacement (Forever Groups and the Group Finder); with
+  `db.autoReplace` that happens without the popup. Everyone who left the group (`charDb.departed`, name → server time,
+  noted on any roster change that leaves a group of two or more, kept 3 h and over a /reload; "… left the group; not
+  invited again until a new search") is never invited again: `Filler.start` excludes them all and `Filler.keepOut`
+  adds one who leaves while a fill goes on (Group Finder listings, applicants and whispers, "whisper from … left
+  alone: they left this group"), and the leader's queue entry carries the newest four as its avoid list (`v2|Q|…|
+  <zone>|<avoid>`, "Name One,Name Two"; `Engine:setAvoid` from `Run.avoidText`, dropped when the message would be
+  too long), so `Matchmaker.findGroups`/`findPartialGroup` never put them with that party (`Matchmaker.avoids`, either
+  way round). A proposal from an older matchmaker that does is answered with a conflict (`proposalFitsMyEntry`). One
+  back in the group is off the list; Invite back still invites. A new search (`Run.startOver`), End run or a new
+  group followed (`GroupView` setContext, as for `charDb.leavers`) empties it (`Run.forgetDeparted`). Where several dungeons share one instance name (Stratholme:
+  Living and Undead) the run's wing starts as a guess (`run.ambiguous`); the followed group's dungeon settles it
+  (`settleWing`, at zoning in, a roster change and before queueing) and so does a boss only one wing has
+  (`wingOfKill`, "run is …, not …" in the log). A replacement is always for the followed group's dungeon
+  (`queueGroup`: `GroupView.trackedDungeon` before the run's); for a group not followed whose wing is still a guess no
+  replacement is asked for ("which wing of … is not known yet"). Only the popup's click searches the Group Finder; without it the
   filler starts from the current results and `wow/keysearch.lua` refreshes them on the next key press. While the
   followed run goes on (`GroupView.isActive`: not entered yet, inside, or outside while dead or a ghost after a wipe, `UnitIsDeadOrGhost`; not once the player zoned out alive, `context.cameOut`, until they go in again) the window shows no setup (roles, party, dungeons); for the leader with
   an open place its main button is "Find replacement" (`Run.findReplacement`, the same as the popup's). Its click

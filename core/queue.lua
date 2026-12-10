@@ -16,7 +16,7 @@ end
 -- nothing.
 local function content(entry)
     local parts = { table.concat(entry.dungeons or {}, ","), entry.reserved or "", tostring(entry.compose),
-        tostring(entry.levels), tostring(entry.language), tostring(entry.playstyle) }
+        tostring(entry.levels), tostring(entry.language), tostring(entry.playstyle), tostring(entry.avoid) }
     for _, member in ipairs(entry.members or {}) do
         parts[#parts + 1] = tostring(member.name) .. ":" .. tostring(member.roles) .. ":" .. tostring(member.level)
     end
@@ -40,6 +40,7 @@ function Queue:upsert(entry, now)
         language = entry.language,
         zone = entry.zone,
         lacking = entry.lacking,
+        avoid = entry.avoid,
         lastSeen = now,
         updatedAt = now,
     }

@@ -3,7 +3,8 @@ ns = ns or {}
 
 -- Ids go over the wire: never renumber or reuse one, only append.
 -- lfg is the dungeon's activity id in WoW's Group Finder (read from the client
--- on 2026-11-11; The Stockade is not offered there). Level ranges are not
+-- on 2026-11-11 by a Horde character, who isn't offered The Stockade; its
+-- activity is found in game by its instance map). Level ranges are not
 -- built in: WoW's Group Finder gives them when the addon loads
 -- (Dungeons.setRange, from wow/lfglist.lua). bosses: how many bosses the
 -- dungeon has without rare spawns, copied from ForeverDungeonJournal's data
@@ -22,7 +23,7 @@ local LIST = {
     { id = "5", name = "The Deadmines", short = "DM", lfg = 799, bosses = 8, screen = "Deadmines" },
     { id = "6", name = "Shadowfang Keep", short = "SFK", lfg = 800, bosses = 10, screen = "ShadowFangKeep" },
     { id = "7", name = "Blackfathom Deeps", short = "BFD", lfg = 801, bosses = 7, screen = "BlackFathomDeeps" },
-    { id = "8", name = "The Stockade", short = "Stocks", bosses = 5, screen = "StormwindStockade" },
+    { id = "8", name = "The Stockade", short = "Stocks", instance = 34, bosses = 5, screen = "StormwindStockade" },
     { id = "9", name = "Excavation Site: Wetlands", short = "Excav", lfg = 1981, bosses = 3, screen = 7963777 },
     { id = "10", name = "City of Dalaran", short = "Dal", lfg = 1983, bosses = 7, screen = 7963775 },
     { id = "11", name = "Gnomeregan", short = "Gnomer", lfg = 803, bosses = 5, screen = "Gnomeregan" },
@@ -182,6 +183,11 @@ for _, dungeon in ipairs(LIST) do
     if dungeon.lfg then
         Dungeons.byActivity[dungeon.lfg] = dungeon
     end
+end
+
+function Dungeons.setActivity(dungeon, activity)
+    dungeon.lfg = activity
+    Dungeons.byActivity[activity] = dungeon
 end
 
 -- The built-in entrance, or nil.

@@ -1,5 +1,16 @@
 # Release notes
 
+## Unreleased
+
+### Fixed
+
+- **The Stockade for the Alliance:** it shows its levels and finds groups in WoW's Group Finder, like every other
+  dungeon.
+- **Stratholme replacements:** a replacement for a Stratholme group is found for the wing the group is doing, not
+  always for Living.
+- **Who left stays out:** someone who left your group is not invited again during that run, also when they queue
+  again. Invite back still works, and a new group starts with a clean slate.
+
 ## 0.38.0 (2026-12-10)
 
 ### New

@@ -1835,9 +1835,20 @@ local function buildEnv(world, client)
                     ids[#ids + 1] = id
                 end
             end
+            if category == 2 then
+                for id in pairs(world.dungeonActivities or {}) do
+                    ids[#ids + 1] = id
+                end
+            end
             return ids
         end,
         GetActivityInfoTable = function(activity)
+            local dungeon = (world.dungeonActivities or {})[activity]
+            if dungeon then
+                return { fullName = dungeon.name, categoryID = 2, mapID = dungeon.map,
+                    minLevelSuggestion = dungeon.levels[1], maxLevelSuggestion = dungeon.levels[2],
+                    groupFinderActivityGroupID = 1000 + activity }
+            end
             local raid = (world.raidActivities or {})[activity]
             if raid then
                 return { fullName = raid.name, maxNumPlayers = raid.size, categoryID = raid.category,

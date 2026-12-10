@@ -67,6 +67,19 @@ describe("Protocol", function()
             }))
         end)
 
+        it("carries the players the party must not be grouped with, and drops an invalid list", function()
+            local msg, text = roundtrip({
+                kind = "queue", joinedAt = 1, dungeons = { "5" }, members = { member("Tank-R", "T", 20) },
+                avoid = "Dps A,Dps B",
+            })
+            assert.are.equal("v2|Q|1|5|Tank-R:T:20||||||||||Dps A,Dps B", text)
+            assert.are.equal("Dps A,Dps B", msg.avoid)
+            assert.is_nil(Protocol.decode("v2|Q|1|5|Tank-R:T:20||||||||||Dps A,").avoid)
+            assert.is_nil(roundtrip({
+                kind = "queue", joinedAt = 1, dungeons = { "5" }, members = { member("Tank-R", "T", 20) },
+            }).avoid)
+        end)
+
         it("carries the classes of a party's players, and leaves them out of a message that would be too long",
             function()
             local friend = member("Friend-R", "D", 20)

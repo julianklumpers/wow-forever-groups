@@ -15,6 +15,9 @@ local CATEGORY_DUNGEONS = 2
 local CATEGORY_ZONES = 116
 -- Forever's "Battlegrounds" category.
 local CATEGORY_BATTLEGROUNDS = 118
+local UNLISTED_LOOK_GAP = 60
+local unlistedLookedAt = -math.huge
+local findUnlistedActivities
 local SEARCH_TIMEOUT = 15
 -- A search sent while another is unanswered ends that one: WoW answers it
 -- at once with nothing (debug log 2026-12-08, 0.0 s after the next search).
@@ -916,6 +919,7 @@ local function onResultUpdated(id)
 end
 
 local function activitiesOf(ids)
+    findUnlistedActivities()
     local activities = {}
     for _, id in ipairs(ids) do
         local dungeon = Dungeons.get(id)
@@ -1830,26 +1834,61 @@ function LfgList.syncRoles(roles)
         tostring(had.healer), tostring(had.dps))
 end
 
+local function takeActivityInfo(dungeon, info, english)
+    local name = info.fullName or info.shortName
+    if not english and type(name) == "string" and name ~= "" and not isSecret(name) then
+        Dungeons.localNames[dungeon.id] = name
+    end
+    local min = tonumber(info.minLevelSuggestion) or 0
+    local max = tonumber(info.maxLevelSuggestion) or 0
+    if min <= 0 then
+        min, max = tonumber(info.minLevel) or 0, tonumber(info.maxLevel) or 0
+    end
+    return Dungeons.setRange(dungeon.id, min, max)
+end
+
+-- A dungeon WoW's Group Finder offers to one faction only (The Stockade:
+-- not to the Horde) has no built-in activity; it is found by its instance
+-- map among the Dungeons category's activities.
+findUnlistedActivities = function()
+    if GetTime() - unlistedLookedAt < UNLISTED_LOOK_GAP then
+        return
+    end
+    local missing
+    for _, dungeon in ipairs(Dungeons.list) do
+        if dungeon.instance and not dungeon.lfg then
+            missing = missing or {}
+            missing[dungeon.instance] = dungeon
+        end
+    end
+    if not missing then
+        return
+    end
+    unlistedLookedAt = GetTime()
+    local english = string.find(ns.Locale.code(), "^en") ~= nil
+    local activities = call("GetAvailableActivities", CATEGORY_DUNGEONS)
+    for _, activity in ipairs(type(activities) == "table" and activities or {}) do
+        local info = not isSecret(activity) and not Dungeons.byActivity[activity]
+            and call("GetActivityInfoTable", activity)
+        local dungeon = type(info) == "table" and not isSecret(info.mapID) and missing[info.mapID]
+        if dungeon then
+            Dungeons.setActivity(dungeon, activity)
+            takeActivityInfo(dungeon, info, english)
+            Log.debug("group finder: %s is activity %s", dungeon.name, tostring(activity))
+        end
+    end
+end
+
 -- Takes each dungeon's level range from WoW's own Group Finder (the
 -- suggested levels of its activity); the built-in ranges are a fallback.
 function LfgList.loadLevelRanges()
+    findUnlistedActivities()
     local loaded = 0
     local english = string.find(ns.Locale.code(), "^en") ~= nil
     for _, dungeon in ipairs(Dungeons.list) do
         local info = dungeon.lfg and call("GetActivityInfoTable", dungeon.lfg)
-        if type(info) == "table" then
-            local name = info.fullName or info.shortName
-            if not english and type(name) == "string" and name ~= "" and not isSecret(name) then
-                Dungeons.localNames[dungeon.id] = name
-            end
-            local min = tonumber(info.minLevelSuggestion) or 0
-            local max = tonumber(info.maxLevelSuggestion) or 0
-            if min <= 0 then
-                min, max = tonumber(info.minLevel) or 0, tonumber(info.maxLevel) or 0
-            end
-            if Dungeons.setRange(dungeon.id, min, max) then
-                loaded = loaded + 1
-            end
+        if type(info) == "table" and takeActivityInfo(dungeon, info, english) then
+            loaded = loaded + 1
         end
     end
     Log.debug("level ranges from the Group Finder: %d of %d dungeons", loaded, #Dungeons.list)

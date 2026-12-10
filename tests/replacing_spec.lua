@@ -492,3 +492,79 @@ describe("the window's small parts", function()
         assert.are.equal(toggle, toggle.needed.point[2])
     end)
 end)
+
+describe("a run in Stratholme, whose two wings share one instance name", function()
+    local function undeadGroup()
+        local world = World.new()
+        local client = world:addClient("Tanky Mctank", { level = 58, class = "WARRIOR" })
+        client.ns.db.noListing = true
+        client.ns.db.autoReplace = true
+        for _, listing in ipairs({ { "Heal", "H", "PRIEST" }, { "Dps Mage", "D", "MAGE" },
+            { "Dps Hunter", "D", "HUNTER" }, { "Dps Rogue", "D", "ROGUE" }, { "Dps Warlock", "D", "WARLOCK" } }) do
+            world:list(listing[1], listing[2], 1603, 58, 900)
+            world.listings[#world.listings].class = listing[3]
+        end
+        world:list("Living Dps", "D", 816, 58, 900)
+        world.listings[#world.listings].class = "MAGE"
+        world:advance(8)
+        client:slash("/dq")
+        client:click("CheckButton", "Tank")
+        client:click("Button", "None")
+        client:click("CheckButton", "Stratholme: Undead")
+        client:slash("/dq fill")
+        world:advance(2)
+        for name, class in pairs({ Heal = "PRIEST", ["Dps Mage"] = "MAGE", ["Dps Hunter"] = "HUNTER",
+            ["Dps Rogue"] = "ROGUE" }) do
+            client.partyClasses[name] = class
+            client:joins(name)
+        end
+        world:advance(65)
+        return world, client
+    end
+
+    it("replaces for Undead when WoW reported no group for a moment as the leader came in", function()
+        local world, client = undeadGroup()
+        local party = client.party
+        client.party = {}
+        client.inInstance, client.instanceName = true, "Stratholme"
+        client:fire("PLAYER_ENTERING_WORLD")
+        client.party = party
+        client:fire("GROUP_ROSTER_UPDATE")
+        world:advance(1)
+        assert.are.equal("35", client.ns.Run.current().dungeon)
+        client:leaves("Dps Rogue")
+        world:advance(3)
+        assert.are.equal("35", client.ns.Filler.dungeon())
+        assert.are.equal("Dps Warlock", client.invites[#client.invites])
+        assert.is_false(invited(client, "Living Dps"))
+    end)
+
+    it("asks no replacement for a group it doesn't follow until a boss down tells the wing", function()
+        local world = World.new()
+        local client = world:addClient("Tanky Mctank", { level = 58, class = "WARRIOR" })
+        client.ns.db.noListing = true
+        world:list("Living Dps", "D", 816, 58, 900)
+        world:list("Undead Dps", "D", 1603, 58, 900)
+        world:advance(8)
+        client.party, client.isLeader = { "Heal", "Dps A", "Dps B", "Dps C" }, true
+        client:fire("GROUP_ROSTER_UPDATE")
+        client.inInstance, client.instanceName = true, "Stratholme"
+        client:fire("PLAYER_ENTERING_WORLD")
+        world:advance(1)
+        client:leaves("Dps A")
+        world:advance(1)
+        assert.are.equal(0, #client.popups)
+        assert.is_true(client:logged("which wing of Stratholme this is is not known yet"))
+        client:joins("Dps A")
+        world:advance(1)
+        client:fire("ENCOUNTER_END", 480, "Nerub'enkan", 1, 5, 1)
+        assert.are.equal("35", client.ns.Run.current().dungeon)
+        client:leaves("Dps B")
+        world:advance(1)
+        assert.are.equal(1, #client.popups)
+        client:acceptStaticPopup()
+        world:advance(3)
+        assert.are.equal("35", client.ns.Filler.dungeon())
+        assert.is_false(invited(client, "Living Dps"))
+    end)
+end)

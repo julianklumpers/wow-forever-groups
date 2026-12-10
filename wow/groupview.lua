@@ -24,6 +24,7 @@ local function setContext(value)
     -- replacement): who left before was in another group.
     if ns.charDb and not (value and (value.complete or value.entered)) then
         ns.charDb.leavers = nil
+        ns.Run.forgetDeparted()
     end
     context = value
     if ns.charDb then

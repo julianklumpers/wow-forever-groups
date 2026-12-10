@@ -1,7 +1,7 @@
 -- Wire format. Every message is broadcast on the shared channel and the sender
 -- is the player the message speaks for.
 --   v2|Q|<joinedAt>|<dungeon,...>|<name:roles:level,...>[|<reserved>[|<since>[|<playstyle>[|<spec>[|<lead>
---       [|<compose>[|<levels>[|<language>]]]]]]]]
+--       [|<compose>[|<levels>[|<language>[|<zone>[|<avoid>]]]]]]]]]]
 --       queue entry / heartbeat; the first member is the sender (entry owner);
 --       roles is one or more of T, H, D in that order ("D", "TD", "THD");
 --       reserved ("HD") are roles the party already invited someone for from
@@ -18,7 +18,9 @@
 --       ("<until>:<min>:<max>", core/levels.lua);
 --       language is the owner's game language and the languages the owner
 --       is grouped with ("<code>:<mask>", core/languages.lua); without it
---       the entry goes with every language
+--       the entry goes with every language; zone is the map id the owner
+--       is in; avoid is the players the owner's party must not be grouped
+--       with again ("Name One,Name Two": who left its group this run)
 --       A quest key the owner does not have in the quest log yet carries an
 --       "n" ("176-3n"): it can join a group for that quest only with someone
 --       who has it (core/questmatch.lua). Inside the addon the key stays plain
@@ -163,6 +165,19 @@ function Protocol.isValidName(name)
         and not string.find(name, "%s$")
 end
 
+-- The avoid list's text when every name in it is valid, else nil.
+function Protocol.validAvoid(text)
+    if type(text) ~= "string" or text == "" then
+        return nil
+    end
+    for _, name in ipairs(split(text, ",")) do
+        if not Protocol.isValidName(name) then
+            return nil
+        end
+    end
+    return text
+end
+
 function Protocol.isValidDungeon(id)
     return type(id) == "string" and string.find(id, DUNGEON_PATTERN) ~= nil
 end
@@ -298,7 +313,7 @@ function encoders.queue(msg, space, withoutClasses)
         msg.compose and validCompose(msg.compose) and msg.compose or "",
         msg.levels and Levels.isValid(msg.levels) and msg.levels or "",
         msg.language and Languages.isValid(msg.language) and msg.language or "",
-        msg.zone and tostring(msg.zone) or "" }
+        msg.zone and tostring(msg.zone) or "", Protocol.validAvoid(msg.avoid) or "" }
     while #optional > 0 and optional[#optional] == "" do
         optional[#optional] = nil
     end
@@ -512,6 +527,7 @@ decoders.Q = function(fields, space)
         levels = Levels.isValid(fields[12]) and fields[12] or nil,
         language = Languages.isValid(fields[13]) and fields[13] or nil,
         zone = toInteger(fields[14]),
+        avoid = Protocol.validAvoid(fields[15]),
     }
     if msg.zone and msg.zone <= 0 then
         msg.zone = nil

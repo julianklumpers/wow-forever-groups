@@ -105,7 +105,7 @@ local function heartbeatMessage(entry)
         kind = "queue", joinedAt = entry.joinedAt, dungeons = entry.dungeons, members = entry.members,
         reserved = entry.reserved, since = entry.since, playstyle = entry.playstyle, spec = entry.spec,
         lead = #entry.members == 1 and entry.lead or nil, compose = entry.compose, levels = entry.levels,
-        language = entry.language, zone = entry.zone, lacking = entry.lacking,
+        language = entry.language, zone = entry.zone, lacking = entry.lacking, avoid = entry.avoid,
     }
 end
 
@@ -132,6 +132,7 @@ function Engine:join(members, dungeons, joinedAt)
         language = self.language,
         zone = self.zone,
         lacking = self.lacking,
+        avoid = self.avoid,
     }
     if not entry.members[1] or entry.members[1].name ~= self.name then
         return false, "first member must be the player"
@@ -166,6 +167,7 @@ function Engine:updateEntry(members, reserved, dungeons)
         members = copyMembers(members), reserved = reserved or "", since = current.since,
         playstyle = self.playstyle, spec = self.spec, lead = self.lead, compose = self.compose,
         levels = self.levels, language = self.language, zone = self.zone, lacking = self.lacking,
+        avoid = self.avoid,
     }
     if not entry.members[1] or entry.members[1].name ~= self.name then
         return false, "first member must be the player"
@@ -265,6 +267,12 @@ end
 -- matchmaker to bring players close to the dungeon together first.
 function Engine:setZone(zone)
     self:changeEntry("zone", zone)
+end
+
+-- The players the entry must not be grouped with ("Name One,Name Two", or
+-- nil). Returns false when the queue message would be too long with them.
+function Engine:setAvoid(avoid)
+    return self:changeEntry("avoid", avoid)
 end
 
 -- The quest keys the player does not have in the quest log yet (a set, or
@@ -496,6 +504,12 @@ function Engine:proposalFitsMyEntry(proposal)
     if not listed or #listed ~= #mine.members then
         return false
     end
+    -- A matchmaker of an older version doesn't know the avoid list.
+    for _, entry in ipairs(proposal.entries) do
+        if entry.id ~= self.name and Matchmaker.avoids(mine.avoid, entry.members) then
+            return false
+        end
+    end
     local roles = {}
     for _, member in ipairs(mine.members) do
         roles[member.name] = member.roles
@@ -701,6 +715,7 @@ function handlers.queue(self, sender, msg)
         id = sender, joinedAt = msg.joinedAt, dungeons = msg.dungeons, members = msg.members, reserved = msg.reserved,
         since = since, playstyle = msg.playstyle, spec = msg.spec, lead = msg.lead, compose = msg.compose,
         levels = msg.levels, language = msg.language, zone = msg.zone, lacking = msg.lacking,
+        avoid = msg.avoid,
     }, self:now())
 end
 

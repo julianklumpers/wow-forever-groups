@@ -778,6 +778,83 @@ describe("finding a replacement", function()
         assert.are.equal(searches, leader.searches)
     end)
 
+    it("invites none of the players who left the run again, also the second one to leave", function()
+        local world, leader = inDungeon()
+        local function invited(name)
+            for _, other in ipairs(leader.invites) do
+                if other == name then
+                    return true
+                end
+            end
+            return false
+        end
+        leader:leaves("Dps A")
+        world:advance(1)
+        leader:leaves("Dps B")
+        world:advance(1)
+        leader:acceptStaticPopup()
+        world:advance(30)
+        assert.is_true(invited("Dps D"))
+        assert.is_false(invited("Dps A"))
+        assert.is_false(invited("Dps B"))
+        leader:whisperFrom("Dps B", "inv dps", "MAGE")
+        world:advance(2)
+        assert.is_false(invited("Dps B"))
+        assert.is_true(leader:logged("whisper from Dps B left alone: they left this group"))
+        assert.are.equal("Dps B,Dps A", leader.ns.engine.myEntry.avoid)
+        leader.ns.Run.startOver()
+        assert.is_false(leader.ns.Run.hasLeft("Dps A"))
+        assert.is_nil(leader.ns.engine.myEntry and leader.ns.engine.myEntry.avoid)
+    end)
+
+    it("is not grouped by the queue with a player who left the run and queues again", function()
+        local world = World.new()
+        local leader = world:addClient("Tanky Mctank", { level = 20 })
+        local leaver = world:addClient("Dps Addon", { level = 20 })
+        local other = world:addClient("Dps Other", { level = 20 })
+        for _, listing in ipairs({ { "Heal", "H" }, { "Dps B", "D" }, { "Dps C", "D" } }) do
+            world:list(listing[1], listing[2], 799, 20, 300)
+        end
+        world:advance(30)
+        leader:slash("/dq join tank dm")
+        world:advance(2)
+        for _, name in ipairs({ "Heal", "Dps Addon", "Dps B", "Dps C" }) do
+            leader:joins(name)
+        end
+        world:advance(2)
+        leader.inInstance, leader.instanceName = true, "The Deadmines"
+        leader:fire("PLAYER_ENTERING_WORLD")
+        world:advance(1)
+        leader:fire("ENCOUNTER_END", 1, "Rhahk'Zor", 1, 5, 1)
+        for i = #world.listings, 1, -1 do
+            world.listings[i] = nil
+        end
+        leader:leaves("Dps Addon")
+        world:advance(1)
+        leader:acceptStaticPopup()
+        world:advance(5)
+        leaver:slash("/dq join dps dm")
+        for _ = 1, 20 do
+            world:advance(1)
+            for _, client in ipairs({ leader, leaver }) do
+                if client:proposalShown() then
+                    client:acceptPopup()
+                end
+            end
+        end
+        assert.are.same({}, leader.invites)
+        other:slash("/dq join dps dm")
+        for _ = 1, 20 do
+            world:advance(1)
+            for _, client in ipairs({ leader, other }) do
+                if client:proposalShown() then
+                    client:acceptPopup()
+                end
+            end
+        end
+        assert.are.same({ "Dps Other" }, leader.invites)
+    end)
+
     it("counts the bosses against the Adventure Guide's list, found by the map inside", function()
         local world, leader = inDungeon()
         leader.journalMaps[291], leader.journalBosses[63] = 63, 6

@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: The Stockade had no Group Finder activity (measured on a Horde character, who isn't offered it), so for the
+  Alliance it showed "?" as its levels and was never searched in or listed on WoW's Group Finder. Its activity is
+  now found in game by its instance map (`instance = 34` in `core/dungeons.lua`, `Dungeons.setActivity`), at login
+  and before a search. The test world can offer dungeon activities (`world.dungeonActivities`).
+- Fixed: inside Stratholme Forever Groups could look for a replacement for Living while the group was for Undead.
+  Both wings share one instance name, so a run there started as a guess (the first wing) and the replacement search
+  took the run's dungeon before the followed group's. The followed group's dungeon now settles the run's wing (at
+  zoning in, a roster change and before queueing), so does a boss only one wing has, and a replacement is always for
+  the followed group's dungeon; a group not followed whose wing is still a guess gets no replacement search
+  (`settleWing`, `wingOfKill`, `queueGroup` in `wow/run.lua`).
+- Fixed: a player who left the group could be invited again for the same run. Only the one who left the full group
+  was kept out, and only of the Group Finder: a second leaver was invited again from it, and a leaver with Forever
+  Groups who queued again was grouped with the party by the queue. Everyone who left is now kept out of every way of
+  inviting until a new search, End run or a new group (`charDb.departed`, `Run.departed`, `Filler.keepOut`); the
+  leader's queue entry carries them as a new last field, avoid (`v2|Q|…|<zone>|<avoid>`), which the matchmaker
+  honours (`Matchmaker.avoids`), and a proposal from an older matchmaker that ignores it is answered with a conflict.
+  Invite back still works.
+
 ## 0.38.0 (2026-12-10)
 
 - Added: a group's card and a player's row in Who is looking show their Group Finder note on one line (on a card after a
