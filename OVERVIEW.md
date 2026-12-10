@@ -42,12 +42,13 @@ Barrow Deeps (10 players), Hyjal Summit (20) and Onyxia's Lair (40) on the Raids
 ![Leading a raid: plan the groups and the loot rules](https://raw.githubusercontent.com/julianklumpers/wow-forever-groups/main/media/screenshots/raid-lead.png)
 
 - Plan the raid in groups of five: keep the typical layout, where each spot takes any class of its role, or choose the class and spec for every spot.
+- Who joined shows on their spot, with their item level.
 - Pick the loot rules; players see them before they join.
 - Press **Create group**: players listed in WoW's Group Finder who fit a free spot are invited, your party becomes a raid, and everyone is moved to the group of their spot. Players who apply to your listing are invited when they fit.
 
 ### In the raid
 
-- The bosses, ticked off as they die, your raid groups and a ready check.
+- The bosses, ticked off as they die, your raid groups with everyone's item level and the raid's average, and a ready check.
 - Loot by your rules: master loot, main spec before off spec (/roll 100 or 99), soft reserves (one or two per player, locked once the first boss is down) and +1 per item won.
 - The rolls, the winner and why show in the window, and the loot master hands the item over with one click.
 - Players with Forever Groups reserve items and roll with one click; everyone else simply types /roll.
@@ -71,7 +72,7 @@ Barrow Deeps (10 players), Hyjal Summit (20) and Onyxia's Lair (40) on the Raids
 
 ![The group card](https://raw.githubusercontent.com/julianklumpers/wow-forever-groups/main/media/screenshots/group-card.png)
 
-- Everyone's role, spec and distance to the entrance, plus a waypoint.
+- Everyone's role, spec, item level and distance to the entrance, plus a waypoint.
 - Your dungeon quests are shared with whoever is missing them.
 - The dungeon's bosses, ticked off as you kill them, with the ones your quests need marked.
 - A small tracker inside the dungeon: who is in, the bosses and your quests.

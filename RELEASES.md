@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## 0.38.0 (2026-12-10)
 
 ### New
 
@@ -20,6 +20,14 @@
 - **Joining a group:** Forever Groups tries longer to get you into an existing group before it starts its own: 2
   minutes as DPS, 1 minute as a tank or healer. Groups that list in that time are asked too, and a leader who missed
   your whisper is asked again after 5 minutes.
+
+### Fixed
+
+- **Raid groups in the Group Finder:** now that the raids are open, groups listed for Barrow Deeps, Hyjal Summit and
+  Onyxia's Lair are found under their own raid.
+
+The full list of changes is in
+[CHANGELOG.md](https://github.com/julianklumpers/wow-forever-groups/blob/main/CHANGELOG.md).
 
 ## 0.37.0 (2026-12-08)
 

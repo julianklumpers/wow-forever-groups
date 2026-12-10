@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.38.0 (2026-12-10)
 
 - Added: a group's card and a player's row in Who is looking show their Group Finder note on one line (on a card after a
   note icon, `media/ui/icon-note.tga`, new in `tools/uitextures.py`; on a row without one); the whole note stays in the tooltip, in Inter Tight

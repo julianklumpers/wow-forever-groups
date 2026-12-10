@@ -11,32 +11,25 @@ local WhatsNew = {}
 -- and changes the number of points in those RELEASES.md sections, so a
 -- release can't go out with last version's.
 WhatsNew.NOTES = {
-    version = "0.37.0",
-    covers = { "0.37.0" },
-    date = "December 8, 2026",
-    changes = 14,
+    version = "0.38.0",
+    covers = { "0.38.0" },
+    date = "December 10, 2026",
+    changes = 6,
     new = {
-        { "Raids (beta)", "A new Raids tab for Upper Blackrock Spire, Barrow Deeps, Hyjal Summit and Onyxia's "
-            .. "Lair. Join a raid group or lead one; the raids open on December 9. Not attuned for Onyxia yet? "
-            .. "The tab walks you through the quest chain, quest by quest." },
-        { "Loot in the raid", "The leader hands out the loot by the rules picked at Create group: master loot, "
-            .. "soft reserves, main spec before off spec. The rolls and the winner show in the window." },
-        { "A note on your listing", "Type a note in the left column, like \"MS > OS\", and it shows on your "
-            .. "group's listing in WoW's Group Finder." },
+        { "Item levels", "See the item level of everyone in your party and raid, and the raid's average. Leading "
+            .. "a raid, the planner shows who joined on their spot." },
+        { "LookingForGroup chat", "Groups and players posting in WoW's LookingForGroup channel show in Who is "
+            .. "looking, and joining asks groups whose post wants your role. Your chat stays clean." },
+        { "More in Who is looking", "Each listing's note, how many zones a player is from your dungeon and the "
+            .. "zone a group's leader is in." },
     },
     improved = {
-        { "Battlegrounds out of beta", "Premades for Warsong Gulch, Arathi Basin and Darkspear Islands are no "
-            .. "longer marked beta." },
-        { "Quests, one at a time", "No more random invites from a quest's zone. Pick one quest, type it in your "
-            .. "note, and you're matched or listed for that quest." },
+        { "Joining a group", "Forever Groups tries longer to get you into an existing group before it starts its "
+            .. "own: 2 minutes as DPS, 1 minute as a tank or healer." },
     },
     fixed = {
-        { "Who is looking stays filled", "A quick switch between tabs no longer leaves the Dungeons list empty "
-            .. "until you click Refresh." },
-        { "Scarce healers get their invite", "A tank or healer of a class your group already has is invited after "
-            .. "1 minute instead of 5." },
-        { "No more role flips", "A DPS player with a tank spec is no longer set to DPS over and over during the "
-            .. "run." },
+        { "Raid groups found", "Groups listed for Barrow Deeps, Hyjal Summit and Onyxia's Lair are found under "
+            .. "their own raid." },
     },
 }
 
