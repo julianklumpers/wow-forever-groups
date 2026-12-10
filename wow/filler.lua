@@ -704,6 +704,22 @@ function Filler.held()
     return found
 end
 
+-- Players who declined their invite this fill, or let it run out (or
+-- answered away), until they are let back in or invited again: { [name] =
+-- { kind = "declined" or "noanswer", at } }. A new fill starts empty.
+local TURNED_DOWN = { declined = "declined", noanswer = "noanswer", away = "noanswer" }
+
+function Filler.turnedDown()
+    local found = {}
+    for name, out in pairs(state and state.outcomes or {}) do
+        local kind = TURNED_DOWN[out.kind]
+        if kind then
+            found[name] = { kind = kind, at = out.at }
+        end
+    end
+    return found
+end
+
 -- Party places free for one more invite right now; 0 when not filling.
 function Filler.room()
     return state and freePlaces() or 0

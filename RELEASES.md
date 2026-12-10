@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Improved
+
+- **Who declined:** while your group fills, Who is looking shows who declined your invite or didn't answer it. Hover
+  them to see when, and whether Forever Groups invites them again. A new group starts with a clean slate.
+
 ### Fixed
 
 - **The Stockade for the Alliance:** it shows its levels and finds groups in WoW's Group Finder, like every other

@@ -1163,6 +1163,10 @@ The window shows them too: `Filler.held()` (after the filler's last look, `state
 the same per-player check as the log, `Fill.reason`) gives each held player's role, seconds left and zones away;
 Who is looking puts an amber "Far · 0:20" pill on their row (the tooltip says how far and how long), and an open
 place of that role says "1 fits, far away" / "inviting in 0:20" (`card.heldText`).
+Who did not join shows too: `Filler.turnedDown()` gives the players of this fill whose outcome is `declined` (a red
+"Declined" pill) or `noanswer`/`away` (a grey "No answer" pill), with when; their row is faded and the tooltip says
+when and when they are invited again. Once let back in or invited again their outcome changes and the pill goes; a
+new fill (`Filler.start`) starts with no outcomes.
 On the Dungeons tab every row of Who is looking shows how far that player is and a group card's footer where its
 leader is (`whereabouts` in `wow/ui/queuewindow.lua`): measured to the closest of their dungeons the player ticked,
 from the listing's `area` (`ZoneMap.zoneOfArea`) or a queue entry's zone (`ZoneMap.zoneName`). A location pin

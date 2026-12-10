@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added: Who is looking shows who declined your invite this fill (a red "Declined" pill, the row faded) or let it run
+  out or answered away (grey "No answer"), with when and whether they are invited again in the tooltip
+  (`Filler.turnedDown()`). The pill goes once they are invited again; a new group starts without them.
 - Fixed: The Stockade had no Group Finder activity (measured on a Horde character, who isn't offered it), so for the
   Alliance it showed "?" as its levels and was never searched in or listed on WoW's Group Finder. Its activity is
   now found in game by its instance map (`instance = 34` in `core/dungeons.lua`, `Dungeons.setActivity`), at login

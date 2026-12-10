@@ -769,6 +769,10 @@ local function buildPlayerRow(list, i)
     -- Fits an open place but waits, further from the dungeon: "Far · 0:20".
     row.heldPill = DS:CreateTag(row, "", "levelHard")
     row.heldPill:Hide()
+    row.declinedPill = DS:CreateTag(row, "", "danger")
+    row.declinedPill:Hide()
+    row.noAnswerPill = DS:CreateTag(row, "", "textMuted")
+    row.noAnswerPill:Hide()
     -- How far from the dungeon: a pin and "2", "far" or nothing (in its zone).
     row.whereDot = row:CreateTexture(nil, "ARTWORK")
     row.whereDot:SetTexture(DS.assets.location)
@@ -862,7 +866,7 @@ end
 -- and time waiting.
 local function paintPlayerRow(row, item)
     row.item = item
-    row:SetAlpha(item.unwanted and 0.4 or 1)
+    row:SetAlpha(item.unwanted and 0.4 or item.turnedDown and 0.6 or 1)
     local roles = {}
     for _, role in ipairs(Widgets.ROLES) do
         local plays = string.find(item.roles or "", role, 1, true) ~= nil
@@ -914,6 +918,17 @@ local function paintPlayerRow(row, item)
         row.heldPill:SetPoint("LEFT", after, "RIGHT", 6, 0)
         left = left + 6 + (row.heldPill:GetWidth() or 0)
         after = row.heldPill
+    end
+    local turnedDown = item.turnedDown
+    row.declinedPill:SetShown(turnedDown ~= nil and turnedDown.kind == "declined")
+    row.noAnswerPill:SetShown(turnedDown ~= nil and turnedDown.kind == "noanswer")
+    if turnedDown then
+        local pill = turnedDown.kind == "declined" and row.declinedPill or row.noAnswerPill
+        pill:SetText(turnedDown.kind == "declined" and L["Declined"] or L["No answer"])
+        pill:ClearAllPoints()
+        pill:SetPoint("LEFT", after, "RIGHT", 6, 0)
+        left = left + 6 + (pill:GetWidth() or 0)
+        after = pill
     end
     paintPills(row, after, areaNames(item), nil, right - left)
     local level = item.levelText or (item.level and tostring(item.level))
@@ -1741,6 +1756,16 @@ function QueueWindow.showRowTooltip(row, item)
                 or string.format(L["Far from %s: Forever Groups waits %s more for someone closer, then invites "
                 .. "them."], name, wait), 1, 0.55, 0.24, true)
         end
+        local turnedDown = item.turnedDown
+        if turnedDown then
+            local ago = Widgets.formatTime(GetTime() - turnedDown.at)
+            GameTooltip:AddLine(string.format(turnedDown.kind == "declined" and L["Declined your invite %s ago."]
+                or L["Didn't answer your invite (%s ago)."], ago), 1, 0.48, 0.36, true)
+            GameTooltip:AddLine(turnedDown.kind == "declined"
+                and L["Not invited again unless they list again or whisper you."]
+                or L["Invited once more if they're still listed in 5 minutes, or when they whisper you."],
+                0.8, 0.8, 0.8, true)
+        end
         if comment then
             GameTooltip:AddLine("\"" .. comment .. "\"", 1, 1, 1, true)
         end
@@ -2152,8 +2177,10 @@ function QueueWindow.refresh()
     end
     local allPlayers = sorted(combined(solo, finder, leader), "players")
     local held = mode == "dungeons" and ns.Filler.held() or {}
+    local turnedDown = mode == "dungeons" and ns.Filler.turnedDown() or {}
     for _, item in ipairs(allPlayers) do
         item.held = item.source == "finder" and held[item.player or item.name] or nil
+        item.turnedDown = item.source == "finder" and turnedDown[item.player or item.name] or nil
     end
     if paintQuiet() then
         return
