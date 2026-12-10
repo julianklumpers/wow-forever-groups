@@ -2,8 +2,6 @@
 
 **Pick a role, get a group.** Dungeons, raids, group quests and battlegrounds on WoW Forever, without the waiting and the chat spam.
 
-![Forever Groups: pick your role, click Find group, and your group forms itself](https://raw.githubusercontent.com/julianklumpers/wow-forever-groups/main/media/banner.png)
-
 ## Find a group in one click
 
 - Tick your roles and dungeons, press **Find group**, accept the popup. That's it.
@@ -24,8 +22,13 @@
 
 ## Raids (beta)
 
-- Upper Blackrock Spire, Barrow Deeps, Hyjal Summit and Onyxia's Lair, with your lockout and the bosses at a glance.
+![The Raids tab](https://raw.githubusercontent.com/julianklumpers/wow-forever-groups/main/media/screenshots/raids-tab.png)
+
+- Barrow Deeps, Hyjal Summit and Onyxia's Lair, with your lockout and the bosses at a glance.
 - **Join** a raid group, or **lead** one: plan how many tanks, healers and DPS (or which classes) it takes, and players from WoW's Group Finder who fit are invited.
+
+![Leading a raid: plan the groups and the loot rules](https://raw.githubusercontent.com/julianklumpers/wow-forever-groups/main/media/screenshots/raid-lead.png)
+
 - Not attuned for Onyxia yet? The tab walks you through the quest chain quest by quest, with a button per step that finds a group for it.
 - In the raid: its bosses and groups, and loot by your rules: master loot, soft reserves, main spec before off spec and +1 per item, with the rolls and the winner in the window.
 
@@ -37,7 +40,7 @@
 
 ## See who is looking
 
-![Who is looking](https://raw.githubusercontent.com/julianklumpers/wow-forever-groups/main/media/screenshots/who-is-looking.png)
+![Who is looking: the groups and the players](https://raw.githubusercontent.com/julianklumpers/wow-forever-groups/main/media/screenshots/who-is-looking-both.png)
 
 - Every player and group looking for the same dungeon, with their roles, classes and level.
 - Right-click to whisper, invite or ask to join.
