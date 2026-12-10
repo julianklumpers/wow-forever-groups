@@ -281,6 +281,7 @@ DS.fontFiles = {
     bodyBold = FONTS .. "InterTight-SemiBold.ttf",
     -- pills and tags: their 10 needs the heavier cut to read
     bodyHeavy = FONTS .. "InterTight-Bold.ttf",
+    bodyItalic = FONTS .. "InterTight-Italic.ttf",
 }
 
 function DS:FontFile(key)
@@ -315,6 +316,8 @@ DS.fonts = {
     smallBold = { "bodyBold", 12, "", "text" },
     -- a note beside a title ("2 selected")
     caption = { "body", 12, "", "textMuted" },
+    -- a Group Finder listing's note in Who is looking
+    note = { "bodyItalic", 11, "", "text" },
     label = { "bodyBold", 11, "", "goldMuted" },
     placeSpec = { "body", 11, "", "textMuted" },
     -- pills and tags; a status over a portrait a step bigger
@@ -362,6 +365,8 @@ DS.assets = {
     plus = DS.MEDIA .. "ui\\icon-plus",
     lock = DS.MEDIA .. "ui\\icon-lock",
     pin = DS.MEDIA .. "ui\\icon-pin",
+    location = DS.MEDIA .. "ui\\icon-location",
+    note = DS.MEDIA .. "ui\\icon-note",
     glow = DS.MEDIA .. "ui\\glow-soft",
     glowCorner = DS.MEDIA .. "ui\\glow-corner",
     glowEdge = DS.MEDIA .. "ui\\glow-edge",

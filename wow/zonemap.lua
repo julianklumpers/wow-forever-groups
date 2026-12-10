@@ -192,6 +192,20 @@ function ZoneMap.areaDistance(dungeon, area)
     return zone and info.steps[zone] or nil, info.most
 end
 
+-- A zone's name, or nil.
+function ZoneMap.zoneName(zone)
+    local map = current()
+    if not map or not zone then
+        return nil
+    end
+    for name, id in pairs(map.names) do
+        if id == zone then
+            return name
+        end
+    end
+    return nil
+end
+
 -- The zone a map lies in (a city's map climbs to its zone), or nil.
 function ZoneMap.zoneOfMap(map)
     if not current() then

@@ -1,5 +1,17 @@
 # Release notes
 
+## Unreleased
+
+### New
+
+- **Notes in Who is looking:** groups and players show the note on their Group Finder listing, without hovering.
+- **LookingForGroup chat:** groups and players posting in WoW's LookingForGroup channel for your dungeon, raid or
+  quest now show in Who is looking, with a chat icon and their post. Joining, Forever Groups asks a group whose post
+  wants your role, as it does for the Group Finder. Forever Groups reads the channel without it showing in your
+  chat; turn it off in the settings.
+- **Who is looking:** see how many zones each player is from your dungeon (or "far" on another continent), and on a
+  group's card the zone its leader is in. Hover a player for the zone's name.
+
 ## 0.37.0 (2026-12-08)
 
 ### New

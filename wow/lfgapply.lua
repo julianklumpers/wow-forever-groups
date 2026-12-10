@@ -94,7 +94,7 @@ local function settleAsks(roles)
         local news = (updatedAt and a.askedAt and updatedAt > a.askedAt) or ns.LfgList.isDelisted(a.listingId)
         if not a.over and not a.invitedAt and not a.yesAt and news then
             local found
-            for _, group in ipairs(ns.LfgList.groups()) do
+            for _, group in ipairs(ns.LfgChat.merge(ns.LfgList.groups(), "dungeons", true)) do
                 if group.leader == leader then
                     found = group
                 end
@@ -235,7 +235,7 @@ function nextPick(entry)
     for _, id in ipairs(entry.dungeons) do
         wanted[id] = true
     end
-    local groups = ns.Playstyle.filter(ns.LfgList.groups(), entry.playstyle)
+    local groups = ns.Playstyle.filter(ns.LfgChat.merge(ns.LfgList.groups(), "dungeons", true), entry.playstyle)
     for _, group in ipairs(groups) do
         if Apply.recentlyAsked(group.leader) or asks[group.leader] then
             exclude[group.id] = true

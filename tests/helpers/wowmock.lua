@@ -64,13 +64,13 @@ World.BATTLEGROUND_ACTIVITIES = {
     [926] = { map = 529, levels = { 20, 29 } },
 }
 
--- Forever's raids as the Group Finder might list them once they open
--- (2026-12-09): not in the client before. A test sets world.raidActivities
--- to these (or its own) to have them.
+-- Forever's raids as the Group Finder lists them since they opened
+-- (/fgp raids, 2026-12-10): not in the client before. A test sets
+-- world.raidActivities to these to have them.
 World.RAID_ACTIVITIES = {
-    [2101] = { name = "Barrow Deeps", size = 10, category = 114 },
-    [2102] = { name = "Hyjal Summit", size = 20, category = 114 },
-    [2103] = { name = "Onyxia's Lair", size = 40, category = 114 },
+    [1988] = { name = "The Barrow Deeps", size = 10, category = 114 },
+    [1987] = { name = "Hyjal Summit", size = 20, category = 114 },
+    [838] = { name = "Onyxia's Lair", size = 40, category = 114 },
 }
 
 World.QUEST_TAG_NAMES = { [1] = "Elite", [41] = "PvP", [81] = "Dungeon" }
@@ -1965,6 +1965,31 @@ local function buildEnv(world, client)
         world:channelNotice({ client }, "CHAT_MSG_CHANNEL_NOTICE", name, "YOU_CHANGED")
         return 0
     end
+    -- WoW's own channels (LookingForGroup): joined by name, no owner or
+    -- password; client.removedChannels: what ChatFrame_RemoveChannel took
+    -- out of the chat tabs.
+    env.JoinChannelByName = function(name)
+        client.worldJoins = (client.worldJoins or 0) + 1
+        if not client.channels[name] then
+            world.lastChannelId = (world.lastChannelId or 5) + 1
+            client.channels[name] = world.lastChannelId
+        end
+    end
+    env.JoinPermanentChannel = function(name)
+        env.JoinChannelByName(name)
+    end
+    env.GetChannelList = function()
+        local list = {}
+        for name, id in pairs(client.channels) do
+            list[#list + 1] = id
+            list[#list + 1] = name
+            list[#list + 1] = false
+        end
+        return unpack(list)
+    end
+    env.EnumerateServerChannels = function()
+        return "General", "LocalDefense", "LookingForGroup"
+    end
     -- As WoW: id, name, instance id, communities channel; 0 and nil when not in it.
     env.GetChannelName = function(name)
         if client.channels[name] then
@@ -2047,7 +2072,10 @@ local function buildEnv(world, client)
     end
     env.NUM_CHAT_WINDOWS = 1
     env.ChatFrame1 = {}
-    env.ChatFrame_RemoveChannel = function() end
+    client.removedChannels = {}
+    env.ChatFrame_RemoveChannel = function(_, name)
+        client.removedChannels[name] = true
+    end
     env.ChatFrame_AddMessageEventFilter = function(event, filter)
         client.chatFilters[event] = client.chatFilters[event] or {}
         table.insert(client.chatFilters[event], filter)

@@ -1088,6 +1088,42 @@ describe("Queue window scrolling", function()
     end)
 end)
 
+describe("Queue window notes", function()
+    it("shows a player's Group Finder note on a third line and still scrolls to the last player", function()
+        local world = World.new()
+        local client = world:addClient("Solo Player", { level = 20 })
+        unfold(client)
+        for i = 1, 30 do
+            world:list(string.format("Listed %02d", i), "D", 799, 20, 1000 - i)
+            if i == 1 or i == 2 or i == 30 then
+                world.listings[#world.listings].comment = "|Kq" .. i .. "|k"
+            end
+        end
+        world:advance(CONNECT)
+        client:slash("/dq")
+        client:click("Button", "None")
+        client:click("CheckButton", "The Deadmines")
+        world:advance(6)
+        world:advance(1)
+        assert.is_not_nil(client:findText("^|Kq1|k$"))
+        assert.is_nil(client:findText("^|Kq3|k$"))
+        assert.is_not_nil(client:findText("^1%-8 of 30, scroll for more$"))
+
+        local area
+        for _, widget in ipairs(client.widgets) do
+            if widget.scripts.OnMouseWheel and widget.shown then
+                area = area or (client:findText("^Listed 01$").parent.parent == widget and widget) or nil
+            end
+        end
+        for _ = 1, 12 do
+            area.scripts.OnMouseWheel(area, -1)
+        end
+        assert.is_not_nil(client:findText("^Listed 30$"))
+        assert.is_not_nil(client:findText("^|Kq30|k$"))
+        assert.is_not_nil(client:findText("^23%-30 of 30, scroll for more$"))
+    end)
+end)
+
 describe("Queue window order", function()
     it("lists tanks first, then healers, then DPS, longest waiting first within a role", function()
         local world = World.new()

@@ -37,7 +37,10 @@ people use it, though, the faster groups form.
 - **A note on your listing**: tell the Group Finder what you're after ("MS > OS", the quest you're doing).
 - **Good groups, not just fast ones**: a mix of classes, players close to the dungeon and close to your level.
 - **Who is looking**: see who's searching for the same dungeons, and whisper, invite or ask to join with a
-  right-click.
+  right-click. Each player shows how many zones they are from your dungeon (a coloured location pin), and each group where its leader is. Groups
+  and players show the note on their Group Finder listing.
+  Who posts in WoW's LookingForGroup channel for your dungeon, raid or quest shows too (read without
+  it showing in your chat), and a group whose post wants your role is asked when you join.
 - **In the dungeon**: who's still on the way, the bosses ticked off as they die, and your quests. If someone leaves,
   one click finds a replacement.
 - **Next dungeon**: had a good run? Keep the group and go again.

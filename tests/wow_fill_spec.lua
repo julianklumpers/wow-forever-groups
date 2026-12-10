@@ -2286,7 +2286,7 @@ describe("Players closer to the dungeon", function()
         client.ns.ZoneMap.setGraph({
             near = { [1] = { [2] = true }, [2] = { [1] = true, [3] = true }, [3] = { [2] = true, [4] = true },
                 [4] = { [3] = true } },
-            names = { Westfall = 1, Duskwood = 2, ["Redridge Mountains"] = 3, ["Swamp of Sorrows"] = 4 },
+            names = { Westfall = 1, Duskwood = 2, ["Redridge Mountains"] = 3, ["Swamp of Sorrows"] = 4, Durotar = 9 },
             starts = { ["5"] = { 1 } },
         })
     end
@@ -2366,6 +2366,67 @@ describe("Players closer to the dungeon", function()
         assert.is_true(invited(tank, "Far Dps"))
         tank.ns.Window.refresh()
         assert.is_nil(tank:findText("^Far · "))
+    end)
+
+    it("shows in Who is looking how far each player and group leader is from the ticked dungeon", function()
+        local world = World.new()
+        local client = world:addClient("Some Player", { level = 20 })
+        zoneMap(client)
+        listIn(world, "Here Heal", "H", "Westfall", 300)
+        listIn(world, "Near Dps", "D", "Duskwood", 300)
+        listIn(world, "Far Dps", "D", "Swamp of Sorrows", 300)
+        listIn(world, "Away Dps", "D", "Durotar", 300)
+        listIn(world, "Lost Dps", "D", "Nowhere", 300)
+        world:listGroup("Near Lead", 799, { T = 0, H = 1, D = 1 }, 300)
+        world.listings[#world.listings].area = "Duskwood"
+        world:advance(30)
+        client.ns.charDb.lastDungeons = { ["5"] = true }
+        client:slash("/dq")
+        world:advance(3)
+        client.ns.QueueWindow.showTab("players")
+        client.ns.Window.refresh()
+        local here = client:findText("^Here Heal$").parent
+        assert.is_true(here.whereDot.shown)
+        assert.is_false(here.where.shown)
+        assert.is_not_nil(client:findText("^1$"))
+        assert.is_not_nil(client:findText("^3$"))
+        assert.is_not_nil(client:findText("^far$"))
+        local lost = client:findText("^Lost Dps$").parent
+        assert.is_false(lost.where.shown)
+        local row = client:findText("^Near Dps$").parent
+        row.scripts.OnEnter(row)
+        local tip = table.concat(client.env.GameTooltip.lines, "\n")
+        assert.is_truthy(tip:find("Duskwood · 1 zone from The Deadmines", 1, true))
+        client.ns.QueueWindow.showTab("groups")
+        client.ns.Window.refresh()
+        local card = client:findText("^Near Lead$").parent
+        assert.are.equal("Duskwood", card.where.text)
+        assert.is_true(card.where.shown)
+        card.scripts.OnEnter(card)
+        tip = table.concat(client.env.GameTooltip.lines, "\n")
+        assert.is_truthy(tip:find("Duskwood · 1 zone from The Deadmines", 1, true))
+    end)
+
+    it("shows how far a Forever Groups player in the queue is, by the zone they send", function()
+        local world = World.new()
+        local client = world:addClient("Some Player", { level = 20 })
+        local queued = world:addClient("Queued Dps", { level = 20 })
+        zoneMap(client)
+        zoneMap(queued)
+        world:advance(30)
+        queued.ns.engine:setZone(3)
+        queued:slash("/dq join dps dm")
+        world:advance(3)
+        client.ns.charDb.lastDungeons = { ["5"] = true }
+        client:slash("/dq")
+        world:advance(3)
+        client.ns.QueueWindow.showTab("players")
+        client.ns.Window.refresh()
+        local row = client:findText("^Queued Dps$").parent
+        assert.are.equal("2", row.where.text)
+        row.scripts.OnEnter(row)
+        local tip = table.concat(client.env.GameTooltip.lines, "\n")
+        assert.is_truthy(tip:find("Redridge Mountains · 2 zones from The Deadmines", 1, true))
     end)
 
     it("invites a player further away once nobody closer came, and one on another continent last", function()

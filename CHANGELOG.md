@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased
+
+- Added: a group's card and a player's row in Who is looking show their Group Finder note on one line (on a card after a
+  note icon, `media/ui/icon-note.tga`, new in `tools/uitextures.py`; on a row without one); the whole note stays in the tooltip, in Inter Tight
+  Italic 11 (new `media/fonts/InterTight-Italic.ttf`, font style `note`). A player row
+  with a note gets a third line, so rows differ in height: the list now scrolls as far as the last rows still fill
+  it (`sections.most`, was a fixed number of rows). Only shown: the
+  note can't be read by addons, so matching and invites are unchanged.
+- Changed: "Needs you" on a group's card in Who is looking moved from the footer to the top right, beside the
+  leader; the leader's zone in the footer gets that room.
+- Added: posts in WoW's LookingForGroup chat channel as a third source (`wow/lfgchat.lua`). A player not in that
+  channel is joined to it, out of every chat tab, unless they left it themselves; setting "Read WoW's
+  LookingForGroup channel" (on by default) off leaves it again. The addon never posts in it. Groups looking for players ("LFM", "need tank",
+  "lf tank DM East") and players looking for a group ("LFG"), for dungeons, raids and quests (Questie's quest links),
+  show in Who is looking with a chat icon and the post in the tooltip, for 5 minutes after the last post. When
+  joining, a group whose post wants your role is asked like a Group Finder group (dungeons, raids, quests); a player
+  who posted is never invited by itself. Guild recruiting and posts about a later day or hour are left out. Built
+  on the posts of `/fgp lfgchat` (new probe command), 2026-12-09.
+- Added: Who is looking on the Dungeons tab shows how far each player is from the closest ticked dungeon they look
+  for: a coloured location pin and the number of zones or "far" on the row (the green pin alone in the dungeon's zone), the zone's name in the tooltip, and the
+  leader's zone in a group card's footer. From the Group Finder's `areaName` and the queue's zone, through
+  `ZoneMap` (new `ZoneMap.zoneName`); nothing shows for a zone not known.
+- Changed: the raids' Group Finder activities are fixed now that the raids are open (`/fgp raids`, 2026-12-10:
+  category 114 Raids, 838 Onyxia's Lair, 1987 Hyjal Summit, 1988 The Barrow Deeps) instead of guessed from every
+  category by name or size (`Raids.match` removed). The test world lists them under the same ids.
+
 ## 0.37.0 (2026-12-08)
 
 - Added: Onyxia's attunement shows how far you are within each step: "2/7" after each step's name, and under the

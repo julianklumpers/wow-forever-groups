@@ -12,7 +12,7 @@ The addon by part, with its main files. `/bugscan` and `/cleanup` scan a part by
 |---|---|---|
 | Matchmaking | The Forever Groups queue: who is grouped with whom, proposals, roles | `core/engine`, `matchmaker`, `queue`, `election`, `proposal`, `protocol`, `roles`, `dungeons`, `groupsize`, `zones`, `config`; `wow/main`, `queues` |
 | Channel and network | The hidden channel, sending, who is online, version check | `wow/comm`, `channellog`, `channelguard`, `presence`, `version`, `events`; `core/outbox`, `ratelimit` |
-| Group Finder search | Searching WoW's Group Finder, the own listing | `wow/lfglist`, `keysearch`, `input`, `lfglisting`, `features` |
+| Group Finder search | Searching WoW's Group Finder, the own listing, posts in WoW's LookingForGroup channel | `wow/lfglist`, `lfgchat`, `keysearch`, `input`, `lfglisting`, `features` |
 | Filling a group | Inviting Group Finder players, with whispers | `wow/filler`, `autofill`, `invites`, `whisperinvite`, `whispers`, `messages`; `core/fill`, `lfgpick` |
 | Join a group | Asking leaders to invite the player, reading their answers | `wow/lfgapply`; `core/asks`, `replies` |
 | Leading and wishes | Class choices and the level limit | `wow/partycompose`, `questcompose`, `partylevels`; `core/compose`, `levels`, `classes` |
@@ -630,11 +630,12 @@ file as OneForAll's tool measured them; `Raids.art` cuts it to the card's shape 
 client (not found with `/fgp loadscreens`, which shows file ids by the forty): it uses OneForAll's own picture
 (`media/raids/barrow-deeps.tga`, GPL-3.0, halved to 512 x 256).
 Before the patch the client has no raid in its Group Finder (`/fgp raids`, 2026-12-03: categories 2 Dungeons, 116
-Quests & Zones, 118 Battlegrounds, 120 Custom; only Upper Blackrock Spire has more than five players). So `LfgList`
-looks through every category for them (`raidsNeeded`, at most once a minute while none is found): an activity of
-more than five players that is no dungeon's (`Dungeons.byActivity`, which keeps Upper Blackrock Spire out), matched
-by name, else by size, as each raid has its own (`Raids.match`; the name WoW gives is the local one). The first
-category with one is the raids' (`raidCategory`); raid results are a fourth kind (`searchRaids`, `raidListings`),
+Quests & Zones, 118 Battlegrounds, 120 Custom; only Upper Blackrock Spire has more than five players). Since the
+patch (`/fgp raids`, 2026-12-10) category 114 Raids holds 838 Onyxia's Lair (40), 1987 Hyjal Summit (20) and 1988
+The Barrow Deeps (10), all in activity group 290; Upper Blackrock Spire stays 837 in Dungeons. These are fixed in
+`core/raids.lua` (`activity`); `LfgList` takes each once WoW has it in category 114 (`raidsNeeded`, again at most
+once a minute while none is there), with the name WoW gives as the local one (`Raids.setActivity`), and searches
+category 114 for them (`raidCategory`); raid results are a fourth kind (`searchRaids`, `raidListings`),
 each with `open` (the raid's size less its members) and WoW's places left per role only when some are left and they
 add up within `open` (for Upper Blackrock Spire they did not, so a raid's may not either). `/fgp raidapi` reads what
 a raid leader's addon may do (subgroups, loot, markers, assistant, ready check), with `try` from timers.
@@ -661,7 +662,7 @@ each step's title and the current step's quests in a box (`step.list`, `paintQue
 done as Next, the rest dimmed).
 
 Upper Blackrock Spire (`ubrs`) is a raid WoW keeps among the dungeons (`dungeon = "29"`, its activity 837 fixed in
-`lfg`, `Raids.byDungeon`): never matched among the raid activities (`Raids.match`), left out of the raid search, and
+`lfg`, `Raids.byDungeon`): no raid activity of its own, left out of the raid search, and
 found with the dungeons' search instead (`RaidFinder.search`, `RaidFinder.dungeonIds` in `searchParts`' main part
 while the Raids tab shows or it is looked for). `LfgList.raidListings` adds its dungeon listings as raid ones
 (`raids = { "ubrs" }`, `open` its size less the members), so joining, leading, Who is looking and the counts treat it
@@ -1162,6 +1163,12 @@ The window shows them too: `Filler.held()` (after the filler's last look, `state
 the same per-player check as the log, `Fill.reason`) gives each held player's role, seconds left and zones away;
 Who is looking puts an amber "Far · 0:20" pill on their row (the tooltip says how far and how long), and an open
 place of that role says "1 fits, far away" / "inviting in 0:20" (`card.heldText`).
+On the Dungeons tab every row of Who is looking shows how far that player is and a group card's footer where its
+leader is (`whereabouts` in `wow/ui/queuewindow.lua`): measured to the closest of their dungeons the player ticked,
+from the listing's `area` (`ZoneMap.zoneOfArea`) or a queue entry's zone (`ZoneMap.zoneName`). A location pin
+(`media/ui/icon-location.tga`, tinted) and the number of zones or "far" (another continent) on the row, the pin alone in the dungeon's zone, green in the dungeon's zone, gold one or two zones
+away, amber further; the tooltip names the zone ("Duskwood · 1 zone from The Deadmines"). Nothing shows when the
+zone is not known (no `areaName`, an area that is no zone of the map, a post in the LookingForGroup channel).
 Someone closer who shows up meanwhile takes the place. A player whose zone is not told (no `areaName`, an older
 client) and a dungeon or client without the map are left as they were: no wait, no order. Whisperers are not held.
 The queue carries the owner's zone as the 14th field of `Q` (a map id, `Engine:setZone` at connect and on
@@ -1491,6 +1498,34 @@ waiting for a place gets one "Sorry, our group for {dungeon} is full now" (`whis
 already told no place takes them, nor anyone in the party, and not after Stop with a place still open.
 Asking groups happens out of sight: no status, window or chat line says how many were asked (only the saved log
 does). With `/fg debug on` the status shows "Building your own group: inviting …" once the filler runs.
+
+### WoW's LookingForGroup channel
+
+`wow/lfgchat.lua` reads posts in WoW's own LookingForGroup chat channel as a third source, next to the queue and the
+Group Finder, for the Dungeons, Raids and Quests tabs (not Battlegrounds). WoW sends a channel's posts to its
+members only: `LfgChat.ensure`, `JOIN_DELAY` (15 s) after each loading screen (WoW joins its own channels first),
+joins a player who is not in it (`JoinChannelByName`, by the name `EnumerateServerChannels` lists, never in a
+battleground), takes it out of every chat tab (`ChatFrame_RemoveChannel`, also each later login while
+`charDb.lfgChatJoined`) and keeps the "Joined Channel" notice out of the chat. A player already in it keeps it as
+it was. Leaving it themselves (a hook on `LeaveChannelByName`; our own leave is told apart by a flag) sets
+`charDb.lfgChatLeft`: never joined again until they join it themselves (hooks on the join functions) or turn the
+setting back on. The setting (`db.noLfgChannel`, "Read WoW's LookingForGroup channel", on by default) off leaves the
+channel when Forever Groups joined it. Forever Groups never posts in it. The channel is
+told by its zone channel id 26 (`CHAT_MSG_CHANNEL`'s 7th argument), the same in every language; its name carries a
+number ("LookingForGroup 31", `/fgp lfgchat` 2026-12-09). `LfgChat.read` makes a post a group looking for players
+("LFM", "LF2M", "need", "lf tank …", German, French, Spanish and Russian words) or a player looking for a group
+("LFG", "LF group", "suche Gruppe", …; a player's phrase first, then a group's words, then "LFG" alone), with the
+dungeons (short names, chat names like "dm east" before "dm", full names in English and the player's language), the
+raids ("ony", "bd", "hyjal", "ubrs"; a raid post names no dungeon), the quests it links (Questie's
+"[[42] Khan Hratha (96222)]" or WoW's quest link), the roles (`WhisperInvite.rolesIn`; a group without one, or with
+"all", takes any; a player's are cut to their class, from the post's GUID) and a raid's "31/40". Guilds recruiting
+("<Guild>", "recruit", "discord", links) and posts with a date, time or weekday are left out, as is a post naming
+nothing known; the debug log says why. A post counts `LfgChat.KEPT` (5 min) from the last one; it is a listing like
+the Group Finder's (`chat = true`, `post`, a negative `id`, `remaining` one of each wanted role, a raid's `open`),
+merged in (`LfgChat.merge`, a player listed in the Group Finder counts there, not by their post) by Who is looking
+(its own icon, the post in the tooltip), and, groups only, by the joins: `Apply`'s next group, `RaidFinder.groupsWithRoom`
+and `QuestFinder` (a post for the quest it links, any level). `LfgList.isDelisted` / `stillListed` answer for a
+post's id. Never in `LfgList.listings()`: filling a group never invites a player who posted.
 
 ### Who is looking
 
@@ -1908,7 +1943,8 @@ place in window order.
   The letters are bundled in `media/fonts/` (SIL OFL, licences beside them): Barlow Semi Condensed SemiBold for
   `display` (titles and headings: the window's name, section titles, the header's tabs), Barlow Semi Condensed Bold
   for `mainButton`, Inter Tight Regular and SemiBold for `body` and `bodyBold` (all other text), Inter Tight Bold
-  for `bodyHeavy` (pills and tags, the `tiny` style). Inter Tight's
+  for `bodyHeavy` (pills and tags, the `tiny` style), Inter Tight Italic for `bodyItalic` (the `note` style: a
+  listing's note in Who is looking; Google Fonts' static 400 italic, version 3.004 like the others). Inter Tight's
   weights are static instances of Google Fonts' variable InterTight[wght].ttf (fontTools varLib.instancer, wght 400,
   600 and 700): WoW can't pick a weight from a variable font. Barlow has no Cyrillic letters, so Russian (the client's
   or chosen in the settings) takes Inter Tight SemiBold for `display` and Inter Tight Bold for `mainButton`
@@ -1954,7 +1990,7 @@ place in window order.
   seated as the composer's cards (`PartyCompose.seating`), its own line ("You lead this group: …"); everything under the banner hangs from `sections.body`
   (`QueueWindow.moveBody`); then a bar with the
   tanks, healers and DPS looking, Groups and Players tabs (`QueueWindow.showTab`), a Filter button whose menu has a
-  submenu per filter, then a card per group (leader with how many more as a badge, the users icon `media/ui/icon-users.tga` and "+1"; dungeon, Has, Needs with "Needs you") or a row per player With nothing ticked on the Dungeons or Quests tab (not
+  submenu per filter, then a card per group (leader with how many more as a badge, the users icon `media/ui/icon-users.tga` and "+1"; "Needs you" at the top right, dungeon, Has, Needs, and the Group Finder note on one line after the note icon `media/ui/icon-note.tga` from `tools/uitextures.py`: `LfgList.noteOf`, shown as WoW gives it since addons can't read it, the card a row taller) or a row per player (with a note a third line under the class line, no icon, the row `NOTE_LINE` taller; the top two lines sit in `row.top`, so they keep their place; the list scrolls by the item up to `sections.most`, the first item from which the rest still fill it) With nothing ticked on the Dungeons or Quests tab (not
   searching, solo or leading), whoever is around, the column shows "It's quiet here" with a line to tick something in place
   of the counts, tabs and lists (`paintQuiet` in `wow/ui/queuewindow.lua`), and for a solo player on Join a Lead a
   group button that sets Lead for that tab (`W.setWantsLead`). In a party (`partyLeads`, any tab) the Groups tab is

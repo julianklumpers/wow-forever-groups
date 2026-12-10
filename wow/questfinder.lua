@@ -77,6 +77,20 @@ local function hasZone(listing, zone)
     return false
 end
 
+-- A post in the LookingForGroup channel is for the quests it links, not for
+-- its zone; its level is not known.
+local function forQuest(listing, quest)
+    if not listing.chat then
+        return hasZone(listing, quest.zone)
+    end
+    for _, id in ipairs(listing.quests or {}) do
+        if id == tostring(quest.questID) then
+            return true
+        end
+    end
+    return false
+end
+
 -- { min, max }: the levels a listed player or group leader may have for
 -- this quest. With the quest's level unknown, the player's own counts.
 local function levelRange(quest)
@@ -241,10 +255,10 @@ function QuestFinder.onResults()
         local _, size = ns.QuestMatch.parse(key)
         local groups, skipped = {}, {}
         local range = quest and levelRange(quest)
-        for _, listing in ipairs(quest and listings or {}) do
-            if not listing.solo and hasZone(listing, quest.zone) and not asks:find(listing.leader)
+        for _, listing in ipairs(quest and ns.LfgChat.merge(listings, "zones", true) or {}) do
+            if not listing.solo and forQuest(listing, quest) and not asks:find(listing.leader)
                 and not ns.Apply.recentlyAsked(listing.leader) and (listing.members or 1) < size then
-                if ns.Levels.fits(range, listing.level) then
+                if listing.chat or ns.Levels.fits(range, listing.level) then
                     groups[#groups + 1] = listing
                 else
                     skipped[#skipped + 1] = string.format("%s %s", listing.leader, tostring(listing.level))

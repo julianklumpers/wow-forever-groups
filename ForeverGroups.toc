@@ -101,6 +101,7 @@ wow\autofill.lua
 wow\lfgapply.lua
 wow\lfglisting.lua
 wow\whisperinvite.lua
+wow\lfgchat.lua
 wow\run.lua
 wow\takelead.lua
 wow\questqueue.lua

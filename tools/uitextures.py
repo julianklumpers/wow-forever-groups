@@ -12,6 +12,8 @@ design itself; this does not touch them.
   the time left to accept a group.
 - icon-pin.tga: a map pin (shown about 10 px), before a place on the Raids
   tab.
+- icon-note.tga: a page with a folded corner and text lines (shown about
+  12 px), before a Group Finder listing's note on a group's card.
 - circle-ring.tga, circle-fill.tga: a solid ring (shown about 26 px wide,
   1 px line) and a disc, a boss's number in the bosses list.
 - circle-dashed.tga: a dashed ring (shown about 24 px wide, 1 px line, 16
@@ -278,6 +280,30 @@ def icon_pin():
     return lambda col, row: coverage(col, row, inside)
 
 
+def icon_note():
+    # A page outline with its top right corner folded, and three text lines.
+    width = 0.07 * SIZE
+    left, right, top, bottom = 0.2 * SIZE, 0.8 * SIZE, 0.08 * SIZE, 0.92 * SIZE
+    fold = 0.22 * SIZE
+    segments = [
+        (left, top, right - fold, top), (right - fold, top, right, top + fold),
+        (right, top + fold, right, bottom), (right, bottom, left, bottom), (left, bottom, left, top),
+        (right - fold, top, right - fold, top + fold), (right - fold, top + fold, right, top + fold),
+        (0.33 * SIZE, 0.45 * SIZE, 0.67 * SIZE, 0.45 * SIZE),
+        (0.33 * SIZE, 0.61 * SIZE, 0.67 * SIZE, 0.61 * SIZE),
+        (0.33 * SIZE, 0.77 * SIZE, 0.55 * SIZE, 0.77 * SIZE),
+    ]
+
+    def near_segment(x, y, ax, ay, bx, by):
+        dx, dy = bx - ax, by - ay
+        t = max(0.0, min(1.0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)))
+        return math.hypot(x - (ax + t * dx), y - (ay + t * dy)) <= width / 2
+
+    def inside(x, y):
+        return any(near_segment(x, y, *segment) for segment in segments)
+    return lambda col, row: coverage(col, row, inside)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     write_tga(os.path.join(OUT, "corner-fill.tga"), SIZE, corner_fill())
@@ -290,6 +316,7 @@ def main():
     write_tga(os.path.join(OUT, "icon-check.tga"), SIZE, icon_check())
     write_tga(os.path.join(OUT, "icon-clock.tga"), SIZE, icon_clock())
     write_tga(os.path.join(OUT, "icon-pin.tga"), SIZE, icon_pin())
+    write_tga(os.path.join(OUT, "icon-note.tga"), SIZE, icon_note())
     write_tga(os.path.join(OUT, "glow-corner.tga"), SIZE, glow_corner())
     write_tga(os.path.join(OUT, "glow-edge.tga"), SIZE, glow_edge())
     write_tga(os.path.join(OUT, "glow-round.tga"), BIG, glow_round())

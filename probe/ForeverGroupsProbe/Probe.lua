@@ -4186,6 +4186,209 @@ function Extra.raids()
         show(searchCategory), #ids, searched and "called" or show(err))
 end
 
+-- LookingForGroup chat (2026-12-09): how WoW names WoW's own LFG channel on
+-- Forever (also translated), and its posts, to build a reader of LFM / LFG
+-- lines on. Each post goes to db.lfgchat, not to the chat frame; the first
+-- post of every other channel logs its arguments once, so a translated name
+-- shows up too. join / leave: whether an addon can be in the channel without
+-- it showing in any chat tab (leave first if you joined it by hand).
+Extra.LFG_CHAT_MINUTES = 30
+Extra.LFG_CHAT_MAX = 4000
+Extra.LFG_CHAT_SUMMARY = 300
+Extra.LFG_CHAT_NAME = "LookingForGroup"
+Extra.LFG_NAMES = { "lookingforgroup", "suchenachgruppe", "buscargrupo", "поискспутников", "recherchegroupe" }
+-- WoW's id of the LookingForGroup channel in its channel data (ChatChannels).
+Extra.LFG_ZONE_ID = 26
+
+function Extra.isLfgChannel(baseName, channelString, zoneId)
+    if zoneId == Extra.LFG_ZONE_ID then
+        return true
+    end
+    for _, text in ipairs({ baseName, channelString }) do
+        if type(text) == "string" and not isSecret(text) then
+            local lower = text:lower():gsub("^%d+%.%s*", "")
+            for _, name in ipairs(Extra.LFG_NAMES) do
+                if lower:find(name:lower(), 1, true) == 1 then
+                    return true
+                end
+            end
+        end
+    end
+    return false
+end
+
+function Extra.lfgChatSurvey()
+    log("INFO", "lfgchat: GetChannelList -> %s", showAll(pcall(resolve("GetChannelList"))))
+    log("INFO", "lfgchat: GetChannelName(%s) -> %s", Extra.LFG_CHAT_NAME,
+        showAll(pcall(GetChannelName, Extra.LFG_CHAT_NAME)))
+    local enumerate = resolve("EnumerateServerChannels")
+    if type(enumerate) == "function" then
+        log("INFO", "lfgchat: EnumerateServerChannels -> %s", showAll(pcall(enumerate)))
+    end
+    local ok, n = pcall(GetNumDisplayChannels)
+    for i = 1, ok and tonumber(n) or 0 do
+        log("INFO", "lfgchat: display channel %d: %s", i, showAll(pcall(GetChannelDisplayInfo, i)))
+    end
+    if GetChatWindowChannels then
+        for i = 1, NUM_CHAT_WINDOWS or 10 do
+            local shown = { GetChatWindowChannels(i) }
+            if #shown > 0 then
+                log("INFO", "lfgchat: chat window %d shows %s", i, showAll(unpack(shown)))
+            end
+        end
+    end
+end
+
+function Extra.lfgChatStore(line)
+    local lines = db.lfgchat
+    lines[#lines + 1] = line
+    while #lines > Extra.LFG_CHAT_MAX do
+        table.remove(lines, 1)
+    end
+end
+
+function Extra.onLfgChat(_, _, text, sender, language, channelString, _, flags, zoneId, index, baseName, languageId,
+                         lineId, guid)
+    local watch = Extra.lfgChat
+    if not watch then
+        return
+    end
+    local lfg = Extra.isLfgChannel(baseName, channelString, zoneId)
+    local key = show(baseName) .. "/" .. show(zoneId)
+    if not lfg and not watch.others[key] then
+        watch.others[key] = true
+        log("RECV", "lfgchat: other channel %s: zone id %s, index %s, base %s", show(channelString), show(zoneId),
+            show(index), show(baseName))
+        return
+    end
+    if not lfg then
+        return
+    end
+    local class = "?"
+    local byGuid = resolve("GetPlayerInfoByGUID")
+    if type(guid) == "string" and not isSecret(guid) and type(byGuid) == "function" then
+        local found, _, english = pcall(byGuid, guid)
+        class = found and show(english) or "error"
+    end
+    if not watch.first then
+        watch.first = true
+        log("RECV", "lfgchat: first LFG post, all arguments: text %s | sender %s | language %s | channel %s | "
+            .. "flags %s | zone id %s | index %s | base %s | language id %s | line %s | guid %s | class %s",
+            show(text), show(sender), show(language), show(channelString), show(flags), show(zoneId), show(index),
+            show(baseName), show(languageId), show(lineId), show(guid), class)
+    end
+    watch.posts = watch.posts + 1
+    if type(sender) == "string" and not isSecret(sender) and not watch.senders[sender] then
+        watch.senders[sender] = true
+        watch.senderCount = watch.senderCount + 1
+    end
+    Extra.lfgChatStore(string.format("%s | %s | %s | %s | %s", date("%H:%M:%S"), show(sender), class,
+        show(language), isSecret(text) and "<secret>" or tostring(text)))
+end
+
+function Extra.lfgChatSummary(generation)
+    local watch = Extra.lfgChat
+    if not watch or watch.generation ~= generation then
+        return
+    end
+    log("INFO", "lfgchat: %d LFG posts from %d players so far", watch.posts, watch.senderCount)
+    C_Timer.After(Extra.LFG_CHAT_SUMMARY, function()
+        Extra.lfgChatSummary(generation)
+    end)
+end
+
+function Extra.lfgChatStop()
+    local watch = Extra.lfgChat
+    if not watch then
+        return
+    end
+    Extra.lfgChat = nil
+    Extra.lfgChatFrame:UnregisterEvent("CHAT_MSG_CHANNEL")
+    Extra.lfgChatStore(string.format("--- stop %s: %d posts from %d players", date("%Y-%m-%d %H:%M:%S"),
+        watch.posts, watch.senderCount))
+    log("INFO", "lfgchat: stopped, %d LFG posts from %d players; /reload or log out to save them "
+        .. "(ForeverGroupsProbeDB.lfgchat)", watch.posts, watch.senderCount)
+end
+
+function Extra.lfgChatHide()
+    local name = Extra.LFG_CHAT_NAME
+    for i = 1, NUM_CHAT_WINDOWS or 10 do
+        local frame = _G["ChatFrame" .. i]
+        if frame then
+            for _, attempt in ipairs({
+                { ChatFrame_RemoveChannel, function(f) f(frame, name) end },
+                { resolve("ChatFrameUtil.RemoveChannel"), function(f) f(frame, name) end },
+                { RemoveChatWindowChannel, function(f) f(i, name) end },
+            }) do
+                if type(attempt[1]) == "function" and pcall(attempt[2], attempt[1]) then
+                    break
+                end
+            end
+        end
+    end
+end
+
+function Extra.lfgChatJoin()
+    local id = GetChannelName(Extra.LFG_CHAT_NAME)
+    if type(id) == "number" and id > 0 then
+        log("WARN", "lfgchat join: already in %s (channel %d); /fgp lfgchat leave first", Extra.LFG_CHAT_NAME, id)
+        return
+    end
+    log("INFO", "lfgchat join: JoinChannelByName -> %s", showAll(pcall(JoinChannelByName, Extra.LFG_CHAT_NAME)))
+    C_Timer.After(2, function()
+        Extra.lfgChatHide()
+        C_Timer.After(1, function()
+            local joined = GetChannelName(Extra.LFG_CHAT_NAME)
+            log(type(joined) == "number" and joined > 0 and "PASS" or "FAIL", "lfgchat join: GetChannelName -> %s",
+                showAll(GetChannelName(Extra.LFG_CHAT_NAME)))
+            Extra.lfgChatSurvey()
+            log("INFO", "lfgchat join: a world channel lists among General and Trade in the Social window's "
+                .. "Chat Channels with many members; a player channel of the same name has an owner and few")
+        end)
+    end)
+end
+
+function Extra.lfgChatCmd(rest)
+    local word = (rest or ""):lower():match("^%s*(%S*)")
+    if word == "off" then
+        Extra.lfgChatStop()
+        return
+    elseif word == "join" then
+        Extra.lfgChatJoin()
+        return
+    elseif word == "leave" then
+        log("INFO", "lfgchat leave: LeaveChannelByName -> %s", showAll(pcall(LeaveChannelByName, Extra.LFG_CHAT_NAME)))
+        return
+    end
+    Extra.lfgChatStop()
+    local minutes = tonumber(word) or Extra.LFG_CHAT_MINUTES
+    db.lfgchat = db.lfgchat or {}
+    Extra.lfgChatSurvey()
+    local id = GetChannelName(Extra.LFG_CHAT_NAME)
+    if not (type(id) == "number" and id > 0) then
+        log("WARN", "lfgchat: not in %s by that name; posts of a translated LFG channel are still kept",
+            Extra.LFG_CHAT_NAME)
+    end
+    Extra.lfgChatGeneration = (Extra.lfgChatGeneration or 0) + 1
+    local generation = Extra.lfgChatGeneration
+    Extra.lfgChat = { generation = generation, posts = 0, senders = {}, senderCount = 0, others = {} }
+    Extra.lfgChatStore(string.format("--- start %s, %d minutes", date("%Y-%m-%d %H:%M:%S"), minutes))
+    if not Extra.lfgChatFrame then
+        Extra.lfgChatFrame = CreateFrame("Frame")
+        Extra.lfgChatFrame:SetScript("OnEvent", Extra.onLfgChat)
+    end
+    Extra.lfgChatFrame:RegisterEvent("CHAT_MSG_CHANNEL")
+    log("INFO", "lfgchat: keeping every LFG post for %d minutes (/fgp lfgchat off stops)", minutes)
+    C_Timer.After(minutes * 60, function()
+        if Extra.lfgChat and Extra.lfgChat.generation == generation then
+            Extra.lfgChatStop()
+        end
+    end)
+    C_Timer.After(Extra.LFG_CHAT_SUMMARY, function()
+        Extra.lfgChatSummary(generation)
+    end)
+end
+
 -- What a raid leader's addon can do in this client: which functions exist,
 -- the raid as WoW tells it, the lockouts; with "try" (raid leader, a second
 -- member in the raid) each action from a timer as an addon would, then
@@ -6232,6 +6435,8 @@ local COMMANDS = {
     { "raid", "as party leader outside an instance: turn the party into a raid and back, from a timer", cmdRaid },
     { "raids", "the raids in the Group Finder: categories, activities, sizes, and who lists for them now",
         Extra.raids },
+    { "lfgchat", "[minutes | off | join | leave] keep WoW's LookingForGroup chat posts (default 30 min) in "
+        .. "ForeverGroupsProbeDB.lfgchat; join / leave: be in it without a chat tab showing it", Extra.lfgChatCmd },
     { "raidapi", "[try] raid functions, roster, loot and lockouts; try: as raid leader, subgroup, loot, marker, "
         .. "assistant and ready check from timers, then undone", Extra.raidApi },
     { "setrole", "[tank|heal|dps] [party2] [now] as leader: set party1's role from a timer in 3 s (now: at once), "

@@ -76,7 +76,7 @@ end
 -- The listed groups for this raid with room for one of the roles.
 function RaidFinder.groupsWithRoom(raid, roles)
     local groups = {}
-    for _, listing in ipairs((ns.LfgList.raidListings())) do
+    for _, listing in ipairs(ns.LfgChat.merge((ns.LfgList.raidListings()), "raids", true)) do
         if forRaid(listing, raid) and listing.leader ~= ns.selfName and RaidFinder.hasRoom(listing, roles) then
             groups[#groups + 1] = listing
         end

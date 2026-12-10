@@ -252,7 +252,7 @@ end
 local function finderSource(subject)
     if subject == "raids" then
         local wanted = QueueWindow.wantedRaids()
-        return (ns.LfgList.raidListings()), function(listing)
+        return ns.LfgChat.merge((ns.LfgList.raidListings()), "raids"), function(listing)
             return sharesDungeon(listing.raids, wanted)
         end
     end
@@ -264,12 +264,12 @@ local function finderSource(subject)
     end
     if subject == "quests" then
         local zones = zonesOf(QueueWindow.wantedQuests(), true)
-        return (ns.LfgList.zoneListings()), function(listing)
+        return ns.LfgChat.merge((ns.LfgList.zoneListings()), "zones"), function(listing)
             return sharesDungeon(listing.zones, zones)
         end
     end
     local wanted = QueueWindow.wantedDungeons()
-    return (ns.LfgList.listings()), function(listing)
+    return ns.LfgChat.merge((ns.LfgList.listings()), "dungeons"), function(listing)
         return sharesDungeon(listing.dungeons, wanted)
     end
 end
@@ -363,9 +363,10 @@ local function needingMe(wanted, subject, roles)
         end
         return result
     end
-    local listings, field = ns.LfgList.listings(), "dungeons"
+    local listings, field = ns.LfgChat.merge((ns.LfgList.listings()), "dungeons", true), "dungeons"
     if isQuests(subject) then
-        listings, field, wanted = (ns.LfgList.zoneListings()), "zones", (zonesOf(wanted, subject == "quests"))
+        listings, field, wanted = ns.LfgChat.merge((ns.LfgList.zoneListings()), "zones", true), "zones",
+            (zonesOf(wanted, subject == "quests"))
     end
     for _, listing in ipairs(listings) do
         local needs = false
@@ -447,7 +448,7 @@ local countCache, countToken = {}, nil
 function cachedResult(kind, wanted, compute)
     local engine = ns.engine
     local _, zonesAt = ns.LfgList.zoneListings()
-    local token = string.format("%d:%d:%d:%d:%d:%s:%s:%d:%s", ns.LfgList.version(),
+    local token = string.format("%d:%d:%d:%d:%d:%d:%s:%s:%d:%s", ns.LfgList.version(), ns.LfgChat.version(),
         engine and engine.queue.version or -1, ns.questEngine and ns.questEngine.queue.version or -1,
         ns.bgEngine and ns.bgEngine.queue.version or -1, ns.Playstyle.mine(),
         tostring(ns.Features.groupFinder()), tostring(zonesAt), ns.Party.playerLevel() or 0,
@@ -474,7 +475,8 @@ local function countLooking(wanted, subject)
         end
     end
     if subject == "raids" then
-        for _, listing in ipairs(ns.Features.groupFinder() and (ns.LfgList.raidListings()) or {}) do
+        for _, listing in ipairs(ns.LfgChat.merge(ns.Features.groupFinder() and (ns.LfgList.raidListings()) or {},
+            "raids")) do
             if listing.solo and listing.name ~= ns.selfName and sharesDungeon(listing.raids, wanted) then
                 add(listing.roles)
             end
@@ -512,6 +514,7 @@ local function countLooking(wanted, subject)
     if quests then
         listings, field, areas = (ns.LfgList.zoneListings()), "zones", (zonesOf(wanted, subject == "quests"))
     end
+    listings = ns.LfgChat.merge(ns.Features.groupFinder() and listings or {}, field)
     if engine then
         for _, entry in ipairs(engine.queue:list()) do
             local mine = engine.myEntry and entry.id == engine.myEntry.id
@@ -523,7 +526,7 @@ local function countLooking(wanted, subject)
             end
         end
     end
-    for _, listing in ipairs(ns.Features.groupFinder() and listings or {}) do
+    for _, listing in ipairs(listings) do
         if listing.solo and listing.name ~= ns.selfName and sharesDungeon(listing[field], areas)
             and styleFits(listing, subject) then
             add(listing.roles)
@@ -590,6 +593,13 @@ local CARD_HEIGHT = 151
 -- about the roles it needs (a questing group in WoW's Group Finder).
 local NEED_ROW = 26
 local NEED_ICON = 21
+local NOTE_ROW = 26
+local NOTE_ICON = 12
+-- The location pin before how far a player or group leader is, in the
+-- colour of how far.
+local PIN = 11
+-- A player row's third line, with their Group Finder note.
+local NOTE_LINE = 18
 -- The design's padding of a group's card.
 local CARD_PAD = 14
 local CARD_GAP = 11
@@ -601,6 +611,7 @@ local SOURCES = {
     -- The eye has empty room around it in its frame of the texture; cut in so
     -- it shows as large as the addon's icon.
     finder = { texture = "Interface\\LFGFrame\\LFG-Eye", coords = { 0.016, 0.109, 0.031, 0.219 } },
+    chat = { texture = "Interface\\GossipFrame\\GossipGossipIcon" },
 }
 local EXPECTED = { T = 1, H = 1, D = 3 }
 
@@ -667,14 +678,79 @@ local function areaNames(item)
     return names
 end
 
+-- Where a player (a group's leader) is, measured to the closest of their
+-- dungeons the player ticked: { area, steps, dungeon, tone }, or nil when
+-- their zone is not known (a post in the LookingForGroup channel).
+local function whereabouts(item)
+    if mode ~= "dungeons" then
+        return nil
+    end
+    local listing = item.group or item.listing
+    local area = listing and listing.area
+    local zone = item.zone
+    if area then
+        zone = ns.ZoneMap.zoneOfArea(area)
+    else
+        area = ns.ZoneMap.zoneName(zone)
+    end
+    if not zone or not area then
+        return nil
+    end
+    local wanted = QueueWindow.wantedDungeons()
+    local best
+    for _, id in ipairs((listing and listing.dungeons) or (item.areas and item.areas.ids) or {}) do
+        local steps, most = ns.ZoneMap.distance(id, zone)
+        local rank = most ~= nil and wanted[id] and ns.Zones.rank(steps, most)
+        if rank and (not best or rank < best.rank) then
+            best = { rank = rank, steps = steps, dungeon = id }
+        end
+    end
+    if not best then
+        return nil
+    end
+    local steps = best.steps
+    best.area = area
+    best.tone = (steps == 0 and "success") or (steps and steps <= 2 and "gold") or "levelHard"
+    return best
+end
+
+-- Zones to the dungeon, "far" on another continent; nothing in its own zone,
+-- where the green dot says enough.
+local function stepsText(where)
+    if where.steps == 0 then
+        return ""
+    end
+    return where.steps and tostring(where.steps) or L["far"]
+end
+
+local function addWhereLine(item)
+    local where = whereabouts(item)
+    if not where then
+        return
+    end
+    local name, steps = Dungeons.name(where.dungeon), where.steps
+    local text = (steps == 0 and string.format(L["%s · the zone of %s"], where.area, name))
+        or (steps == 1 and string.format(L["%s · 1 zone from %s"], where.area, name))
+        or (steps and string.format(L["%s · %d zones from %s"], where.area, steps, name))
+        or string.format(L["%s · far from %s"], where.area, name)
+    local r, g, b = ns.DS:Color(where.tone)
+    GameTooltip:AddLine(text, r, g, b, true)
+end
+
 local function buildPlayerRow(list, i)
     local DS = ns.DS
     local row = CreateFrame("Frame", nil, list)
     row:SetSize(INNER, PLAYER_HEIGHT)
     row:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -(i - 1) * PLAYER_HEIGHT)
     DS:Hover(row, "row")
+    -- The name and class lines keep their place when a note makes the row
+    -- taller.
+    row.top = CreateFrame("Frame", nil, row)
+    row.top:SetPoint("TOPLEFT")
+    row.top:SetPoint("TOPRIGHT")
+    row.top:SetHeight(PLAYER_HEIGHT)
     row.classIcon = DS:CreateClassIcon(row, "WARRIOR", 28)
-    row.classIcon:SetPoint("LEFT", 4, 0)
+    row.classIcon:SetPoint("LEFT", row.top, "LEFT", 4, 0)
     row.crown = row:CreateTexture(nil, "ARTWORK")
     row.crown:SetTexture(DS.assets.leader)
     row.crown:SetSize(19, 19)
@@ -692,19 +768,30 @@ local function buildPlayerRow(list, i)
     row.pills = {}
     -- Fits an open place but waits, further from the dungeon: "Far · 0:20".
     row.heldPill = DS:CreateTag(row, "", "levelHard")
-    row.heldPill:SetPoint("LEFT", row.sub, "RIGHT", 6, 0)
     row.heldPill:Hide()
+    -- How far from the dungeon: a pin and "2", "far" or nothing (in its zone).
+    row.whereDot = row:CreateTexture(nil, "ARTWORK")
+    row.whereDot:SetTexture(DS.assets.location)
+    row.whereDot:SetSize(PIN, PIN)
+    row.whereDot:SetPoint("LEFT", row.sub, "RIGHT", 6, 0)
+    row.where = DS:Text(row, "smallBold", "")
+    row.where:SetPoint("LEFT", row.whereDot, "RIGHT", 3, 0)
     -- At the right: "Lvl 14" over the time waited, then where they come from.
     row.source = row:CreateTexture(nil, "ARTWORK")
     row.source:SetSize(20, 20)
-    row.source:SetPoint("RIGHT", 0, 0)
+    row.source:SetPoint("RIGHT", row.top, "RIGHT", 0, 0)
     row.level = DS:Text(row, "smallBold", "")
     row.level:SetJustifyH("RIGHT")
-    row.level:SetPoint("BOTTOMRIGHT", row, "RIGHT", -28, 1)
+    row.level:SetPoint("BOTTOMRIGHT", row.top, "RIGHT", -28, 1)
     row.time = DS:Text(row, "small", "")
     DS:SetTextColor(row.time, "textDim")
     row.time:SetJustifyH("RIGHT")
-    row.time:SetPoint("TOPRIGHT", row, "RIGHT", -28, -2)
+    row.time:SetPoint("TOPRIGHT", row.top, "RIGHT", -28, -2)
+    row.note = DS:Text(row, "note", "")
+    row.note:SetPoint("TOPLEFT", row.sub, "BOTTOMLEFT", 0, -4)
+    row.note:SetWidth(INNER - 4 - 28 - DS.space.m - 28)
+    row.note:SetJustifyH("LEFT")
+    row.note:SetWordWrap(false)
     row:EnableMouse(true)
     -- The wheel over a row scrolls the list.
     row:EnableMouseWheel(true)
@@ -762,8 +849,17 @@ local function paintPills(owner, after, names, color, room)
     end
 end
 
+local function playerNote(item)
+    return ns.LfgList.noteOf(item.group or item.listing)
+end
+
+local function playerRowHeight(item)
+    return PLAYER_HEIGHT + (playerNote(item) and NOTE_LINE or 0)
+end
+
 -- A player: the roles they can play, class icon, name in the class colour,
--- the class and their dungeons under it, level and time waiting.
+-- the class and their dungeons under it, a third line with their note, level
+-- and time waiting.
 local function paintPlayerRow(row, item)
     row.item = item
     row:SetAlpha(item.unwanted and 0.4 or 1)
@@ -778,7 +874,7 @@ local function paintPlayerRow(row, item)
     for i, role in ipairs(roles) do
         local icon = row.roleIcons[role]
         icon:ClearAllPoints()
-        icon:SetPoint("RIGHT", row, "RIGHT", -(ROLES_RIGHT + (#roles - i) * ROLE_STEP), 0)
+        icon:SetPoint("RIGHT", row.top, "RIGHT", -(ROLES_RIGHT + (#roles - i) * ROLE_STEP), 0)
     end
     local class = item.classes and item.classes[1]
     local party = item.party ~= nil
@@ -796,16 +892,37 @@ local function paintPlayerRow(row, item)
     -- Up to the role icons: from the class line's end to theirs, with a gap.
     local left = 4 + 28 + ns.DS.space.m + math.ceil(row.sub:GetStringWidth() or 0)
     local right = INNER - ROLES_RIGHT - #roles * ROLE_STEP - ns.DS.space.m
+    local after = row.sub
+    local where = whereabouts(item)
+    local steps = where and stepsText(where)
+    row.whereDot:SetShown(where ~= nil)
+    row.where:SetShown(steps ~= nil and steps ~= "")
+    if where then
+        row.whereDot:SetVertexColor(ns.DS:Color(where.tone))
+        left, after = left + 6 + PIN, row.whereDot
+    end
+    if steps and steps ~= "" then
+        row.where:SetText(steps)
+        ns.DS:SetTextColor(row.where, where.tone)
+        left, after = left + 3 + math.ceil(row.where:GetStringWidth() or 0), row.where
+    end
     local held = item.held
     row.heldPill:SetShown(held ~= nil)
     if held then
         row.heldPill:SetText(string.format(L["Far · %s"], Widgets.formatTime(held.left)))
+        row.heldPill:ClearAllPoints()
+        row.heldPill:SetPoint("LEFT", after, "RIGHT", 6, 0)
         left = left + 6 + (row.heldPill:GetWidth() or 0)
+        after = row.heldPill
     end
-    paintPills(row, held and row.heldPill or row.sub, areaNames(item), nil, right - left)
+    paintPills(row, after, areaNames(item), nil, right - left)
     local level = item.levelText or (item.level and tostring(item.level))
     row.level:SetText(level and string.format(L["Lvl %s"], level) or "")
     row.time:SetText(item.time or "")
+    local note = playerNote(item)
+    row.note:SetText(note or "")
+    row.note:SetShown(note ~= nil)
+    row:SetHeight(PLAYER_HEIGHT + (note and NOTE_LINE or 0))
     local source = SOURCES[item.source]
     row.source:SetShown(source ~= nil)
     if source then
@@ -855,6 +972,17 @@ local function buildGroupCard(list)
     DS:SetTextColor(card.needLabel, "textDim")
     card.needLabel:SetPoint("TOPLEFT", card.hasLabel, "BOTTOMLEFT", 0, -15)
     card.hasItems, card.needItems = {}, {}
+    -- A Group Finder listing's note: a protected string that only WoW can
+    -- read, so it is shown as it is, on one line (whole in the tooltip).
+    card.noteIcon = card:CreateTexture(nil, "ARTWORK")
+    card.noteIcon:SetTexture(DS.assets.note)
+    card.noteIcon:SetSize(NOTE_ICON, NOTE_ICON)
+    card.noteIcon:SetVertexColor(DS:Color("goldMuted"))
+    card.note = DS:Text(card, "note", "")
+    card.note:SetPoint("LEFT", card.noteIcon, "RIGHT", 6, 0)
+    card.note:SetWidth(INNER - 10 - CARD_PAD - NOTE_ICON - 6 - 15)
+    card.note:SetJustifyH("LEFT")
+    card.note:SetWordWrap(false)
     local line = card:CreateTexture(nil, "BORDER")
     line:SetColorTexture(DS:Color("line"))
     line:SetHeight(1)
@@ -862,7 +990,16 @@ local function buildGroupCard(list)
     line:SetPoint("BOTTOMRIGHT", -15, 36)
     card.footer = DS:Text(card, "small", "")
     card.footer:SetPoint("BOTTOMLEFT", 15, 15)
-    card.needsYou:SetPoint("RIGHT", card, "BOTTOMRIGHT", -15, 15 + 6)
+    -- Where the leader is: a pin in the colour of how far, and the zone.
+    card.whereDot = card:CreateTexture(nil, "ARTWORK")
+    card.whereDot:SetTexture(DS.assets.location)
+    card.whereDot:SetSize(PIN, PIN)
+    card.whereDot:SetPoint("LEFT", card.footer, "RIGHT", 6, 0)
+    card.where = DS:Text(card, "small", "")
+    card.where:SetPoint("LEFT", card.whereDot, "RIGHT", 4, 0)
+    card.where:SetJustifyH("LEFT")
+    card.where:SetWordWrap(false)
+    card.needsYou:SetPoint("RIGHT", card, "TOPRIGHT", -15, -CARD_PAD - 8)
     card.source = card:CreateTexture(nil, "ARTWORK")
     card.source:SetSize(10, 10)
     card.source:SetPoint("BOTTOMRIGHT", -15, 16)
@@ -1031,11 +1168,30 @@ local function paintGroupCard(card, item, mine)
         card.needItems[i]:Hide()
     end
     card.needLabel:SetShown(shown > 0)
-    card:SetHeight(shown > 0 and CARD_HEIGHT or CARD_HEIGHT - NEED_ROW)
+    local note = ns.LfgList.noteOf(item.group or item.listing)
+    card.noteIcon:ClearAllPoints()
+    card.noteIcon:SetPoint("TOPLEFT", shown > 0 and card.needLabel or card.hasLabel, "BOTTOMLEFT", 0, -15)
+    card.noteIcon:SetShown(note ~= nil)
+    card.note:SetText(note or "")
+    card.note:SetShown(note ~= nil)
+    card:SetHeight(CARD_HEIGHT - (shown > 0 and 0 or NEED_ROW) + (note and NOTE_ROW or 0))
     card.needsYou:SetShown(needsYou)
     local level = item.levelText or (item.level and tostring(item.level))
-    card.footer:SetText(level and string.format(L["Lvl %s · waiting %s"], level, item.time or "")
-        or string.format(L["waiting %s"], item.time or ""))
+    local where = whereabouts(item)
+    card.footer:SetText((level and string.format(L["Lvl %s · waiting %s"], level, item.time or "")
+        or string.format(L["waiting %s"], item.time or "")) .. (where and " ·" or ""))
+    card.whereDot:SetShown(where ~= nil)
+    card.where:SetShown(where ~= nil)
+    if where then
+        card.whereDot:SetVertexColor(DS:Color(where.tone))
+        DS:SetTextColor(card.where, where.tone)
+        card.where:SetWidth(0)
+        card.where:SetText(where.area)
+        local room = (card:GetWidth() or INNER) - 15 - 6 - PIN - 4 - math.ceil(card.footer:GetStringWidth() or 0) - 15
+        if (card.where:GetStringWidth() or 0) > room then
+            card.where:SetWidth(math.max(20, room))
+        end
+    end
     -- A group with a place for you has a gold edge; the one Forever Groups
     -- is asking for your invite glows gold too, as the banner above.
     local joining = sections.joining and sections.joining == (leader or item.name)
@@ -1393,6 +1549,7 @@ local function queueItems(rules)
         end
         items[#items + 1] = { roles = roles, needs = needs, roleCounts = roleCounts, needCounts = letterCounts(needs),
             name = name, dungeonText = dungeonText, areas = { ids = entry.dungeons }, source = "addon",
+            zone = entry.zone,
             wishes = #entry.members > 1 and mode == "dungeons" and wishesOf(entry.compose, needs) or nil,
             compose = entry.compose,
             player = menu and entry.id or nil, party = #entry.members > 1 and entry or nil,
@@ -1444,7 +1601,7 @@ local function groupFinderItems(rules)
         -- (Filler.hidden); how a group comes about stays out of sight.
         if not (mode == "dungeons" and ns.Filler.hidden(listing)) then
             items[#items + 1] = { roles = listing.roles, needs = "", name = listing.name, listing = listing,
-                source = "finder",
+                source = listing.chat and "chat" or "finder",
                 areas = { ids = listing.dungeons, zones = listing.zones, battlegrounds = listing.battlegrounds,
                     raids = listing.raids },
                 dungeonText = areaText(listing.dungeons, listing.zones, listing.battlegrounds, listing.raids),
@@ -1491,11 +1648,16 @@ local function groupFinderGroupItems()
     local items = {}
     for _, listing in ipairs(QueueWindow.groupFinderGroups(mode)) do
         local present, needs, presentCounts, needCounts = groupRoles(listing)
+        -- A post says what a group needs, not who is in it.
+        if listing.chat then
+            present, presentCounts = "", { T = 0, H = 0, D = 0 }
+        end
         items[#items + 1] = { roles = present, needs = needs, roleCounts = presentCounts, needCounts = needCounts,
-            name = string.format("%s +%d", listing.leader, (listing.members or 1) - 1),
+            name = (listing.members or 1) > 1 and string.format("%s +%d", listing.leader, listing.members - 1)
+                or listing.leader,
             dungeonText = areaText(listing.dungeons, listing.zones, listing.battlegrounds, listing.raids),
             player = listing.leader,
-            group = listing, classes = classesOf(listing), source = "finder",
+            group = listing, classes = classesOf(listing), source = listing.chat and "chat" or "finder",
             time = Widgets.formatTime(listing.age or 0), waited = listing.age or 0,
             level = listing.level,
             color = { Widgets.classColor(listing.classToken) } }
@@ -1542,6 +1704,11 @@ end
 local function addSourceLine(item)
     if item.source == "addon" then
         GameTooltip:AddLine(L["In the Forever Groups queue: matched for you by itself."], 0.6, 0.6, 0.6, true)
+    elseif item.source == "chat" then
+        local listing = item.group or item.listing
+        GameTooltip:AddLine("\"" .. listing.post .. "\"", 1, 1, 1, true)
+        GameTooltip:AddLine(string.format(L["Posted in the LookingForGroup channel %s ago."],
+            Widgets.formatTime(GetTime() - listing.at)), 0.6, 0.6, 0.6, true)
     end
 end
 
@@ -1564,6 +1731,7 @@ function QueueWindow.showRowTooltip(row, item)
         if areas ~= "" then
             GameTooltip:AddLine(areas, 1, 0.82, 0, true)
         end
+        addWhereLine(item)
         local held = item.held
         if held then
             local wait = Widgets.formatTime(held.left)
@@ -1667,6 +1835,7 @@ function QueueWindow.showRowTooltip(row, item)
         GameTooltip:AddLine(table.concat(names, ", ") .. "  ·  " .. string.format(L["listed %s"], item.time), 0.85,
             0.85, 0.85, true)
     end
+    addWhereLine(item)
     addSourceLine(item)
     if item.player then
         addHint(item.group and L["Right-click: request to join, or whisper the leader"]
@@ -1789,30 +1958,45 @@ local function paintList(items, empty)
             sections.bar:Hide()
         end
         sections.more:Hide()
-        sections.items, sections.room = items, #items
+        sections.items, sections.most = items, 0
         sections.empty:SetShown(#items == 0)
         sections.empty:SetText(L[empty])
         return
     end
-    local step = PLAYER_HEIGHT
-    local room = math.max(1, math.floor((list:GetHeight() or 440) / step))
-    sections.room = room
+    -- Rows with a note are taller: the list scrolls by the item, as far as
+    -- the last ones still fill it.
+    local height = list:GetHeight() or 440
+    local most, used = #items, 0
+    while most > 0 and used + playerRowHeight(items[most]) <= height do
+        used = used + playerRowHeight(items[most])
+        most = most - 1
+    end
+    most = math.min(most, math.max(0, #items - 1))
+    sections.most = most
     sections.items = items
-    sections.offset = math.max(0, math.min(sections.offset, #items - room))
-    local visible = math.min(room, #items - sections.offset)
-    for i = 1, math.max(visible, #sections.rows) do
-        local item = i <= visible and items[sections.offset + i] or nil
-        if item then
+    sections.offset = math.max(0, math.min(sections.offset, most))
+    local visible, y, full = 0, 0, false
+    for i = 1, math.max(#items - sections.offset, #sections.rows) do
+        local item = items[sections.offset + i]
+        local rowHeight = item and playerRowHeight(item)
+        full = full or not item or (visible > 0 and y + rowHeight > height)
+        if full and i > #sections.rows then
+            break
+        end
+        if not full then
             local row = sections.rows[i] or buildPlayerRow(list, i)
             sections.rows[i] = row
+            row:ClearAllPoints()
+            row:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -y)
             paintPlayerRow(row, item)
+            visible, y = visible + 1, y + rowHeight
         elseif sections.rows[i] then
             sections.rows[i]:Hide()
         end
     end
     sections.empty:SetShown(#items == 0)
     sections.empty:SetText(L[empty])
-    local scrolls = #items > room
+    local scrolls = most > 0
     sections.more:SetShown(scrolls)
     if scrolls then
         sections.more:SetText(string.format(L["%d-%d of %d, scroll for more"], sections.offset + 1,
@@ -1822,9 +2006,8 @@ local function paintList(items, empty)
     if bar then
         bar:SetShown(scrolls)
         if scrolls then
-            local most = #items - room
             sections.painting = true
-            bar:SetVisibleExtentPercentage(room / #items)
+            bar:SetVisibleExtentPercentage(visible / #items)
             bar:SetPanExtentPercentage(1 / most)
             bar:SetScrollPercentage(sections.offset / most)
             sections.painting = false
@@ -2352,7 +2535,7 @@ local function build(column)
     list:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -PAD - 7, 30)
     list:EnableMouseWheel(true)
     list:SetScript("OnMouseWheel", function(_, delta)
-        local most = math.max(0, #(sections.items or {}) - (sections.room or 1))
+        local most = sections.most or 0
         local step = sections.tab == "groups" and 1 or 3
         sections.offset = math.min(most, math.max(0, sections.offset - delta * step))
         if not wheelBlocked then
@@ -2383,7 +2566,7 @@ local function build(column)
             if sections.painting then
                 return
             end
-            local most = math.max(0, #(sections.items or {}) - (sections.room or 1))
+            local most = sections.most or 0
             local offset = math.floor((tonumber(percentage) or 0) * most + 0.5)
             if offset ~= sections.offset then
                 sections.offset = offset

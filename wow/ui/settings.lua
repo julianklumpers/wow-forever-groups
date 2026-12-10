@@ -60,6 +60,14 @@ local PAGES = {
                 desc = "Others can apply to your group; applicants with a role you need are invited.",
                 tip = "While your group still needs players, it is listed so others can apply; applicants "
                     .. "with a role you need are invited." },
+            { key = "noLfgChannel", inverted = true,
+                label = "Read WoW's LookingForGroup channel",
+                desc = "Players and groups posting there show in Who is looking; groups are asked when you join.",
+                tip = "Forever Groups reads the posts in WoW's LookingForGroup chat channel: players and "
+                    .. "groups looking for your dungeon, raid or quest show in Who is looking, and a group whose "
+                    .. "post wants your role is asked when you join. Not in that channel? You are put in it "
+                    .. "without it showing in your chat. Leave it yourself and Forever Groups leaves it be. "
+                    .. "Forever Groups never posts there." },
             { key = "noWhisperInvite", inverted = true, parent = "noGroupFinder",
                 label = "Invite players who whisper me a needed role",
                 desc = "A whisper like 'heal?' gets an invite while that role is still open.",
@@ -427,6 +435,9 @@ local function buildOptions(page, spec)
                 ns.db[option.key] = not on or nil
             else
                 ns.db[option.key] = on or nil
+            end
+            if option.key == "noLfgChannel" then
+                ns.LfgChat.settingChanged()
             end
             if option.key == "noGroupFinder" and on then
                 -- A click may search: fill the lists right away.

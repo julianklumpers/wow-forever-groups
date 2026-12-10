@@ -18,20 +18,24 @@ ns = ns or {}
 -- dungeon: a raid WoW keeps among the dungeons (Upper Blackrock Spire, a
 -- dungeon of core/dungeons.lua, its Group Finder activity `lfg`): found
 -- with the dungeons' search, listed for always (core/dungeons.lua's own).
--- order: its place among the raids of its size.
+-- order: its place among the raids of its size. activity: its Group Finder
+-- activity in WoW's Raids category (/fgp raids, 2026-12-10).
 local LIST = {
     { id = "barrow", name = "Barrow Deeps", short = "BD", size = 10, level = 60, about = "Beneath Mount Hyjal",
+        activity = 1988,
         bosses = { "Chillhowl", "Elder Tangleclaw", "Khalith the Dreadspinner", "Well of Sorrow",
             "Amethrax", "Del'lynar Songwood", "Ravus and Darlissa", "Sonya Darkhallow" },
         key = { item = 277136, name = "Brooch of the Wardens", quality = 2 }, typical = { T = 2, H = 3, D = 5 },
         art = { file = "Interface\\AddOns\\ForeverGroups\\media\\raids\\barrow-deeps", area = { 0, 1, 0, 1 },
             aspect = 3 } },
     { id = "hyjal", name = "Hyjal Summit", short = "HS", size = 20, level = 60, about = "Summit of Mount Hyjal",
+        activity = 1987,
         bosses = { "Bandalar", "Ancient of Decay", "Time-Lost Battalion", "Sylvestris Dusksong", "Old Gloomlurker",
             "Gharalis the Abyssal", "Kathris the Haunted", "Anara Chillwind", "Elder Minderel", "Tracker Stillwind",
             "Council of Thorns", "Nythus the Dreambound", "The Wild King" }, typical = { T = 3, H = 5, D = 12 },
         art = { file = 131847, area = { 0.02, 0.98, 0.27, 0.80 }, aspect = 2.415 } },
     { id = "onyxia", name = "Onyxia's Lair", short = "ONY", size = 40, level = 60, about = "Dustwallow Marsh",
+        activity = 838,
         bosses = { "Onyxia" }, entrance = { map = 1445, x = 0.526, y = 0.768 },
         quests = { Alliance = 6502, Horde = 6602 }, typical = { T = 3, H = 10, D = 27 },
         art = { file = 131863, area = { 0.03, 0.97, 0.20, 0.80 }, aspect = 2.089 } },
@@ -100,8 +104,8 @@ local QUEST_NAMES = {
     [6602] = "Blood of the Black Dragon Champion",
 }
 
--- byActivity: WoW's Group Finder activity of each raid, read in game
--- (Raids.setActivity); lfg: that activity, once known.
+-- byActivity: the raids by Group Finder activity, once WoW has it
+-- (Raids.setActivity); lfg: the raid's activity from then on.
 -- byDungeon: the raids WoW keeps among the dungeons, by dungeon id.
 local Raids = { list = LIST, byId = {}, byActivity = {}, byDungeon = {}, QUEST_NAMES = QUEST_NAMES }
 
@@ -155,29 +159,6 @@ end
 
 function Raids.get(id)
     return Raids.byId[id]
-end
-
--- The raid a Group Finder activity is for, by its name (English clients)
--- or else by its size, as only one raid WoW lists as a raid has each size:
--- nil for any other (and for those it keeps among the dungeons).
--- dungeon: the activity is one of a dungeon (Upper Blackrock Spire has ten
--- players too). Returns the raid, or nil.
-function Raids.match(name, size, dungeon)
-    if dungeon then
-        return nil
-    end
-    local lower = type(name) == "string" and string.lower(name) or ""
-    for _, raid in ipairs(LIST) do
-        if not raid.dungeon and string.find(lower, string.lower(raid.name), 1, true) then
-            return raid
-        end
-    end
-    for _, raid in ipairs(LIST) do
-        if not raid.dungeon and size == raid.size then
-            return raid
-        end
-    end
-    return nil
 end
 
 function Raids.setActivity(activity, raid, localName)

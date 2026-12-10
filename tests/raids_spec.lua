@@ -8,14 +8,6 @@ local function plain(text)
 end
 
 describe("the raids", function()
-    it("are told apart by the Group Finder activity's name, else by its size, never a dungeon's", function()
-        assert.are.equal("hyjal", Raids.match("Hyjal Summit", 20).id)
-        assert.are.equal("onyxia", Raids.match("Onyxia's Lair", 40).id)
-        assert.are.equal("barrow", Raids.match("Hügelgrabtiefen", 10).id)
-        assert.is_nil(Raids.match("Upper Blackrock Spire", 10, true))
-        assert.is_nil(Raids.match("Mount Hyjal", 0))
-    end)
-
     it("follow Onyxia's attunement step by step, a step done once its last quest is", function()
         local done = {}
         local function isDone(quest)
@@ -127,14 +119,15 @@ describe("the Raids tab", function()
 
     it("finds the raids among the Group Finder's activities and reads who lists for them", function()
         local world = raidWorld()
-        world:list("Hs Heal", "H", 2102, 60)
-        world:list("Ony Dps", "D", 2103, 60)
-        local id = world:listGroup("Hs Lead", 2102, { T = 0, H = 0, D = 0 })
+        world:list("Hs Heal", "H", 1987, 60)
+        world:list("Ony Dps", "D", 838, 60)
+        local id = world:listGroup("Hs Lead", 1987, { T = 0, H = 0, D = 0 })
         world.listings[id].numMembers = 12
         world.listings[id].level = 60
         local client = open(world)
         ready(client, "hyjal")
-        assert.are.equal(2102, client.ns.LfgList.raidActivity("hyjal"))
+        assert.are.equal(1987, client.ns.LfgList.raidActivity("hyjal"))
+        assert.are.equal("The Barrow Deeps", client.ns.Raids.name("barrow"))
         local found = {}
         for _, listing in ipairs(client.ns.LfgList.raidListings()) do
             found[listing.name] = listing.raids[1]
@@ -153,9 +146,9 @@ describe("the Raids tab", function()
 
     it("lists the player for the raid, asks the fullest group's leader and joins when invited", function()
         local world = raidWorld()
-        local small = world:listGroup("Small Lead", 2102, { T = 0, H = 0, D = 0 })
+        local small = world:listGroup("Small Lead", 1987, { T = 0, H = 0, D = 0 })
         world.listings[small].numMembers = 6
-        local big = world:listGroup("Big Lead", 2102, { T = 0, H = 0, D = 0 })
+        local big = world:listGroup("Big Lead", 1987, { T = 0, H = 0, D = 0 })
         world.listings[big].numMembers = 15
         local client = open(world)
         ready(client, "hyjal")
@@ -167,7 +160,7 @@ describe("the Raids tab", function()
         assert.is_truthy(asked.text:find("could you invite me for Hyjal Summit", 1, true), asked.text)
         client:press("W")
         assert.is_true(client.listed)
-        assert.are.same({ 2102 }, client.listingArgs[1].activityIDs)
+        assert.are.same({ 1987 }, client.listingArgs[1].activityIDs)
         client:invitedBy("Big Lead")
         world:advance(1)
         assert.are.same({ "Big Lead" }, client.party)
@@ -175,11 +168,28 @@ describe("the Raids tab", function()
         assert.is_true(client:said("Joined Big Lead's raid"))
     end)
 
+    it("asks the leader of a raid that posted in the LookingForGroup channel for the player's role", function()
+        local world = raidWorld()
+        local client = open(world)
+        ready(client, "hyjal")
+        client.guids["Player-1-Raid Poster"] = "WARRIOR"
+        client:fire("CHAT_MSG_CHANNEL", "LFM Hyjal 12/20 need dps", "Raid Poster", "", "4. LookingForGroup 31", "",
+            "", 26, 4, "LookingForGroup 31", 0, 1, "Player-1-Raid Poster")
+        local groups = client.ns.QueueWindow.groupFinderGroups("raids")
+        assert.are.equal(1, #groups)
+        assert.are.equal(8, groups[1].open)
+        client:click("Button", "FIND GROUP")
+        world:advance(2)
+        local asked = client.whispers[#client.whispers]
+        assert.are.equal("Raid Poster", asked.target)
+        assert.is_truthy(asked.text:find("could you invite me for Hyjal Summit", 1, true), asked.text)
+    end)
+
     it("joins a listed raid's leader who invites without being asked, but no stranger", function()
         local world = raidWorld()
-        local id = world:listGroup("Hs Lead", 2102, { T = 0, H = 0, D = 0 })
+        local id = world:listGroup("Hs Lead", 1987, { T = 0, H = 0, D = 0 })
         world.listings[id].numMembers = 20
-        local other = world:listGroup("Other Lead", 2102, { T = 0, H = 0, D = 0 })
+        local other = world:listGroup("Other Lead", 1987, { T = 0, H = 0, D = 0 })
         world.listings[other].numMembers = 10
         local client = open(world)
         ready(client, "hyjal")
@@ -197,7 +207,7 @@ describe("the Raids tab", function()
 
     it("does not ask a group whose places per role have none for the player's role", function()
         local world = raidWorld()
-        local id = world:listGroup("Healer Lead", 2103, { T = 0, H = 2, D = 0 })
+        local id = world:listGroup("Healer Lead", 838, { T = 0, H = 2, D = 0 })
         world.listings[id].numMembers = 30
         world.listings[id].counts = { TANK = 3, HEALER = 5, DAMAGER = 22, TANK_REMAINING = 0, HEALER_REMAINING = 2,
             DAMAGER_REMAINING = 0 }
@@ -212,7 +222,7 @@ describe("the Raids tab", function()
 
     it("count a group without WoW's places per role as having room for any role", function()
         local world = raidWorld()
-        local id = world:listGroup("Hs Lead", 2102, { T = 0, H = 0, D = 0 })
+        local id = world:listGroup("Hs Lead", 1987, { T = 0, H = 0, D = 0 })
         world.listings[id].numMembers = 8
         world.listings[id].level = 60
         world.listings[id].counts = { TANK = 2, HEALER = 0, DAMAGER = 6 }
@@ -539,9 +549,9 @@ describe("the Raids tab", function()
 
     it("invite with Any class a player of the layout's class for a role first", function()
         local world = raidWorld()
-        world:list("Hunter Dps", "D", 2102, 60, 900)
+        world:list("Hunter Dps", "D", 1987, 60, 900)
         world.listings[#world.listings].class = "HUNTER"
-        world:list("Mage Dps", "D", 2102, 60, 100)
+        world:list("Mage Dps", "D", 1987, 60, 100)
         world.listings[#world.listings].class = "MAGE"
         local client = open(world, { level = 60, class = "PRIEST" })
         client:click("CheckButton", "Healer")
@@ -672,7 +682,7 @@ describe("the Raids tab", function()
     it("leads a raid: lists it and invites only listed players who fit a free place of the plan", function()
         local world = raidWorld()
         local function lister(name, roles, class, age)
-            world:list(name, roles, 2102, 60, age)
+            world:list(name, roles, 1987, 60, age)
             world.listings[#world.listings].class = class
         end
         lister("War Tank", "T", "WARRIOR", 500)
@@ -697,7 +707,7 @@ describe("the Raids tab", function()
         assert.are.same({ "War Tank", "Priest Heal", "Mage Dps" }, client.invites)
         client:press("W")
         assert.is_true(client.listed)
-        assert.are.same({ 2102 }, client.listingArgs[1].activityIDs)
+        assert.are.same({ 1987 }, client.listingArgs[1].activityIDs)
         for _, applicant in ipairs({ { "War Apply", "T", "WARRIOR" }, { "Rogue Apply", "D", "ROGUE" },
             { "Mage Apply", "D", "MAGE" } }) do
             local id = client:applicant(applicant[1], applicant[2], 60)
@@ -731,7 +741,7 @@ describe("the Raids tab", function()
     it("invite no applicant while the party's five places are taken by invites on their way", function()
         local world = raidWorld()
         for i = 1, 4 do
-            world:list("Mage Dps" .. i, "D", 2102, 60, 100 + i)
+            world:list("Mage Dps" .. i, "D", 1987, 60, 100 + i)
             world.listings[#world.listings].class = "MAGE"
         end
         local client = open(world, { level = 60, class = "PRIEST" })
@@ -930,7 +940,7 @@ describe("the Raids tab", function()
 
     it("keep leading when the party of one from the first invite breaks up on a decline", function()
         local world = raidWorld()
-        world:list("Mage Dps", "D", 2102, 60, 100)
+        world:list("Mage Dps", "D", 1987, 60, 100)
         world.listings[#world.listings].class = "MAGE"
         local client = open(world, { level = 60, class = "PRIEST" })
         client.inviteMakesParty = true
@@ -1053,7 +1063,7 @@ describe("the Raids tab", function()
     it("whisper a listed player once, however often WoW refuses the invite for a full party", function()
         local world = raidWorld()
         for i = 1, 4 do
-            world:list("First Dps" .. i, "D", 2102, 60, 900)
+            world:list("First Dps" .. i, "D", 1987, 60, 900)
             world.listings[#world.listings].class = "MAGE"
         end
         local client = open(world, { level = 60, class = "PRIEST" })
@@ -1063,7 +1073,7 @@ describe("the Raids tab", function()
         client:click("Button", "Lead")
         client:click("Button", "CREATE GROUP")
         world:advance(2)
-        world:list("Late Dps", "D", 2102, 60, 100)
+        world:list("Late Dps", "D", 1987, 60, 100)
         world.listings[#world.listings].class = "MAGE"
         client:press("W")
         for i = 1, 100 do
@@ -1090,7 +1100,7 @@ describe("the Raids tab", function()
             { "Bear Tank", "T", "DRUID", 100 },
         }
         for _, player in ipairs(players) do
-            world:list(player[1], player[2], 2101, 60, player[4])
+            world:list(player[1], player[2], 1988, 60, player[4])
             world.listings[#world.listings].class = player[3]
         end
         local client = open(world, { level = 60, class = "WARRIOR" })
@@ -1173,7 +1183,7 @@ describe("the Raids tab", function()
 
     it("keeps looking after a /reload", function()
         local world = raidWorld()
-        local id = world:listGroup("Hs Lead", 2102, { T = 0, H = 0, D = 0 })
+        local id = world:listGroup("Hs Lead", 1987, { T = 0, H = 0, D = 0 })
         world.listings[id].numMembers = 12
         local client = open(world)
         ready(client, "hyjal")
@@ -1187,7 +1197,7 @@ describe("the Raids tab", function()
 
     it("keeps leading after a /reload, with the invites still out", function()
         local world = raidWorld()
-        world:list("Hs Heal", "H", 2102, 60)
+        world:list("Hs Heal", "H", 1987, 60)
         local client = open(world)
         ready(client, "hyjal")
         client:click("Button", "Lead")

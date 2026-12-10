@@ -100,11 +100,12 @@ local notBattleground = {}
 local raidListings = {}
 local raidsUpdatedAt
 local raidsSearchedAt = -math.huge
--- The raids' activities come with Forever's patch of 2026-12-09, in a
--- category not known before: every category is looked through for them
--- (Raids.match), again at most every RAID_LOOK_GAP s while none is found.
--- raidCategory: the category of the first one found.
+-- The raids' activities (core/raids.lua's `activity`, /fgp raids on
+-- 2026-12-10) in WoW's Raids category; looked up again at most every
+-- RAID_LOOK_GAP s while WoW has none of them ready. raidCategory: set once
+-- one is found.
 local RAID_LOOK_GAP = 60
+local CATEGORY_RAIDS = 114
 local raidCategory
 local raidsLookedAt = -math.huge
 -- WoW may not have its activities ready at login (0 zones then, 41 later in
@@ -245,26 +246,15 @@ local function raidsNeeded()
     end
     raidsLookedAt = GetTime()
     local count = 0
-    local categories = call("GetAvailableCategories")
-    for _, category in ipairs(type(categories) == "table" and categories or {}) do
-        if not isSecret(category) and category ~= CATEGORY_BATTLEGROUNDS and category ~= zoneCategory then
-            local activities = call("GetAvailableActivities", category)
-            for _, activity in ipairs(type(activities) == "table" and activities or {}) do
-                local info = call("GetActivityInfoTable", activity)
-                local size = type(info) == "table" and not isSecret(info.maxNumPlayers) and info.maxNumPlayers
-                local name = type(info) == "table" and readableText(info.fullName)
-                local raid = type(size) == "number" and size > 5
-                    and ns.Raids.match(name, size, Dungeons.byActivity[activity] ~= nil)
-                if raid then
-                    ns.Raids.setActivity(activity, raid, name)
-                    raidCategory = raidCategory or category
-                    count = count + 1
-                end
-            end
+    for _, raid in ipairs(ns.Raids.list) do
+        local info = raid.activity and call("GetActivityInfoTable", raid.activity)
+        if type(info) == "table" and info.categoryID == CATEGORY_RAIDS then
+            ns.Raids.setActivity(raid.activity, raid, readableText(info.fullName))
+            raidCategory = CATEGORY_RAIDS
+            count = count + 1
         end
     end
-    Log.debug("group finder raids: %d activities%s", count,
-        raidCategory and (" in category " .. tostring(raidCategory)) or "")
+    Log.debug("group finder raids: %d of their activities", count)
 end
 
 local function raidsOf(info)
@@ -1744,6 +1734,9 @@ end
 -- Whether a result is still listed, also when it could not be read (its
 -- leader's name not there yet): asks wait for it instead of giving up.
 function LfgList.isDelisted(id)
+    if ns.LfgChat.isChatId(id) then
+        return not ns.LfgChat.isCurrent(id)
+    end
     local info = id ~= nil and call("GetSearchResultInfo", id)
     return type(info) == "table" and not isSecret(info.isDelisted) and info.isDelisted == true
 end
@@ -1751,6 +1744,8 @@ end
 function LfgList.stillListed(id)
     if id == nil then
         return false
+    elseif ns.LfgChat.isChatId(id) then
+        return ns.LfgChat.isCurrent(id)
     end
     local info = call("GetSearchResultInfo", id)
     return type(info) == "table" and not isSecret(info.isDelisted) and not info.isDelisted
