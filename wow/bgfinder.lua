@@ -543,6 +543,9 @@ function BgFinder.onWhisper(text, sender)
     Log.detail("%s answered: \"%s\" (%s)", sender, text, answer or "unclear")
     state.asks:answer(sender, answer)
     if answer == "no" then
+        if not asked.request then
+            ns.Apply.rememberRefusal(sender)
+        end
         BgFinder.onResults()
         return
     end

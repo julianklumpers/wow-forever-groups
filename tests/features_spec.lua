@@ -1219,7 +1219,7 @@ describe("the group card", function()
         assert.are.same({ "Subtlety" }, again.ns.Spec.treesOf("Vaielia Poisonblade"))
     end)
 
-    it("does not inspect a member who told their points over the party channel", function()
+    it("does not inspect a member who told their points and item level over the party channel", function()
         local world = World.new()
         local leader = world:addClient("Tanky Mctank", { level = 20 })
         world:advance(12)
@@ -1227,11 +1227,76 @@ describe("the group card", function()
         leader.partyClasses = { ["Swole Mcg"] = "WARRIOR" }
         leader.inspectTalents["Swole Mcg"] = { { 9000, 12 } }
         leader.ns.Spec.onMessage("Swole Mcg", "v1|SP|WARRIOR|0/12/0")
+        leader.ns.ItemLevel.onMessage("Swole Mcg", "v1|IL|27")
         leader.ns.GroupView.track("5")
         leader:fire("GROUP_ROSTER_UPDATE")
         world:advance(5)
         assert.are.same({}, leader.inspects)
         assert.are.same({ "Fury" }, leader.ns.Spec.treesOf("Swole Mcg"))
+    end)
+
+    it("shows each member's item level at the top right, where they are at the top left, and in the tooltip",
+        function()
+        local world = World.new()
+        local leader = world:addClient("Tanky Mctank", { level = 20, itemLevel = 24 })
+        world:advance(12)
+        leader.party, leader.isLeader = { "Vaielia Poisonblade", "Swole Mcg", "Far Mage", "Heally Mcheal" }, true
+        leader.partyClasses = { ["Vaielia Poisonblade"] = "ROGUE", ["Swole Mcg"] = "WARRIOR", ["Far Mage"] = "MAGE",
+            ["Heally Mcheal"] = "PRIEST" }
+        leader.ns.ItemLevel.onMessage("Heally Mcheal", "v1|IL|22")
+        leader.inspectTalents["Vaielia Poisonblade"] = { { 1000, 4 } }
+        leader.inspectItemLevels["Vaielia Poisonblade"] = 31
+        leader.inspectTalents["Swole Mcg"] = { { 9000, 12 } }
+        leader.inspectItemLevels["Swole Mcg"] = 40
+        leader.farAway["Far Mage"] = true
+        leader.ns.Spec.onMessage("Swole Mcg", "v1|SP|WARRIOR|0/12/0")
+        leader.ns.GroupView.track("5")
+        leader:fire("GROUP_ROSTER_UPDATE")
+        world:advance(12)
+        assert.are.same({ "Vaielia Poisonblade", "Swole Mcg", "Heally Mcheal", "Far Mage" }, leader.inspects)
+        leader:slash("/dq")
+        local level = leader:findText("^ilvl 31$")
+        assert.is_not_nil(level)
+        assert.is_not_nil(leader:findText("^ilvl 40$"))
+        assert.is_not_nil(leader:findText("^ilvl 24$"))
+        local card = level.parent.parent
+        assert.are.equal("BOTTOMRIGHT", card.levelPill.point[1])
+        assert.is_true(card.status.shown)
+        assert.are.equal("BOTTOMLEFT", card.status.point[1])
+        local hover = card.memberHover
+        hover.scripts.OnEnter(hover)
+        assert.are.equal("Vaielia Poisonblade", leader.env.GameTooltip.text)
+        assert.are.same({ "Item level 31" }, leader.env.GameTooltip.lines)
+        local far
+        for _, other in ipairs(leader.ns.WindowParts.ui.groupPanel.cards) do
+            if other.memberHover and other.memberHover.member and other.memberHover.member.name == "Far Mage" then
+                far = other
+            end
+        end
+        assert.is_false(far.levelPill.shown)
+        far.memberHover.scripts.OnEnter(far.memberHover)
+        assert.are.equal("Item level not known yet", leader.env.GameTooltip.lines[1])
+    end)
+
+    it("tells the party its item level, and learns a member's from theirs", function()
+        local world = World.new()
+        local leader = world:addClient("Tanky Mctank", { level = 20, itemLevel = 24 })
+        world:advance(12)
+        leader.party, leader.isLeader = { "Swole Mcg" }, true
+        leader.inCombat = true
+        leader:fire("GROUP_ROSTER_UPDATE")
+        world:advance(4)
+        local told
+        for _, sent in ipairs(leader.sent) do
+            if sent == "v1|IL|24" then
+                told = sent
+            end
+        end
+        assert.is_not_nil(told)
+        assert.is_true(leader.ns.ItemLevel.onMessage("Swole Mcg", "v1|IL|38"))
+        assert.are.equal(38, leader.ns.ItemLevel.of("Swole Mcg"))
+        assert.is_true(leader.ns.ItemLevel.onMessage("Swole Mcg", "v1|IL|lots"))
+        assert.are.equal(38, leader.ns.ItemLevel.of("Swole Mcg"))
     end)
 
     it("shows where the others are once you are inside", function()

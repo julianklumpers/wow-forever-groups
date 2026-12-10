@@ -1231,6 +1231,32 @@ end
 local inspecting
 
 local function readInspect(unit)
+    do
+    -- Item level: WoW's own numbers, then the average of the equipped items' levels
+    -- read from their links (slots 1-17 without the shirt, 4).
+        log("INFO", "ilvl: GetAverageItemLevel() (own) -> %s", probeCall("GetAverageItemLevel"))
+        log("INFO", "ilvl: C_PaperDollInfo.GetInspectItemLevel(%s) -> %s", unit,
+            probeCall("C_PaperDollInfo.GetInspectItemLevel", unit))
+        local detailed = resolve("C_Item.GetDetailedItemLevelInfo") or resolve("GetDetailedItemLevelInfo")
+        local links, total, counted = 0, 0, 0
+        for slot = 1, 17 do
+            if slot ~= 4 then
+                local ok, link = pcall(resolve("GetInventoryItemLink") or function() end, unit, slot)
+                if ok and type(link) == "string" and not isSecret(link) then
+                    links = links + 1
+                    local lok, level = pcall(detailed or function() end, link)
+                    if lok and type(level) == "number" then
+                        total, counted = total + level, counted + 1
+                    end
+                    if slot == 1 then
+                        log("INFO", "ilvl: slot 1 link %s, level %s", link, lok and show(level) or "error")
+                    end
+                end
+            end
+        end
+        log(links > 0 and "PASS" or "WARN", "ilvl: %s: %d slots with an item link, %d with a level, average %s", unit,
+            links, counted, counted > 0 and string.format("%.1f", total / counted) or "-")
+    end
     log("INFO", "inspect: GetInspectSpecialization(%s) -> %s", unit, probeCall("GetInspectSpecialization", unit))
     log("INFO", "inspect: C_Traits.HasValidInspectData() -> %s", probeCall("C_Traits.HasValidInspectData"))
     local consts = resolve("Constants.TraitConsts")
@@ -6410,7 +6436,7 @@ local COMMANDS = {
     { "quests", "quest log details (group size, elite, objectives) and Group Finder categories", cmdQuests },
     { "spec", "how the client tells your specialization (specs, talent trees)", cmdSpec },
     { "talents", "dump the talent tree: nodes, points spent, positions", cmdTalents },
-    { "inspect", "[unit] read another player's talents (default: target, else party1)", cmdInspect },
+    { "inspect", "[unit] read another player's talents and item level (default: target, else party1)", cmdInspect },
     { "clicksearch", "[off] test Group Finder searches from mouse clicks and scrolls in the world", cmdClickSearch },
     { "loadscreens", "[page] show the loading screens (classic by name, Forever's by file id)", cmdLoadScreens },
     { "images", "[page] show the dungeon background pictures the client has", cmdImages },

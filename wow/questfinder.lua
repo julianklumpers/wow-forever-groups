@@ -485,6 +485,9 @@ function QuestFinder.onWhisper(text, sender)
     Log.detail("%s answered: \"%s\" (%s)", sender, text, answer or "unclear")
     asks:answer(sender, answer)
     if answer == "no" then
+        if not ask.request then
+            ns.Apply.rememberRefusal(sender)
+        end
         Log.detail("%s can't take you; asking another group.", sender)
         QuestFinder.onResults()
         return

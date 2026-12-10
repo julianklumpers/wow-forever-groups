@@ -2,9 +2,10 @@ local _, ns = ...
 
 local Log = ns.Log
 
--- The spec of party members, also those without Forever Groups: out of combat
--- the addon inspects one member at a time (as WoW's Inspect does) and reads
--- the talent points per tree, like the player's own spec.
+-- The spec and item level of party members, also those without Forever
+-- Groups: out of combat the addon inspects one member at a time (as WoW's
+-- Inspect does) and reads the talent points per tree, like the player's own
+-- spec, and WoW's item level of the member (wow/itemlevel.lua).
 local InspectSpec = {}
 
 local TIMEOUT = 5
@@ -56,7 +57,7 @@ local function nextUnit()
     local far
     for _, unit in ipairs(ns.Party.units()) do
         local name = ns.Party.unitName(unit)
-        local due = not ns.Spec.learnedThisSession(name)
+        local due = not ns.Spec.learnedThisSession(name) or not ns.ItemLevel.of(name)
             or (inspectedAt[name] ~= nil and now - inspectedAt[name] >= REFRESH)
         if name and due and now - (tried[name] or -math.huge) >= RETRY and call(CanInspect, unit) == true then
             if call(CheckInteractDistance, unit, 1) == true then
@@ -108,8 +109,11 @@ local function onReady(guid)
         local _, classToken = UnitClass(asked.unit)
         local points, detail = ns.Spec.pointsOf(inspectConfig())
         local code = ns.Spec.learn(asked.name, classToken, points)
+        local level = C_PaperDollInfo and call(C_PaperDollInfo.GetInspectItemLevel, asked.unit)
+        ns.ItemLevel.learn(asked.name, level)
         inspectedAt[asked.name] = GetTime()
-        Log.debug("inspected %s: %s (%s)", asked.name, tostring(code), tostring(detail))
+        Log.debug("inspected %s: %s (%s), item level %s", asked.name, tostring(code), tostring(detail),
+            tostring(ns.ItemLevel.of(asked.name)))
     end
     call(ClearInspectPlayer)
 end

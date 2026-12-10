@@ -649,6 +649,11 @@ local function portraitParts(card)
     card.status.dot:SetPoint("LEFT", STATUS_PAD, 0)
     card.status.label:ClearAllPoints()
     card.status.label:SetPoint("LEFT", card.status.dot, "RIGHT", 5, 0)
+    -- The item level in the top right corner, beside the status.
+    card.levelPill = DS:CreatePill(card, "", "textDim", nil, STATUS_HEIGHT)
+    card.levelPill.label:SetFontObject(DS:GetFont("status"))
+    card.levelPill.label:ClearAllPoints()
+    card.levelPill.label:SetPoint("CENTER")
     card.nameIcon = DS:CreateClassIcon(card, "WARRIOR", PORTRAIT_ICON)
     card.title = DS:Text(card, "label", "")
     card.title:SetWordWrap(false)
@@ -746,14 +751,70 @@ end
 -- sub, subColor, notes ({ text, color } each, wrapped), crown (before the
 -- name), fill ({ r, g, b, a }: the disc's own fill), status ({ text, color },
 -- a pill with a dot over it), statusRoom (room for one, so a row's portraits
--- line up), panel (a faint box behind the whole place) }. The portrait's
+-- line up), level (the item level's text, in a pill in the top right corner;
+-- the status then goes to the top left), panel (a faint box behind the whole
+-- place) }. The portrait's
 -- size follows card.sizeWidth when set (the row's narrowest card), so a
 -- row's cards are as tall as each other. Returns the card's height.
+-- The item level's text on a member's card ("ilvl 31"), or nil while not
+-- known.
+function W.itemLevelText(name)
+    local level = ns.ItemLevel.of(name)
+    return level and string.format(L["ilvl %d"], level) or nil
+end
+
+-- A tooltip with a member's name and item level, while the mouse is over
+-- owner. member: { name, class, self }.
+function W.memberTooltip(owner, member)
+    if not GameTooltip or not member or not member.name then
+        return
+    end
+    local name = member.self and ns.selfName or member.name
+    GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+    if member.class then
+        GameTooltip:SetText(name, ns.DS:ClassColor(member.class))
+    else
+        GameTooltip:SetText(name, 1, 0.82, 0)
+    end
+    local level = ns.ItemLevel.of(name)
+    if level then
+        GameTooltip:AddLine(string.format(L["Item level %d"], level), 1, 1, 1)
+    else
+        GameTooltip:AddLine(L["Item level not known yet"], 1, 1, 1)
+        GameTooltip:AddLine(L["Known once they are close by and out of combat, or when they use Forever Groups."],
+            0.7, 0.7, 0.7, true)
+    end
+    GameTooltip:Show()
+end
+
+-- A frame over a card that shows member's tooltip; hidden for anyone else.
+function W.setMemberHover(card, member)
+    if not card.memberHover then
+        if not member then
+            return
+        end
+        card.memberHover = CreateFrame("Frame", nil, card)
+        card.memberHover:SetAllPoints(card)
+        card.memberHover:SetFrameLevel((card:GetFrameLevel() or 0) + 8)
+        card.memberHover:EnableMouse(true)
+        card.memberHover:SetScript("OnEnter", function(self)
+            W.memberTooltip(self, self.member)
+        end)
+        card.memberHover:SetScript("OnLeave", function()
+            if GameTooltip then
+                GameTooltip:Hide()
+            end
+        end)
+    end
+    card.memberHover.member = member
+    card.memberHover:SetShown(member ~= nil)
+end
+
 function W.paintPortrait(card, look, width)
     local DS = ns.DS
     portraitParts(card)
-    local size, top, badge, titleTop = geometry(card.sizeWidth or width, look.statusRoom or look.status ~= nil,
-        card.portraitSize)
+    local size, top, badge, titleTop = geometry(card.sizeWidth or width,
+        look.statusRoom or look.status ~= nil or look.level ~= nil, card.portraitSize)
     local bottom = top + size
     local x, y = width / 2, top + size / 2
     card:SetWidth(width)
@@ -839,6 +900,21 @@ function W.paintPortrait(card, look, width)
         Widgets.setRoleIcon(card.badge.icon, look.role)
         card.badge.icon:SetSize(badgeIcon, badgeIcon)
     end
+    local statusBottom = -(top - math.floor(size * SHADE_ROOM) - STATUS_GAP)
+    card.levelPill:SetShown(look.level ~= nil)
+    local levelRoom = 0
+    if look.level then
+        card.levelPill:SetStyle("textDim")
+        card.levelPill.border:SetSurface({ "black", STATUS_FILL })
+        card.levelPill.border:SetEdge("none")
+        DS:SetTextColor(card.levelPill.label, "goldSoft")
+        card.levelPill.label:SetText(look.level)
+        local levelWidth = math.ceil(card.levelPill.label:GetStringWidth() or 30) + 2 * STATUS_PAD
+        card.levelPill:SetWidth(levelWidth)
+        card.levelPill:ClearAllPoints()
+        card.levelPill:SetPoint("BOTTOMRIGHT", card, "TOPLEFT", width - CARD_SIDE, statusBottom)
+        levelRoom = levelWidth + STATUS_GAP / 4
+    end
     card.status:SetShown(look.status ~= nil)
     if look.status then
         -- The design's status: a dark pill without an edge, its dot and
@@ -852,12 +928,17 @@ function W.paintPortrait(card, look, width)
         card.status.label:SetWidth(0)
         card.status.label:SetText(look.status.text)
         local around = 2 * STATUS_PAD + STATUS_DOT + 5
-        local words = math.min(math.ceil(card.status.label:GetStringWidth() or 54), width - 2 * CARD_SIDE - around)
+        local words = math.min(math.ceil(card.status.label:GetStringWidth() or 54),
+            width - 2 * CARD_SIDE - around - levelRoom)
         card.status.label:SetWidth(words)
         card.status:SetWidth(words + around)
         card.status.dot:SetVertexColor(DS:Color(tone))
         card.status:ClearAllPoints()
-        card.status:SetPoint("BOTTOM", card, "TOPLEFT", x, -(top - math.floor(size * SHADE_ROOM) - STATUS_GAP))
+        if look.statusLeft then
+            card.status:SetPoint("BOTTOMLEFT", card, "TOPLEFT", CARD_SIDE, statusBottom)
+        else
+            card.status:SetPoint("BOTTOM", card, "TOPLEFT", x, statusBottom)
+        end
     end
     local ring = RINGS[look.kind] or RINGS.open
     card.ring:SetTexture(DS.assets[ring[1]])

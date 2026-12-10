@@ -97,6 +97,9 @@ local function buildGroup()
     card.title:SetPoint("TOPLEFT", DS.space.xl, -DS.space.l)
     card.kind = DS:Text(card, "small", "")
     card.kind:SetPoint("LEFT", card.title, "RIGHT", DS.space.m, 0)
+    card.level = DS:Text(card, "small", "")
+    DS:SetTextColor(card.level, "goldSoft")
+    card.level:SetPoint("TOPRIGHT", -DS.space.xl, -DS.space.l - 2)
     card.rule = card:CreateTexture(nil, "ARTWORK")
     card.rule:SetColorTexture(DS:Color("line"))
     card.rule:SetHeight(1)
@@ -115,6 +118,21 @@ local function buildGroup()
         row.name:SetPoint("LEFT", row.icon, "RIGHT", DS.space.ml, 0)
         row.role = DS:CreateRoleIcon(row, "D", 14)
         row.role:SetPoint("RIGHT", -DS.space.s, 0)
+        row.level = DS:Text(row, "smallBold", "")
+        DS:SetTextColor(row.level, "textDim")
+        row.level:SetPoint("RIGHT", row.role, "LEFT", -DS.space.m, 0)
+        row.name:SetPoint("RIGHT", row.level, "LEFT", -DS.space.s, 0)
+        row.name:SetJustifyH("LEFT")
+        row.name:SetWordWrap(false)
+        row:EnableMouse(true)
+        row:SetScript("OnEnter", function(self)
+            W.memberTooltip(self, self.member)
+        end)
+        row:SetScript("OnLeave", function()
+            if GameTooltip then
+                GameTooltip:Hide()
+            end
+        end)
         card.rows[i] = row
     end
     return card
@@ -125,6 +143,7 @@ function W.buildRaidRun()
     buildLeft()
     ui.runTitle = DS:Text(W.content, "sectionTitle", L["Your raid"])
     ui.runNext = DS:Text(W.content, "small", "")
+    ui.runLevel = DS:Text(W.content, "small", "")
     for i = 1, MAX_GROUPS do
         groups[i] = buildGroup()
     end
@@ -171,7 +190,7 @@ function W.hideRaidRun()
     for _, card in ipairs(groups) do
         card:Hide()
     end
-    for _, part in ipairs({ ui.runTitle, ui.runNext, ui.readyCheck, ui.leaveRaid }) do
+    for _, part in ipairs({ ui.runTitle, ui.runNext, ui.runLevel, ui.readyCheck, ui.leaveRaid }) do
         part:Hide()
     end
     setCharacterShown(true)
@@ -310,12 +329,18 @@ local function paintGroups(raid, y)
             local kind = ns.RaidCompose.groupKind(spots, i)
             card.kind:SetText(kind and L[kind] or "")
             local list = byGroup[i] or {}
+            local names = {}
             for j, row in ipairs(card.rows) do
                 local member = list[j]
+                local name = member and (member.self and ns.selfName or member.name)
+                local level = name and ns.ItemLevel.of(name)
+                row.member = member
                 row.icon:SetShown(member ~= nil)
                 row.role:SetShown(member ~= nil and member.role ~= nil)
                 row.mine:SetShown(member ~= nil and member.self == true)
+                row.level:SetText(member and (level and tostring(level) or "–") or "")
                 if member then
+                    names[#names + 1] = name
                     row.icon:SetClass(member.class or "WARRIOR")
                     row.name:SetText(colored(member.class, member.self and L["You"] or member.name))
                     if member.role then
@@ -325,6 +350,8 @@ local function paintGroups(raid, y)
                     row.name:SetText(DS:Colored("textDim", L["Open"]))
                 end
             end
+            local average = ns.ItemLevel.average(names)
+            card.level:SetText(average and string.format(L["ilvl %d"], average) or "")
         end
     end
     return y - math.ceil(last / 2) * (height + GROUP_GAP)
@@ -351,6 +378,19 @@ function W.layoutRaidRun(y)
         ui.runNext:SetPoint("TOPRIGHT", W.content, "TOPRIGHT", W.RIGHT_OFFSET, y - 4)
     end
     y = paintGroups(raid, y - 40)
+    local names = {}
+    for _, member in ipairs(ns.RaidRun.members()) do
+        names[#names + 1] = member.self and ns.selfName or member.name
+    end
+    local average, known = ns.ItemLevel.average(names)
+    ui.runLevel:SetShown(average ~= nil)
+    if average then
+        ui.runLevel:SetText(known < #names
+            and string.format(L["Average ilvl %d · %d of %d known"], average, known, #names)
+            or string.format(L["Average ilvl %d"], average))
+        ui.runLevel:ClearAllPoints()
+        ui.runLevel:SetPoint("LEFT", ui.runTitle, "RIGHT", DS.space.l, 0)
+    end
     ui.join:Hide()
     ui.ready:Hide()
     local leader = UnitIsGroupLeader("player") == true

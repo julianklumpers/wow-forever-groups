@@ -168,6 +168,20 @@ describe("the Raids tab", function()
         assert.is_true(client:said("Joined Big Lead's raid"))
     end)
 
+    it("does not ask a raid leader who said no again for a quarter of an hour", function()
+        local world = raidWorld()
+        world:listGroup("Big Lead", 1987, { T = 0, H = 0, D = 0 })
+        world.listings[#world.listings].numMembers = 15
+        local client = open(world)
+        ready(client, "hyjal")
+        client:click("Button", "FIND GROUP")
+        world:advance(2)
+        assert.are.equal("Big Lead", client.whispers[#client.whispers].target)
+        client:whisperFrom("Big Lead", "no sorry, full")
+        world:advance(6 * 60)
+        assert.is_true(client.ns.Apply.recentlyAsked("Big Lead"))
+    end)
+
     it("asks the leader of a raid that posted in the LookingForGroup channel for the player's role", function()
         local world = raidWorld()
         local client = open(world)
@@ -466,6 +480,28 @@ describe("the Raids tab", function()
         assert.are.equal(15, Compose.planned("hyjal").total)
         assert.are.equal("Protection", Compose.specName("WARRIOR", "T"))
         assert.is_nil(Compose.specName("WARRIOR", "D"))
+    end)
+
+    it("show who is in the party on their spot, with their item level and the group's average", function()
+        local world = raidWorld()
+        local client = open(world, { level = 60, class = "WARRIOR", itemLevel = 61 })
+        client.ns.ItemLevel.onMessage("Selune Brightleaf", "v1|IL|57")
+        client.inCombat = true
+        client.party, client.inGroup, client.isLeader = { "Selune Brightleaf", "Nyssa Blackthorn" }, true, true
+        client.partyClasses = { ["Selune Brightleaf"] = "PRIEST", ["Nyssa Blackthorn"] = "MAGE" }
+        client:fire("GROUP_ROSTER_UPDATE")
+        client.ns.charDb.raid = "barrow"
+        client.ns.Window.refresh()
+        assert.is_not_nil(client:findText("^You$"))
+        assert.is_not_nil(client:findText("^61$"))
+        assert.is_not_nil(client:findText("^Selune Brightleaf$"))
+        assert.is_not_nil(client:findText("^57$"))
+        assert.is_not_nil(client:findText("^Nyssa Blackthorn$"))
+        assert.is_not_nil(client:findText("^–$"))
+        assert.is_not_nil(client:findText("^· 3 in the group · Average ilvl 59 · 2 of 3 known$"))
+        local row = client:findText("^57$").parent
+        row.scripts.OnEnter(row)
+        assert.are.same({ "Item level 57" }, client.env.GameTooltip.lines)
     end)
 
     it("show the typical layout with Any class and the leader's own spots with Choose classes", function()

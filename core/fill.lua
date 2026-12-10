@@ -315,6 +315,13 @@ function Fill.better(a, b)
     return false
 end
 
+-- Whether score a is clearly better than b: fewer tank and healer places
+-- nobody can fill. Open DPS places, the walk and the levels alone are not
+-- enough.
+function Fill.clearlyBetter(a, b)
+    return a.scarce < b.scarce
+end
+
 -- For a group that may go to several dungeons: the dungeon that suits it
 -- best with the players available now (Fill.score; the first one on a tie).
 -- opts: missing, dungeons ({ ids }), exclude, ranges ({ [id] = { min, max } }),

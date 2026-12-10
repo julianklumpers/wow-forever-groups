@@ -24,7 +24,11 @@ local ASK_TIMEOUT = 20
 local PROMISE_WAIT = 30
 -- How long an asked leader's whispers stay out of the chat.
 local REPLY_QUIET = 90
-local WAIT_FOR_INVITE = 60
+-- How long a player looks for a group to join before building their own:
+-- a DPS player's own group still needs a tank and a healer, so they wait
+-- longer. Groups listed in the meantime are asked too.
+local JOIN_WINDOW = 60
+local JOIN_WINDOW_DPS = 120
 local ASK_SPACING = 2
 local INVITE_VALID = 60
 -- The Find group click searches a moment before the first tick sees us
@@ -37,10 +41,13 @@ local REQUEST_KEPT = 300
 local asks = {}
 local nextPick
 -- A leader asked automatically is not asked again for a while, also in a
--- later queue or after a reload: they said no, or did not answer.
-local ASKED_COOLDOWN = 15 * 60
+-- later queue or after a reload: longer after a clear no than when they did
+-- not answer, as they may have missed the whisper.
+local ASKED_COOLDOWN = 5 * 60
+local REFUSED_COOLDOWN = 15 * 60
 local seekingSince
 local seekingStartedAt
+local seekingLogged
 local lastAskAt = -math.huge
 -- Building our own group was found to suit better than any listed group.
 local buildChosen
@@ -227,9 +234,15 @@ function Apply.buildScore(entry)
     }).score
 end
 
+local function joinWindow(entry)
+    local roles = entry and entry.members[1] and entry.members[1].roles or ""
+    return roles:find("[TH]") and JOIN_WINDOW or JOIN_WINDOW_DPS
+end
+
 -- The next listed group to ask, or nil when none is left or building our
--- own group suits better than the best of them (Fill.better; a tie asks
--- the group, as the player chose to join one).
+-- own group suits clearly better than the best of them (Fill.clearlyBetter:
+-- otherwise the group is asked, as the player chose to join one); then true
+-- as the second value.
 function nextPick(entry)
     local wanted, exclude = {}, {}
     for _, id in ipairs(entry.dungeons) do
@@ -257,13 +270,13 @@ function nextPick(entry)
         entry.reserved or "", entry.members[1].roles, entry.playstyle or "" }, ":"), function()
         return Apply.buildScore(entry) or false
     end) or nil
-    if build and Fill.better(build, pick.score) then
+    if build and Fill.clearlyBetter(build, pick.score) then
         if not buildChosen then
             buildChosen = true
             Log.detail("Building your own group: it suits better than asking %s (%s; asking: %s).", pick.leader,
                 ns.Filler.describeScore(build), ns.Filler.describeScore(pick.score))
         end
-        return nil
+        return nil, true
     end
     return pick
 end
@@ -279,8 +292,9 @@ function Apply.isSeeker()
         and not ns.Filler.isActive()
 end
 
--- True once building our own group should take over: no listed group fits,
--- or the leaders asked sent no invite in time.
+-- True once building our own group should take over: the join window is
+-- over without an invite, or building suits clearly better than every group
+-- left to ask.
 function Apply.wantsToBuild()
     if not Apply.isSeeker() then
         return true
@@ -291,15 +305,20 @@ function Apply.wantsToBuild()
     if promised() then
         return false
     end
-    if seekingSince ~= nil and GetServerTime() - seekingSince >= WAIT_FOR_INVITE then
+    local entry = ns.engine.myEntry
+    if seekingSince ~= nil and GetServerTime() - seekingSince >= joinWindow(entry) then
         return true
     end
-    if not freshResults() or GetTime() - lastAskAt < ASK_SPACING or nextPick(ns.engine.myEntry) ~= nil then
+    if not freshResults() or GetTime() - lastAskAt < ASK_SPACING then
         return false
     end
-    -- No group left to ask: build once every leader asked has clearly
-    -- ended it (a no, a full or delisted group); one who did not answer may
-    -- still invite within the minute.
+    local pick, build = nextPick(entry)
+    if pick or (not build and ns.Config.WAIT_FOR_NEW_GROUPS) then
+        return false
+    end
+    -- Building suits better (or no group to wait for): once every leader
+    -- asked has clearly ended it (a no, a full or delisted group); one who
+    -- did not answer may still invite.
     for _, a in pairs(asks) do
         if not a.request and not a.over then
             return false
@@ -310,7 +329,7 @@ end
 
 function Apply.reset()
     asks = {}
-    seekingSince, seekingStartedAt, buildChosen = nil, nil, nil
+    seekingSince, seekingStartedAt, buildChosen, seekingLogged = nil, nil, nil, nil
 end
 
 local function dropAutomaticAsks()
@@ -325,7 +344,7 @@ end
 -- for a while.
 function Apply.stopSeeking()
     dropAutomaticAsks()
-    seekingSince, seekingStartedAt, buildChosen = nil, nil, nil
+    seekingSince, seekingStartedAt, buildChosen, seekingLogged = nil, nil, nil, nil
 end
 
 local function askText(pick)
@@ -413,9 +432,12 @@ function Apply.tick()
     end
     seekingSince = seekingSince or GetServerTime()
     seekingStartedAt = seekingStartedAt or GetTime() - SEARCH_SLACK
-    if ns.Features.fill() and GetServerTime() - seekingSince >= WAIT_FOR_INVITE and not promised() then
+    if ns.Features.fill() and GetServerTime() - seekingSince >= joinWindow(ns.engine.myEntry) and not promised() then
         if askCount() > 0 then
             Log.detail("No invite from the groups you asked; building your own group now.")
+        elseif not seekingLogged then
+            seekingLogged = true
+            Log.detail("No group to join within %d s; building your own group now.", joinWindow(ns.engine.myEntry))
         end
         dropAutomaticAsks()
         return
@@ -497,20 +519,31 @@ local function onInviteRequest(inviter, tank, healer, dps)
     ns.Status.refresh()
 end
 
-function Apply.rememberAsk(leader)
-    ns.charDb.askedLeaders = ns.charDb.askedLeaders or {}
+local function remember(key, cooldown, leader)
+    ns.charDb[key] = ns.charDb[key] or {}
     local now = GetServerTime()
-    for name, at in pairs(ns.charDb.askedLeaders) do
-        if now - at >= ASKED_COOLDOWN then
-            ns.charDb.askedLeaders[name] = nil
+    for name, at in pairs(ns.charDb[key]) do
+        if now - at >= cooldown then
+            ns.charDb[key][name] = nil
         end
     end
-    ns.charDb.askedLeaders[leader] = now
+    ns.charDb[key][leader] = now
+end
+
+function Apply.rememberAsk(leader)
+    remember("askedLeaders", ASKED_COOLDOWN, leader)
+end
+
+-- A leader who answered an ask with a clear no.
+function Apply.rememberRefusal(leader)
+    remember("refusedLeaders", REFUSED_COOLDOWN, leader)
 end
 
 function Apply.recentlyAsked(leader)
-    local at = ns.charDb.askedLeaders and ns.charDb.askedLeaders[leader]
-    return at ~= nil and GetServerTime() - at < ASKED_COOLDOWN
+    local asked = ns.charDb.askedLeaders and ns.charDb.askedLeaders[leader]
+    local refused = ns.charDb.refusedLeaders and ns.charDb.refusedLeaders[leader]
+    local now = GetServerTime()
+    return (asked ~= nil and now - asked < ASKED_COOLDOWN) or (refused ~= nil and now - refused < REFUSED_COOLDOWN)
 end
 
 -- For the status bar: { invitedBy = leader, dungeon } or { asked = n, left =
@@ -522,7 +555,8 @@ function Apply.summary()
     end
     local count = askCount()
     if count > 0 and seekingSince then
-        return { asked = count, left = math.max(0, WAIT_FOR_INVITE - (GetServerTime() - seekingSince)) }
+        local window = joinWindow(ns.engine and ns.engine.myEntry)
+        return { asked = count, left = math.max(0, window - (GetServerTime() - seekingSince)) }
     end
     return nil
 end
@@ -582,6 +616,9 @@ function Apply.onWhisper(text, sender)
     Log.detail("%s answered: \"%s\" (%s)", key, text, answer or "unclear")
     if answer == "no" then
         a.over = true
+        if not a.request then
+            Apply.rememberRefusal(key)
+        end
         Log.detail("%s can't take you; asking another group.", key)
         return
     end

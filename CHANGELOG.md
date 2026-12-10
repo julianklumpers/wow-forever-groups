@@ -25,6 +25,25 @@
 - Changed: the raids' Group Finder activities are fixed now that the raids are open (`/fgp raids`, 2026-12-10:
   category 114 Raids, 838 Onyxia's Lair, 1987 Hyjal Summit, 1988 The Barrow Deeps) instead of guessed from every
   category by name or size (`Raids.match` removed). The test world lists them under the same ids.
+- Changed: joining, Forever Groups tries longer to join a listed group before building its own
+  (`wow/lfgapply.lua`). A solo player now looks for a group to join for 2 minutes as DPS and 1 minute with a tank or
+  healer role ticked (`JOIN_WINDOW_DPS`, `JOIN_WINDOW`; was 60 s for everyone), also when no group fits at first:
+  groups listed in that time are asked too, where before a player with no group to ask built at once
+  (`Config.WAIT_FOR_NEW_GROUPS`; the test world turns it off unless a test passes `waitForGroups`). Building is only
+  chosen over asking a group when it fills more tank and healer places (`Fill.clearlyBetter`); before, building
+  also won on open DPS places, the walk or the levels (`Fill.better`). A leader who did not answer is asked again
+  after 5 minutes instead of 15; one who said no still waits 15 (`charDb.refusedLeaders`, `Apply.rememberRefusal`,
+  also for quests, battlegrounds and raids). The log says "No group to join within N s" when it builds without
+  having asked anyone.
+- Added: item levels of party and raid members (`wow/itemlevel.lua`). A member with Forever Groups tells theirs over
+  the party addon channel (`v1|IL|<level>`, from `GetAverageItemLevel`'s worn items); any other's is read when
+  `wow/inspectspec.lua` inspects them (`C_PaperDollInfo.GetInspectItemLevel`, measured with `/fgp inspect` on
+  2026-12-10), which now also inspects a member whose item level is not known yet. The group panel's portraits show
+  it in a pill in the top right corner ("ilvl 31"), where the member is (the status) moving to the top left; the Raids
+  tab's raid groups show it per member ("–" while not known), per group and for the raid ("Average ilvl 59 · 37 of
+  40 known"). The raid planner (leading) shows who is in the party or raid on the spot they are seated on
+  (`RaidCompose.seating`), with their class, name and item level, and how many are in the group with their average. Hovering a portrait or a raid member shows their item level, or that it is not known yet. Probe:
+  `/fgp inspect` also reads item levels.
 
 ## 0.37.0 (2026-12-08)
 

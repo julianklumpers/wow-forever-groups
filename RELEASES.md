@@ -11,6 +11,15 @@
   chat; turn it off in the settings.
 - **Who is looking:** see how many zones each player is from your dungeon (or "far" on another continent), and on a
   group's card the zone its leader is in. Hover a player for the zone's name.
+- **Item levels:** see the item level of everyone in your party (top right on their portrait) and your raid (per
+  player, per group and the raid's average). Leading a raid, the planner shows who joined on their spot, with their
+  item level. Hover someone for theirs.
+
+### Improved
+
+- **Joining a group:** Forever Groups tries longer to get you into an existing group before it starts its own: 2
+  minutes as DPS, 1 minute as a tank or healer. Groups that list in that time are asked too, and a leader who missed
+  your whisper is asked again after 5 minutes.
 
 ## 0.37.0 (2026-12-08)
 

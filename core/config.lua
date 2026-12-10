@@ -30,6 +30,10 @@ local Config = {
     -- Tanks and healers are scarce: one of a class the group has enough of
     -- waits only this long for another class.
     VARIETY_TIME_SCARCE = 60,
+    -- A solo player who joins with no group to ask waits for groups listed
+    -- later before building their own (Apply's join window); off only in
+    -- tests that are not about joining.
+    WAIT_FOR_NEW_GROUPS = true,
     SLOTS = { T = 1, H = 1, D = 3 },
 }
 

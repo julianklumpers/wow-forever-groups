@@ -72,6 +72,7 @@ wow\playstyle.lua
 wow\matchlanguages.lua
 wow\spec.lua
 wow\messages.lua
+wow\itemlevel.lua
 wow\inspectspec.lua
 wow\lfglist.lua
 wow\quests.lua

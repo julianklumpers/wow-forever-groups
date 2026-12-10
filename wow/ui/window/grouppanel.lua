@@ -424,7 +424,7 @@ local function paintInvited(card, place, width)
     local word = capital(L[invite.held and "frees in" or "invited"])
     local class = invite.class
     local look = { role = place.role, kind = "invite", panel = true, title = place.name,
-        titleIcon = class, statusRoom = rowStatusRoom,
+        titleIcon = class, statusRoom = rowStatusRoom, statusLeft = true,
         status = { text = invite.left and (word .. " · " .. Widgets.formatTime(invite.left)) or word, color = "gold" },
         titleColor = class and { ns.DS:ClassColor(class) } or "textMuted",
         sub = class and ns.Spec.className(class) or nil }
@@ -461,6 +461,7 @@ local function paintFilled(card, place, extras, layout, width, dungeon)
     return W.paintPortrait(card, { role = place.role, kind = "member", member = data, panel = true,
         title = place.self and L["You"] or place.name, titleColor = { ns.DS:ClassColor(place.class) },
         titleIcon = place.class, crown = place.leader == true, statusRoom = rowStatusRoom, status = status,
+        statusLeft = true, level = W.itemLevelText(place.self and ns.selfName or place.name),
         notes = quests ~= "" and { { text = quests } } or nil }, width)
 end
 
@@ -852,8 +853,10 @@ function W.layoutGroupPanel(y, seek, joinedAt)
                 Widgets.setEnabled(card, false)
                 card:EnableMouse(false)
             end
+            W.setMemberHover(card, place.name and not place.invited and not (replacing and not place.name)
+                and { name = place.name, class = place.class, self = place.self } or nil)
             rowHeight[column.row] = math.max(rowHeight[column.row] or 0, cardHeight)
-            anyStatus = anyStatus or card.status:IsShown()
+            anyStatus = anyStatus or card.status:IsShown() or card.levelPill:IsShown()
         end
         local rowTop, top = {}, 0
         for row = 0, #columns > 0 and columns[#columns].row or 0 do

@@ -22,15 +22,35 @@
 
 ## Raids (beta)
 
+Barrow Deeps (10 players), Hyjal Summit (20) and Onyxia's Lair (40) on the Raids tab, sorted by size. Pick a raid and your role, then join a raid group or lead your own.
+
 ![The Raids tab](https://raw.githubusercontent.com/julianklumpers/wow-forever-groups/main/media/screenshots/raids-tab.png)
 
-- Barrow Deeps, Hyjal Summit and Onyxia's Lair, with your lockout and the bosses at a glance.
-- **Join** a raid group, or **lead** one: plan how many tanks, healers and DPS (or which classes) it takes, and players from WoW's Group Finder who fit are invited.
+### Before you go
+
+- Your lockout this week and the raid's bosses at a glance.
+- Barrow Deeps: whether you carry the Brooch of the Wardens for the prison wing, and the ways in.
+- Not attuned for Onyxia yet? The tab walks you through the quest chain step by step, quest by quest, ticking off what you turned in, with a button per step that finds a group for its dungeon or elite quests.
+
+### Join a raid
+
+- Press **Find group**: you're listed in WoW's Group Finder for the raid, and the leaders of groups with room for your role are asked one at a time, the fullest group first.
+- When one of them invites you, you're in.
+
+### Lead a raid
 
 ![Leading a raid: plan the groups and the loot rules](https://raw.githubusercontent.com/julianklumpers/wow-forever-groups/main/media/screenshots/raid-lead.png)
 
-- Not attuned for Onyxia yet? The tab walks you through the quest chain quest by quest, with a button per step that finds a group for it.
-- In the raid: its bosses and groups, and loot by your rules: master loot, soft reserves, main spec before off spec and +1 per item, with the rolls and the winner in the window.
+- Plan the raid in groups of five: keep the typical layout, where each spot takes any class of its role, or choose the class and spec for every spot.
+- Pick the loot rules; players see them before they join.
+- Press **Create group**: players listed in WoW's Group Finder who fit a free spot are invited, your party becomes a raid, and everyone is moved to the group of their spot. Players who apply to your listing are invited when they fit.
+
+### In the raid
+
+- The bosses, ticked off as they die, your raid groups and a ready check.
+- Loot by your rules: master loot, main spec before off spec (/roll 100 or 99), soft reserves (one or two per player, locked once the first boss is down) and +1 per item won.
+- The rolls, the winner and why show in the window, and the loot master hands the item over with one click.
+- Players with Forever Groups reserve items and roll with one click; everyone else simply types /roll.
 
 ## Group quests and battlegrounds
 
@@ -42,7 +62,9 @@
 
 ![Who is looking: the groups and the players](https://raw.githubusercontent.com/julianklumpers/wow-forever-groups/main/media/screenshots/who-is-looking-both.png)
 
-- Every player and group looking for the same dungeon, with their roles, classes and level.
+- Every player and group looking for the same dungeon, raid, quest or battleground, with their roles, classes and level.
+- The note on their Group Finder listing, and how many zones each player is from your dungeon.
+- Posts in WoW's LookingForGroup channel show up too, without the channel cluttering your chat.
 - Right-click to whisper, invite or ask to join.
 
 ## In the group

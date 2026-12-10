@@ -1504,6 +1504,18 @@ local function buildEnv(world, client)
     env.ClearInspectPlayer = function()
         client.inspected = nil
     end
+    -- inspectItemLevels: { [name] = level } of inspected members; itemLevel:
+    -- the player's own (opts.itemLevel).
+    env.C_PaperDollInfo = {
+        GetInspectItemLevel = function(unit)
+            local name = unitName(unit)
+            return name and name == client.inspected and client.inspectItemLevels[name] or 0
+        end,
+    }
+    env.GetAverageItemLevel = function()
+        local level = client.itemLevel or 0
+        return level + 3, level, level + 3
+    end
     env.C_AddOns = {
         IsAddOnLoaded = function(name)
             return client.oldAddon ~= nil and name == "DungeonQueue"
@@ -2112,7 +2124,7 @@ function World:addClient(name, opts)
         restrictions = {},
         questLog = opts.questLog or {}, positions = {}, mapInfo = {}, visible = {}, popups = {}, pushed = {},
         unitQuests = {},
-        inspectTalents = {}, inspects = {}, farAway = {},
+        inspectTalents = {}, inspectItemLevels = {}, itemLevel = opts.itemLevel, inspects = {}, farAway = {},
         activityLevels = opts.activityLevels or World.ACTIVITY_LEVELS, journalEntrances = opts.journalEntrances or {},
         journalBosses = opts.journalBosses or {}, journalMaps = opts.journalMaps or {},
         withInset = opts.withInset,
@@ -2144,6 +2156,9 @@ function World:addClient(name, opts)
         setfenv(chunk, client.env)
         chunk(ADDON, client.ns)
     end
+    -- A joining player with no group to ask builds at once, unless the test
+    -- is about waiting for groups listed later (waitForGroups = true).
+    client.ns.Config.WAIT_FOR_NEW_GROUPS = opts.waitForGroups or false
     self.clients[#self.clients + 1] = client
     if opts.beforeLogin then
         opts.beforeLogin(client)

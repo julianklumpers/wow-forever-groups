@@ -16,7 +16,7 @@ The addon by part, with its main files. `/bugscan` and `/cleanup` scan a part by
 | Filling a group | Inviting Group Finder players, with whispers | `wow/filler`, `autofill`, `invites`, `whisperinvite`, `whispers`, `messages`; `core/fill`, `lfgpick` |
 | Join a group | Asking leaders to invite the player, reading their answers | `wow/lfgapply`; `core/asks`, `replies` |
 | Leading and wishes | Class choices and the level limit | `wow/partycompose`, `questcompose`, `partylevels`; `core/compose`, `levels`, `classes` |
-| In the group | Places, roles, specs, entrance, bosses, replacements, taking the lead, the raid of ten | `wow/group`, `raid`, `groupview`, `groupplaces`, `run`, `takelead`, `partystatus`, `partyroles`, `rolesync`, `spec`, `inspectspec`, `entrances`, `zonemap`; `core/specs`, `dungeonbosses`, `dungeonbossdata` |
+| In the group | Places, roles, specs, item levels, entrance, bosses, replacements, taking the lead, the raid of ten | `wow/group`, `raid`, `groupview`, `groupplaces`, `run`, `takelead`, `partystatus`, `partyroles`, `rolesync`, `spec`, `inspectspec`, `itemlevel`, `entrances`, `zonemap`; `core/specs`, `dungeonbosses`, `dungeonbossdata` |
 | Quests | The questing queue, finding and sharing quests, dungeon quests to pick up | `wow/quests`, `questqueue`, `questfinder`, `questgroup`, `questshare`, `questprep`, `questwelcome`; `core/questmatch`, `dungeonquests`, `dungeonquestdata`, `groupquests`, `groupquestdata` |
 | Battlegrounds | The battleground tab and its search, a leader's places | `wow/bgqueue`, `bgfinder`, `bgcompose`; `core/battlegrounds`, `bgmatch`, `compose` |
 | Raids | The raid tab (beta): joining or leading a raid through the Group Finder, the leader's plan, in the raid (bosses, groups, loot) | `wow/raidfinder`, `raidcompose`, `raidrun`; `core/raids`, `raidloot` |
@@ -1354,14 +1354,20 @@ places left after the player filled from the solo players listed now, of classes
 role; the walk of its furthest member or the player; its members' and the player's levels; a group listed for
 several of the player's dungeons is asked for the one that suits best), then the one whose furthest member is
 closest to the dungeon in zones, then nearest to full, then the most recently listed. Before asking, the best group
-is compared with building our own (`Apply.buildScore`, `Fill.plan` over the player's dungeons): when that suits
-better (`Fill.better`; a tie asks the group, as the player chose to join), nobody is asked and building starts at
-once ("Building your own group: it suits better than asking …" in the log); the next after 20 s without an invite
+is compared with building our own (`Apply.buildScore`, `Fill.plan` over the player's dungeons): only when that fills
+more tank and healer places (`Fill.clearlyBetter`; fewer open DPS places, a shorter walk or closer levels alone still
+ask the group, as the player chose to join), nobody is asked and building starts once every asked leader is done
+("Building your own group: it suits better than asking …" in the log); the next after 20 s without an invite
 ("No invite or answer from X within 20 s; asking another group." in the log), so two
-invites never arrive at once; a leader asked automatically is not asked again for 15 min, also in a later queue or
-after a reload (`charDb.askedLeaders`); the questing queue the same), and waits 60 s in all, or less: with no group left to ask and every asked leader clearly done (a no, full or gone),
-building starts at once (`Apply.wantsToBuild`). With inviting listed players off (`noFill`) it never builds, so it
-goes on asking past the 60 s; with the `applyAsk` message off it asks nobody and builds at once. Replies and invites are matched to the asked leader with or without a
+invites never arrive at once; a leader asked automatically is not asked again for 5 min, one who said no for 15 min,
+also in a later queue or after a reload (`charDb.askedLeaders`, `charDb.refusedLeaders`, `Apply.rememberRefusal`;
+the questing, battleground and raid finders the same). It looks for a group to join for a while in all (the join
+window: 120 s for a DPS player, `JOIN_WINDOW_DPS`, 60 s with a tank or healer role ticked, `JOIN_WINDOW`, as a DPS
+player's own group still needs both), also with no group to ask at first: groups listed in that time are asked as
+results come in (`Config.WAIT_FOR_NEW_GROUPS`; the test world turns it off for clients not made with
+`waitForGroups`, so tests not about joining build at once as before). Building without having asked anyone says "No
+group to join within N s" in the log (`Apply.wantsToBuild`, `Apply.tick`). With inviting listed players off (`noFill`) it never builds, so it
+goes on asking past the join window; with the `applyAsk` message off it asks nobody and builds at once. Replies and invites are matched to the asked leader with or without a
 realm (`Whispers.find`), and `WhisperInvite` ignores leaders we asked. Every whisper the addon sends is in the log
 with its text ("Whispered X: …", `Whispers.send`; a failed one as "whisper to X failed"). A leader counts as asked only once the whisper
 went out. An ask is over as soon as WoW reports its group delisted (`LFG_LIST_SEARCH_RESULT_UPDATED`, `LfgList.isDelisted`;
@@ -1387,7 +1393,7 @@ those name none, since Forever reports DAMAGER for nearly every lister (a tank-o
 DPS too). An ask ends early when results that came in after it no longer list the group (by name, or as a
 result id still listed: `LfgList.stillListed`, since a leader's name can arrive late) or show no
 place for the player's roles, or when the leader whispers a clear no; a clear yes gives the leader 30 s more, also
-past the 60 s (`core/replies.lua` reads the answer: refusal and yes words and phrases, "no problem" taken out first;
+past the join window (`core/replies.lua` reads the answer: refusal and yes words and phrases, "no problem" taken out first;
 both or neither is left open). An invite from an asked leader holds off building; joining that group leaves the
 Forever Groups queue. With no fitting group, or no invite in time, the player builds a group instead (inviting a player
 makes you a party leader, after which another group's invite cannot be accepted, hence this order). A solo player who
@@ -1831,6 +1837,19 @@ the first. Opened from the gear in the main window's title bar, the minimap butt
   the dungeon can be inspected from inside (the player's own inspect does it, 2026-11-17); one that gives no answer
   within 5 s is logged ("inspecting X: no answer") and tried again a minute later. A member without talent points
   (low level) reads as nothing. The log says what WoW gave ("inspected X: ROGUE2 (1 trees, 31 nodes, 12 ranks)").
+- **Item levels:** `wow/itemlevel.lua` keeps each party or raid member's item level for the session. A member with
+  Forever Groups tells theirs over the party addon channel (`v1|IL|<level>`, the equipped items of
+  `GetAverageItemLevel`, rounded; again 3 s after the group changed or `PLAYER_EQUIPMENT_CHANGED`); any other is read
+  when inspected (`C_PaperDollInfo.GetInspectItemLevel` after `INSPECT_READY`, `/fgp inspect` 2026-12-10: 31 for a
+  level 31 member, at once; the per-slot item links gave only 5 slots then, so they are not used). A member whose item
+  level is not known yet is inspected like one without a spec. The group panel's portraits show it in a pill in the
+  top right corner ("ilvl 31", `W.itemLevelText`, `look.level`), the status (where they are) then in the top left
+  (`look.statusLeft`); the Raids tab's raid groups show it on each member's row ("–" while not known), each group's
+  average in its header, and the raid's beside "Your raid" ("Average ilvl 59 · 37 of 40 known"). In a party or raid
+  the raid planner shows each member on the spot `RaidCompose.seating` gives them (class icon, name, item level, the
+  spot's role) and "· 5 in the group · Average ilvl 58" after the planned count; open spots keep their plan. Hovering a member's
+  portrait or row shows their name and item level (`W.memberTooltip`, `W.setMemberHover`), or that it is not known
+  yet.
 - **Kept over a /reload:** every spec learned this way, from a proposal (`Spec.remember`) or a party message, is
   saved per character (`charDb.knownSpecs`, name → spec, points, class, when) and kept for 4 hours after it was
   last learned (`KEEP_SPECS`), so a /reload with the group far away keeps showing their trees.

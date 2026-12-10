@@ -164,10 +164,24 @@ local function newSpot(parent)
         end
     end)
     row.role = DS:CreateRoleIcon(row, "D", ROLE_ICON)
+    row.level = DS:Text(row, "smallBold", "")
+    DS:SetTextColor(row.level, "textDim")
+    row.level:SetPoint("RIGHT", row.role, "LEFT", -DS.space.m, 0)
     row.name = DS:Text(row, "smallBold", "")
     row.name:SetJustifyH("LEFT")
+    row.name:SetWordWrap(false)
     row.name:SetPoint("LEFT", row.classIcon, "RIGHT", DS.space.ml, 0)
     row.name:SetPoint("RIGHT", row.role, "LEFT", -DS.space.s, 0)
+    row:SetScript("OnEnter", function(self)
+        if self.member then
+            W.memberTooltip(self, self.member)
+        end
+    end)
+    row:SetScript("OnLeave", function(self)
+        if self.member and GameTooltip then
+            GameTooltip:Hide()
+        end
+    end)
     return row
 end
 
@@ -350,6 +364,9 @@ function W.buildRaidCompose()
     box.head:SetPoint("TOPLEFT", DS.space.xl, -DS.space.xl - 6)
     box.planned = DS:Text(box, "smallBold", "")
     box.planned:SetPoint("LEFT", box.head, "RIGHT", DS.space.l, 0)
+    box.inRaid = DS:Text(box, "small", "")
+    DS:SetTextColor(box.inRaid, "textMuted")
+    box.inRaid:SetPoint("LEFT", box.planned, "RIGHT", DS.space.s, 0)
     box.track = CreateFrame("Frame", nil, box)
     box.track:SetHeight(SEGMENT_H + 6)
     DS:Box(box.track, "field", "line", "large")
@@ -419,10 +436,44 @@ function W.hideRaidCompose()
     end
 end
 
--- width: the spot's own.
-local function paintSpot(row, spot, index, any, short, width)
+-- A player seated on the spot: their class, name and item level, the
+-- spot's role. person: { name, class, self }.
+local function paintSeated(row, spot, person)
+    local DS = ns.DS
+    for i, icon in ipairs(row.classIcons) do
+        icon:SetShown(i == 1 and person.class ~= nil)
+    end
+    if person.class then
+        row.classIcon:SetClass(person.class)
+    end
+    row.anyRole:Hide()
+    row.ring:Hide()
+    local name = person.self and ns.selfName or person.name
+    local level = ns.ItemLevel.of(name)
+    row.level:SetText(level and tostring(level) or "–")
+    row.name:ClearAllPoints()
+    row.name:SetPoint("LEFT", row, "LEFT", ICON + DS.space.ml, 0)
+    row.name:SetPoint("RIGHT", row.level, "LEFT", -DS.space.s, 0)
+    row.name:SetText(person.self and L["You"] or person.name)
+    if person.class then
+        row.name:SetTextColor(DS:ClassColor(person.class))
+    else
+        DS:SetTextColor(row.name, "text")
+    end
+    row.role:SetShown(spot ~= false and spot ~= nil)
+    if spot then
+        DS:SetRoleIcon(row.role, spot.role)
+    end
+end
+
+-- width: the spot's own. person: who sits on it now (in a party or raid),
+-- or nil.
+local function paintSpot(row, spot, index, any, short, width, person)
     local DS = ns.DS
     row.index = index
+    row.member = person and { name = person.self and ns.selfName or person.name, class = person.class,
+        self = person.self } or nil
+    row.level:SetText("")
     local classes = RaidCompose.classesOf(spot)
     local first = classes[1]
     local stacked = math.min(#classes, MAX_STACK)
@@ -463,10 +514,13 @@ local function paintSpot(row, spot, index, any, short, width)
         row.name:SetText(L["Open · any class"])
         DS:SetTextColor(row.name, "textDim")
     end
+    if person then
+        paintSeated(row, spot, person)
+    end
 end
 
 -- The groups of spots from top (in the box); returns the new top.
-local function layoutGroups(box, spots, size, any, top, width)
+local function layoutGroups(box, spots, size, any, top, width, seated)
     local DS = ns.DS
     local groups = math.ceil(size / RaidCompose.GROUP)
     local columns = groups > 4 and 4 or 2
@@ -485,7 +539,8 @@ local function layoutGroups(box, spots, size, any, top, width)
             group.kind:SetText(L[KINDS[RaidCompose.groupKind(spots, g) or "Open"]])
             for k, spotRow in ipairs(group.spots) do
                 local index = (g - 1) * RaidCompose.GROUP + k
-                paintSpot(spotRow, spots[index] or false, index, any, columns > 2, groupWidth - 2 * DS.space.l)
+                paintSpot(spotRow, spots[index] or false, index, any, columns > 2, groupWidth - 2 * DS.space.l,
+                    seated[index])
             end
         end
     end
@@ -563,7 +618,29 @@ function W.layoutRaidCompose(y, raid, x)
         box.groupsLabel:SetPoint("TOPLEFT", box, "TOPLEFT", DS.space.xl, top)
         top = top - 14 - DS.space.l
     end
-    top = layoutGroups(box, spots, size, any, top, width)
+    local seated, names = {}, {}
+    if IsInGroup() then
+        local seating = RaidCompose.seating(raid)
+        local people = RaidCompose.people()
+        for i, slot in pairs(seating.seats) do
+            if people[i] then
+                seated[slot] = people[i]
+                names[#names + 1] = people[i].name
+            end
+        end
+    end
+    local average, known = ns.ItemLevel.average(names)
+    box.inRaid:SetShown(#names > 0)
+    if #names > 0 then
+        local text = "· " .. string.format(L["%d in the group"], #names)
+        if average then
+            text = text .. " · " .. (known < #names
+                and string.format(L["Average ilvl %d · %d of %d known"], average, known, #names)
+                or string.format(L["Average ilvl %d"], average))
+        end
+        box.inRaid:SetText(text)
+    end
+    top = layoutGroups(box, spots, size, any, top, width, seated)
     layoutFooter(box, planned, open, any, top - 14)
     local height = -top + 28 + DS.space.l
     box:SetHeight(height)

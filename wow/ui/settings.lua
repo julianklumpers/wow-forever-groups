@@ -38,7 +38,8 @@ local PAGES = {
                 desc = "When you search alone, listed groups that need your role are asked for an invite first.",
                 tip = "When you search alone, first whisper the leader of a listed group that needs your "
                     .. "role, one at a time (the next after 20 seconds, or at once on a no). Without an "
-                    .. "invite within a minute you build your own group." },
+                    .. "invite within two minutes (one as a tank or healer) you build your own group. Groups "
+                    .. "listed in that time are asked too." },
             { key = "noFill", inverted = true, parent = "noGroupFinder",
                 label = "Invite players listed in WoW's Group Finder",
                 desc = "Fills your group with listed players when no Forever Groups player fits.",

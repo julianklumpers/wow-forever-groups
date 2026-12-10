@@ -41,7 +41,7 @@ people use it, though, the faster groups form.
   and players show the note on their Group Finder listing.
   Who posts in WoW's LookingForGroup channel for your dungeon, raid or quest shows too (read without
   it showing in your chat), and a group whose post wants your role is asked when you join.
-- **In the dungeon**: who's still on the way, the bosses ticked off as they die, and your quests. If someone leaves,
+- **In the dungeon**: everyone's item level, who's still on the way, the bosses ticked off as they die, and your quests. If someone leaves,
   one click finds a replacement.
 - **Next dungeon**: had a good run? Keep the group and go again.
 - **Your language**: English, German, Spanish and Russian. Every whisper it sends can be rewritten or turned off.
