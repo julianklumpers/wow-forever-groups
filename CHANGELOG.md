@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.38.1 (2026-12-11)
 
 - Added: Who is looking shows who declined your invite this fill (a red "Declined" pill, the row faded) or let it run
   out or answered away (grey "No answer"), with when and whether they are invited again in the tooltip

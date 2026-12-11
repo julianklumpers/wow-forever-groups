@@ -66,6 +66,7 @@ Barrow Deeps (10 players), Hyjal Summit (20) and Onyxia's Lair (40) on the Raids
 - Every player and group looking for the same dungeon, raid, quest or battleground, with their roles, classes and level.
 - The note on their Group Finder listing, and how many zones each player is from your dungeon.
 - Posts in WoW's LookingForGroup channel show up too, without the channel cluttering your chat.
+- While your group fills, see who declined your invite or didn't answer it.
 - Right-click to whisper, invite or ask to join.
 
 ## In the group

@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## 0.38.1 (2026-12-11)
 
 ### Improved
 
@@ -15,6 +15,9 @@
   always for Living.
 - **Who left stays out:** someone who left your group is not invited again during that run, also when they queue
   again. Invite back still works, and a new group starts with a clean slate.
+
+The full list of changes is in
+[CHANGELOG.md](https://github.com/julianklumpers/wow-forever-groups/blob/main/CHANGELOG.md).
 
 ## 0.38.0 (2026-12-10)
 
