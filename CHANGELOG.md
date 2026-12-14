@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.38.2 (2026-12-14)
 
 - Removed: the waypoint to the entrance set by itself when the group is complete (`announce` in
   `wow/groupview.lua`); Waypoint to entrance still sets it. An entrance not known yet is still asked for then.

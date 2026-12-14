@@ -11,10 +11,10 @@ local WhatsNew = {}
 -- and changes the number of points in those RELEASES.md sections, so a
 -- release can't go out with last version's.
 WhatsNew.NOTES = {
-    version = "0.38.1",
-    covers = { "0.38.1", "0.38.0" },
-    date = "December 11, 2026",
-    changes = 10,
+    version = "0.38.2",
+    covers = { "0.38.2", "0.38.1", "0.38.0" },
+    date = "December 14, 2026",
+    changes = 12,
     new = {
         { "Item levels", "See the item level of everyone in your party and raid, and the raid's average. Leading "
             .. "a raid, the planner shows who joined on their spot." },
@@ -26,8 +26,10 @@ WhatsNew.NOTES = {
     improved = {
         { "Who declined", "While your group fills, Who is looking shows who declined your invite or didn't "
             .. "answer it. A new group starts with a clean slate." },
-        { "Joining a group", "Forever Groups tries longer to get you into an existing group before it starts its "
-            .. "own: 2 minutes as DPS, 1 minute as a tank or healer." },
+        { "Joining a group", "Forever Groups looks for an existing group for 1 minute with every role before it "
+            .. "starts its own." },
+        { "Waypoints only when you want them", "A complete group no longer replaces your waypoint, and nobody is "
+            .. "asked to share the entrance in party chat. Click Waypoint to entrance when you want it." },
     },
     fixed = {
         { "The Stockade for the Alliance", "It shows its levels and finds groups in WoW's Group Finder, like "

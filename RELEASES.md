@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## 0.38.2 (2026-12-14)
 
 ### Improved
 
@@ -8,6 +8,9 @@
 - **Waypoints only when you want them:** a complete group no longer replaces your waypoint with the dungeon's
   entrance, and Forever Groups no longer asks you to share the entrance in party chat. Click Waypoint to entrance
   when you want it.
+
+The full list of changes is in
+[CHANGELOG.md](https://github.com/julianklumpers/wow-forever-groups/blob/main/CHANGELOG.md).
 
 ## 0.38.1 (2026-12-11)
 
