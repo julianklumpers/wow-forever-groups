@@ -4,6 +4,9 @@
 
 - Removed: the waypoint to the entrance set by itself when the group is complete (`announce` in
   `wow/groupview.lua`); Waypoint to entrance still sets it. An entrance not known yet is still asked for then.
+- Removed: sharing the entrance in party chat: Run progress's "New players start outside. Share the entrance…" with
+  Share entrance waypoint, the quick tracker's Waypoint (`Entrances.shareWithParty` is gone). Waypoint to entrance
+  only sets your own waypoint.
 - Changed: a solo player looks for a group to join for 1 minute with every role (`JOIN_WINDOW`); the 2 minutes for
   DPS (`JOIN_WINDOW_DPS`) are gone. Groups listed in that minute are still asked.
 

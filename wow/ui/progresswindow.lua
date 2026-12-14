@@ -6,7 +6,7 @@ local L = ns.L
 -- drag to move it). Inside the dungeon of a run, while the main window is
 -- closed: "In group", while not everyone is inside the group (each member's
 -- class icon, green once inside, the player's gold; "2 of 5 inside the
--- dungeon" and Waypoint, which says the entrance in party chat), the bosses
+-- dungeon"), the bosses
 -- in two columns (killed ticked, "!" where the player's quests need one)
 -- and the player's quests (open ones with their objectives, then the ready
 -- ones with where to turn them in). Outside, only the quests, when unfolded:
@@ -278,22 +278,7 @@ local function layoutGroup(dungeon, members, inside, y)
     line:ClearAllPoints()
     line:SetPoint("TOPLEFT", PAD, y - 6)
     line:Show()
-    local button = pool("waypoint", function()
-        local b = DS:CreateButton(panel, "Waypoint", "secondary", nil, DS.size.smallButton)
-        b.label:SetFontObject(DS:GetFont("smallBold"))
-        DS:SetTextColor(b.label, "gold")
-        b:Fit()
-        b:SetScript("OnClick", function(self)
-            ns.Entrances.shareWithParty(self.dungeon)
-        end)
-        DS:Tooltip(b, "Waypoint", "Says the entrance in party chat, for those not inside yet.")
-        return b
-    end)
-    button.dungeon = dungeon
-    button:ClearAllPoints()
-    button:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PAD, y)
-    button:Show()
-    return y - 24 - 11
+    return y - 20 - 11
 end
 
 -- One of the five places while searching: the player and those found as

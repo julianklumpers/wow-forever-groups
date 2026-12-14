@@ -5,8 +5,9 @@
 ### Improved
 
 - **Joining a group:** Forever Groups looks for an existing group for 1 minute, also as DPS, before it starts its own.
-- **No waypoint by itself:** a complete group no longer replaces your waypoint with the dungeon's entrance. Click
-  Waypoint to entrance when you want it.
+- **Waypoints only when you want them:** a complete group no longer replaces your waypoint with the dungeon's
+  entrance, and Forever Groups no longer asks you to share the entrance in party chat. Click Waypoint to entrance
+  when you want it.
 
 ## 0.38.1 (2026-12-11)
 

@@ -184,8 +184,7 @@ function W.buildGroupPanel()
     end)
     panel.quests = quests
 
-    -- Run progress: the bosses down, and the entrance to share for the
-    -- players who come.
+    -- Run progress: the bosses down.
     local progress = panelBox(parent, "Run progress")
     progress.label = DS:Text(progress, "body", L["Bosses killed"])
     progress.label:SetPoint("TOPLEFT", progress.title, "BOTTOMLEFT", 0, -15)
@@ -194,16 +193,6 @@ function W.buildGroupPanel()
     progress.count:SetPoint("TOP", progress.label, "TOP", 0, 0)
     progress.count:SetPoint("RIGHT", progress, "RIGHT", -16, 0)
     progress.bars = {}
-    progress.text = DS:Text(progress, "small", L["New players start outside. Share the entrance so they can find "
-        .. "you quickly."])
-    progress.text:SetJustifyH("LEFT")
-    progress.text:SetWordWrap(true)
-    progress.share = DS:CreateButton(progress, "Share entrance waypoint", "secondary", 200, BUTTON_HEIGHT)
-    progress.share.label:SetFontObject(DS:GetFont("smallBold"))
-    DS:SetTextColor(progress.share.label, "gold")
-    progress.share:SetScript("OnClick", function()
-        ns.Entrances.shareWithParty(panel.dungeonId)
-    end)
     panel.progress = progress
 
     -- Left the group: who left during this run, each with Invite back.
@@ -648,13 +637,6 @@ local function paintProgress(progress, dungeon, x, y, width)
             bar:Hide()
         end
     end
-    progress.text:SetWidth(width - 31)
-    progress.text:ClearAllPoints()
-    progress.text:SetPoint("TOPLEFT", progress.label, "BOTTOMLEFT", 0, -26)
-    progress.share:SetWidth(width - 2 * 16)
-    progress.share:ClearAllPoints()
-    progress.share:SetPoint("BOTTOMLEFT", progress, "BOTTOMLEFT", 16, 16)
-    Widgets.setEnabled(progress.share, ns.Entrances.get(dungeon) ~= nil and IsInGroup())
     progress:Show()
 end
 

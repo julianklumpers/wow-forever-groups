@@ -452,21 +452,6 @@ describe("a group that goes in before it is full", function()
 end)
 
 describe("the window's small parts", function()
-    it("says the entrance in party chat in English on a German client", function()
-        local world = World.new()
-        local client = world:addClient("Solo Player", { level = 20, locale = "deDE" })
-        world:advance(30)
-        client.ns.Dungeons.localNames["5"] = "Die Todesminen"
-        client.ns.Entrances.shareWithParty("5")
-        local said
-        for _, w in ipairs(client.whispers) do
-            if w.chatType == "PARTY" then
-                said = w.text
-            end
-        end
-        assert.are.equal("Entrance of The Deadmines: ", string.sub(said, 1, 27))
-    end)
-
     it("leaves WoW's tooltip at its own size, also for something in the window", function()
         local world = World.new()
         local client = world:addClient("Solo Player", { level = 20 })

@@ -1013,7 +1013,7 @@ quest, each with { done, total, complete } or { turnedIn }). Inside the dungeon 
 (`db.progressExpanded == false`). Header: "Forever Groups", a green "In group" pill and a chevron that folds all of
 it in (`db.trackerFold.all`), a gold line under it. Group, only while not everyone is inside: each member's class
 icon in the places' order (ring green once inside by `GroupPlaces.of`, the player's gold), "2 of 5 inside the
-dungeon" and Waypoint (`Entrances.shareWithParty`). Bosses: "3 of 8 killed", a bar per main boss, the bosses in two
+dungeon". Bosses: "3 of 8 killed", a bar per main boss, the bosses in two
 columns (killed ticked and struck through, "!" where the player's quests need one). Quests ("2 active · 2 ready",
 folded in at the start of every run, group or search
 (`db.trackerFoldScope`, the same `scope` as its cross), unfolded by the player until the next): per open quest its title, its objectives in WoW's own words with their
@@ -1785,8 +1785,7 @@ searches after the filler started, so the one search covers the run's dungeon.
   composer's card (`W.paintWishCard`, square, with a strip "X left" at the bottom; a leaver of the place's role,
   else any), its class menu while not searching (`PartyCompose.setClasses` and `PartyLevels.noteStart`, as the
   old status cards did, or the wishes don't count for the filler). Under it Run progress (bosses from
-  `Run.bosses`, else `Run.current`; Share entrance waypoint: `Entrances.shareWithParty` says WoW's map pin link
-  of the waypoint in party chat, `C_Map.GetUserWaypointHyperlink`, else the entrance in words; the log says which)
+  `Run.bosses`, else `Run.current`; nothing asks to share the entrance, and nothing says it in party chat)
   and Left the group (3 rows; who is in the group is noted by unit, the player never by name, as `ns.selfName` comes only with the channel handshake after a /reload; the list is cleared whenever GroupView follows no group or a new one, `setContext`; Invite back: `Invites.send(name, "group")`, off while that invite is open). Footer:
   roles · dungeons · Leading, and in red "2 open · Healer, DPS · run in progress". Who is looking stays on the
   right. `/fg demo players-left` shows it.
