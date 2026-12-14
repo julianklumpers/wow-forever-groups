@@ -1366,8 +1366,7 @@ ask the group, as the player chose to join), nobody is asked and building starts
 invites never arrive at once; a leader asked automatically is not asked again for 5 min, one who said no for 15 min,
 also in a later queue or after a reload (`charDb.askedLeaders`, `charDb.refusedLeaders`, `Apply.rememberRefusal`;
 the questing, battleground and raid finders the same). It looks for a group to join for a while in all (the join
-window: 120 s for a DPS player, `JOIN_WINDOW_DPS`, 60 s with a tank or healer role ticked, `JOIN_WINDOW`, as a DPS
-player's own group still needs both), also with no group to ask at first: groups listed in that time are asked as
+window: 60 s, `JOIN_WINDOW`, for every role), also with no group to ask at first: groups listed in that time are asked as
 results come in (`Config.WAIT_FOR_NEW_GROUPS`; the test world turns it off for clients not made with
 `waitForGroups`, so tests not about joining build at once as before). Building without having asked anyone says "No
 group to join within N s" in the log (`Apply.wantsToBuild`, `Apply.tick`). With inviting listed players off (`noFill`) it never builds, so it
@@ -1662,10 +1661,11 @@ could take that place, else DPS, also before a search; kept while searching.
   step of its chain, `DungeonQuests.dungeonsOf`, e.g. a Shaman's "Elemental Aid" under "Shaman" for Razorfen Kraul;
   `wow/quests.lua`), as WoW's ? quest icon and the number (`cell.quests`). The same list feeds the group's Quests
   box, sharing, progress and the quick tracker.
-- **Group complete:** the leader's own notice, sound and waypoint, and one "Group complete for … Meet at the
+- **Group complete:** the leader's own notice and sound (no waypoint: that is the Waypoint to entrance button), and one "Group complete for … Meet at the
   entrance." in party chat (`partyComplete`); not that party line again when a replacement completes a group that was
   complete before (`announce(again)` in `wow/groupview.lua`: the party met already).
-- **Entrances:** when the group is complete a waypoint is set to the dungeon entrance, with directions, and each
+- **Entrances:** Waypoint to entrance sets a waypoint to the dungeon entrance, with directions (an entrance not
+  known yet is asked for on the channel when the group is complete), and each
   group slot shows how far that player is. Sources, in order: WoW's own dungeon pins
   (`C_EncounterJournal.GetDungeonEntrancesForMap`; Forever's client has none), the entrances copied into
   `core/dungeons.lua` from ForeverDungeonJournal (no runtime dependency), and for a dungeon with neither, the spot a

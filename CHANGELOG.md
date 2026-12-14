@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Removed: the waypoint to the entrance set by itself when the group is complete (`announce` in
+  `wow/groupview.lua`); Waypoint to entrance still sets it. An entrance not known yet is still asked for then.
+- Changed: a solo player looks for a group to join for 1 minute with every role (`JOIN_WINDOW`); the 2 minutes for
+  DPS (`JOIN_WINDOW_DPS`) are gone. Groups listed in that minute are still asked.
+
 ## 0.38.1 (2026-12-11)
 
 - Added: Who is looking shows who declined your invite this fill (a red "Declined" pill, the row faded) or let it run

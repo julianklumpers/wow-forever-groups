@@ -24,11 +24,9 @@ local ASK_TIMEOUT = 20
 local PROMISE_WAIT = 30
 -- How long an asked leader's whispers stay out of the chat.
 local REPLY_QUIET = 90
--- How long a player looks for a group to join before building their own:
--- a DPS player's own group still needs a tank and a healer, so they wait
--- longer. Groups listed in the meantime are asked too.
+-- How long a player looks for a group to join before building their own.
+-- Groups listed in the meantime are asked too.
 local JOIN_WINDOW = 60
-local JOIN_WINDOW_DPS = 120
 local ASK_SPACING = 2
 local INVITE_VALID = 60
 -- The Find group click searches a moment before the first tick sees us
@@ -234,11 +232,6 @@ function Apply.buildScore(entry)
     }).score
 end
 
-local function joinWindow(entry)
-    local roles = entry and entry.members[1] and entry.members[1].roles or ""
-    return roles:find("[TH]") and JOIN_WINDOW or JOIN_WINDOW_DPS
-end
-
 -- The next listed group to ask, or nil when none is left or building our
 -- own group suits clearly better than the best of them (Fill.clearlyBetter:
 -- otherwise the group is asked, as the player chose to join one); then true
@@ -306,7 +299,7 @@ function Apply.wantsToBuild()
         return false
     end
     local entry = ns.engine.myEntry
-    if seekingSince ~= nil and GetServerTime() - seekingSince >= joinWindow(entry) then
+    if seekingSince ~= nil and GetServerTime() - seekingSince >= JOIN_WINDOW then
         return true
     end
     if not freshResults() or GetTime() - lastAskAt < ASK_SPACING then
@@ -432,12 +425,12 @@ function Apply.tick()
     end
     seekingSince = seekingSince or GetServerTime()
     seekingStartedAt = seekingStartedAt or GetTime() - SEARCH_SLACK
-    if ns.Features.fill() and GetServerTime() - seekingSince >= joinWindow(ns.engine.myEntry) and not promised() then
+    if ns.Features.fill() and GetServerTime() - seekingSince >= JOIN_WINDOW and not promised() then
         if askCount() > 0 then
             Log.detail("No invite from the groups you asked; building your own group now.")
         elseif not seekingLogged then
             seekingLogged = true
-            Log.detail("No group to join within %d s; building your own group now.", joinWindow(ns.engine.myEntry))
+            Log.detail("No group to join within %d s; building your own group now.", JOIN_WINDOW)
         end
         dropAutomaticAsks()
         return
@@ -555,8 +548,7 @@ function Apply.summary()
     end
     local count = askCount()
     if count > 0 and seekingSince then
-        local window = joinWindow(ns.engine and ns.engine.myEntry)
-        return { asked = count, left = math.max(0, window - (GetServerTime() - seekingSince)) }
+        return { asked = count, left = math.max(0, JOIN_WINDOW - (GetServerTime() - seekingSince)) }
     end
     return nil
 end

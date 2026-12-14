@@ -1,5 +1,13 @@
 # Release notes
 
+## Unreleased
+
+### Improved
+
+- **Joining a group:** Forever Groups looks for an existing group for 1 minute, also as DPS, before it starts its own.
+- **No waypoint by itself:** a complete group no longer replaces your waypoint with the dungeon's entrance. Click
+  Waypoint to entrance when you want it.
+
 ## 0.38.1 (2026-12-11)
 
 ### Improved

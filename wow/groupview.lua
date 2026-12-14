@@ -363,7 +363,7 @@ local function announce(again)
     else
         Log.info("Your group for %s is complete.", dungeon)
     end
-    if not IsInInstance() and not ns.Entrances.setWaypoint(context.dungeon) then
+    if not IsInInstance() and not ns.Entrances.get(context.dungeon) then
         ns.Entrances.request(context.dungeon)
     end
     local lockdown = C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown()
