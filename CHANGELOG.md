@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.38.3 (2026-12-16)
 
 - Fixed: a Group Finder note on a group's card or a player's row in Who is looking went away at the next automatic
   refresh. WoW draws a note only while its listing is in WoW's latest search results, and the refresh's next search

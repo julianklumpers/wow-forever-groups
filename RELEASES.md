@@ -1,10 +1,13 @@
 # Release notes
 
-## Unreleased
+## 0.38.3 (2026-12-16)
 
 ### Fixed
 
 - **Notes stay:** a group's or player's note in Who is looking no longer disappears when the list refreshes by itself.
+
+The full list of changes is in
+[CHANGELOG.md](https://github.com/julianklumpers/wow-forever-groups/blob/main/CHANGELOG.md).
 
 ## 0.38.2 (2026-12-14)
 

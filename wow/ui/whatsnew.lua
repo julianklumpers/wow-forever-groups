@@ -11,10 +11,10 @@ local WhatsNew = {}
 -- and changes the number of points in those RELEASES.md sections, so a
 -- release can't go out with last version's.
 WhatsNew.NOTES = {
-    version = "0.38.2",
-    covers = { "0.38.2", "0.38.1", "0.38.0" },
-    date = "December 14, 2026",
-    changes = 12,
+    version = "0.38.3",
+    covers = { "0.38.3", "0.38.2", "0.38.1", "0.38.0" },
+    date = "December 16, 2026",
+    changes = 13,
     new = {
         { "Item levels", "See the item level of everyone in your party and raid, and the raid's average. Leading "
             .. "a raid, the planner shows who joined on their spot." },
@@ -34,9 +34,9 @@ WhatsNew.NOTES = {
     fixed = {
         { "The Stockade for the Alliance", "It shows its levels and finds groups in WoW's Group Finder, like "
             .. "every other dungeon." },
+        { "Notes stay", "A group's or player's note in Who is looking no longer disappears when the list "
+            .. "refreshes by itself." },
         { "Who left stays out", "Someone who left your group is not invited again during that run." },
-        { "Stratholme replacements", "A replacement is found for the wing your group is doing, not always for "
-            .. "Living." },
     },
 }
 
