@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: a Group Finder note on a group's card or a player's row in Who is looking went away at the next automatic
+  refresh. WoW draws a note only while its listing is in WoW's latest search results, and the refresh's next search
+  (the other dungeons, zones, raids) replaces those. Each listing's note now has a font string of its own
+  (`noteHolder`, `placeNote` in `wow/ui/queuewindow.lua`, kept by leader and listing id: the leader's chat post or
+  a later listing never shows it), set only while the note can be read (`LfgList.isCurrent`), and kept through
+  later searches while that listing is in the list. Should WoW draw a kept note as "Unknown" after all (measured on
+  the note's own frame, as the window has a scale of its own), it goes, as before. The tooltip still shows the note only from the latest results.
+
 ## 0.38.2 (2026-12-14)
 
 - Removed: the waypoint to the entrance set by itself when the group is complete (`announce` in

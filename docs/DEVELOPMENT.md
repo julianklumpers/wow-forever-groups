@@ -1589,7 +1589,14 @@ icon through `|A:classicon-<class>:14:14|a`, class, the leader's crown and name;
 (`LfgList.noteOf(listing)`, also for a solo player). WoW passes the note as a protected `|K...|k` string: shown as text by a
 font string or tooltip, but unreadable to addons, so it cannot be matched to quests. WoW resolves it from its current
 search results only (one kept from an older search showed as "Unknown"), so it is read at hover time, and only while
-the listing's id is in the latest results under the same leader; otherwise no note shows. An empty table shows only its caption and a line of
+the listing's id is in the latest results under the same leader (`LfgList.isCurrent`); otherwise no note shows.
+On a card or a player row the note is kept through later searches: each listing's note has a font string of its own
+on a holder frame (`noteHolder`, per kind "card"/"row", keyed by leader and listing id, `noteKey`: a result id alone
+may be another leader's after a new search, and the leader's chat post or later listing is another listing), set
+only while `isCurrent`, and moved onto the card or row showing it (`placeNote`); its text is never set again while
+stale, as that would draw "Unknown". A kept note whose width matches WoW's "Unknown" (`UNKNOWNOBJECT`/`UNKNOWN`,
+measured by a hidden font string on the same holder, as the window has a scale of its own) goes, and so do the
+notes of listings no longer in the list painted (`forgetNotes`). Not checked in game yet that a font string keeps a stale note as drawn. An empty table shows only its caption and a line of
 text, without column headers. Each table folds (its caption is a +/- button) to one line with a summary ("5 tanks,
 16 DPS", "12 need DPS"). Both tables are open by default; a fold the player sets is kept in `db.queueFold`
 (`{ groups, players }`), also when they switch between joining and leading. A click

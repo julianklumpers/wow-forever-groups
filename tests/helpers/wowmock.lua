@@ -1101,6 +1101,9 @@ local function buildEnv(world, client)
     function methods.GetParent(widget)
         return widget.parent
     end
+    function methods.SetParent(widget, parent)
+        widget.parent = parent
+    end
     function methods.SetupMenu(widget, generator)
         widget.menuGenerator = generator
     end

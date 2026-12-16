@@ -208,6 +208,64 @@ describe("Who is looking", function()
         assert.are.same({ "Both Player addon", "Listed Only finder" }, rows)
     end)
 
+    it("keeps a group's note on its card through a later search that leaves its listing out", function()
+        local world = World.new()
+        world:listGroup("Group Lead", 799, { T = 0, H = 0, D = 2 })
+        world.listings[#world.listings].comment = "|Kq1|k"
+        world:list("Other Dps", "D", 796)
+        local client = world:addClient("Look Player", { level = 20 })
+        world:advance(30)
+        client:slash("/dq")
+        client:click("CheckButton", "Healer")
+        client:press("W")
+        world:advance(1)
+        client.ns.QueueWindow.showTab("groups")
+        local note = client:findText("^|Kq1|k$")
+        assert.is_not_nil(note)
+        note.SetText = function()
+            error("a note WoW no longer has in its results was set again; it would show as Unknown")
+        end
+        client.inClick = true
+        client.env.C_LFGList.Search(2, 0, 0, nil, false, nil, { 796 })
+        client.inClick = false
+        world:advance(1)
+        local lead = client:groupCard("Group Lead")
+        assert.is_false(client.ns.LfgList.isCurrent(lead.item.group))
+        client.ns.QueueWindow.refresh()
+        assert.are.equal(note, client:findText("^|Kq1|k$"))
+        note.text = "Unknown"
+        client.ns.QueueWindow.refresh()
+        assert.is_nil(client:findText("^Unknown$"))
+        assert.is_false(client:groupCard("Group Lead").noteIcon.shown)
+    end)
+
+    it("shows no Group Finder note on the leader's chat post once their listing is gone", function()
+        local world = World.new()
+        local id = world:listGroup("Group Lead", 799, { T = 0, H = 1, D = 2 })
+        world.listings[id].comment = "|Kq1|k"
+        local client = world:addClient("Look Player", { level = 20 })
+        world:advance(30)
+        client:slash("/dq")
+        client:click("CheckButton", "Healer")
+        client:press("W")
+        world:advance(1)
+        client.ns.QueueWindow.showTab("groups")
+        assert.is_not_nil(client:findText("^|Kq1|k$"))
+        client.guids["Player-1-Group Lead"] = "MAGE"
+        client:fire("CHAT_MSG_CHANNEL", "LFM Deadmines need heal", "Group Lead", "", "4. LookingForGroup 31", "", "",
+            26, 4, "LookingForGroup 31", 0, 1, "Player-1-Group Lead")
+        world.listings[id].language = "koKR"
+        for _ = 1, 4 do
+            client:press("W")
+            world:advance(15)
+        end
+        client.ns.QueueWindow.refresh()
+        local card = client:groupCard("Group Lead")
+        assert.are.equal("chat", card.item.source)
+        assert.is_nil(client:findText("^|Kq1|k$"))
+        assert.is_false(card.noteIcon.shown)
+    end)
+
     it("shows a party's wished classes under Needs on its card, its other places by role", function()
         local world = World.new()
         local client = world:addClient("Look Player", { level = 20, atlases = { ["classicon-mage"] = true } })

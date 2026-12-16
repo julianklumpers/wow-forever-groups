@@ -1,5 +1,11 @@
 # Release notes
 
+## Unreleased
+
+### Fixed
+
+- **Notes stay:** a group's or player's note in Who is looking no longer disappears when the list refreshes by itself.
+
 ## 0.38.2 (2026-12-14)
 
 ### Improved

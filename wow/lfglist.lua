@@ -1759,13 +1759,27 @@ end
 -- (|K...|k): shown by a tooltip or font string but unreadable to addons, and
 -- WoW resolves it from its current results only. Kept from an older search
 -- it shows as "Unknown", so it is read afresh from the current results.
-function LfgList.noteOf(listing)
+local function currentInfo(listing)
     local id = listing and listing.id
     if id == nil or not resultSet.ids[id] then
         return nil
     end
     local info = call("GetSearchResultInfo", id)
     if type(info) ~= "table" or isSecret(info.leaderName) or info.leaderName ~= listing.name then
+        return nil
+    end
+    return info
+end
+
+-- Whether the listing is in WoW's current results under the same leader:
+-- then noteOf says whether it has a note now.
+function LfgList.isCurrent(listing)
+    return currentInfo(listing) ~= nil
+end
+
+function LfgList.noteOf(listing)
+    local info = currentInfo(listing)
+    if not info then
         return nil
     end
     local comment = info.comment

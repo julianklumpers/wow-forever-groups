@@ -615,6 +615,118 @@ local SOURCES = {
 }
 local EXPECTED = { T = 1, H = 1, D = 3 }
 
+-- Group Finder notes on cards and rows. WoW draws a note (a protected
+-- |K...|k string) only while its listing is in WoW's latest search results,
+-- and the next search (the other dungeons, zones, raids) replaces those: set
+-- again after that, it shows as "Unknown". A font string keeps what it drew
+-- as long as its text isn't set again, so each leader's note gets one of its
+-- own (on a holder frame, moved to the card or row showing them), set only
+-- while the note can be read. Should WoW still redraw it as "Unknown", its
+-- width gives it away and it goes. That word is measured on the holder
+-- itself: the window has a scale of its own, and widths differ by scale.
+local NOTE_HEIGHT = 14
+local keptNotes = { card = {}, row = {} }
+local freeNotes = { card = {}, row = {} }
+
+local function looksUnknown(holder)
+    local width = holder.text:GetStringWidth() or 0
+    for _, text in ipairs({ _G.UNKNOWNOBJECT or "Unknown", _G.UNKNOWN or "Unknown" }) do
+        holder.measure:SetText(text)
+        if math.abs(width - (holder.measure:GetStringWidth() or -1)) < 0.5 then
+            return true
+        end
+    end
+    return false
+end
+
+-- A note kept belongs to that listing (a leader's later listing or chat
+-- post is another), and a result id alone may be another leader's after a
+-- new search.
+local function noteKey(listing)
+    return listing and listing.name and listing.id ~= nil and (listing.name .. "#" .. tostring(listing.id)) or nil
+end
+
+local function releaseNote(kind, key)
+    local holder = keptNotes[kind][key]
+    if holder then
+        keptNotes[kind][key] = nil
+        holder.owner = nil
+        holder:Hide()
+        freeNotes[kind][#freeNotes[kind] + 1] = holder
+    end
+end
+
+-- The holder of this listing's note, its text set afresh when WoW can read
+-- it now; nil when there is no note to show.
+local function noteHolder(kind, listing, width)
+    local key = noteKey(listing)
+    if not key then
+        return nil
+    end
+    local holder = keptNotes[kind][key]
+    if ns.LfgList.isCurrent(listing) then
+        local note = ns.LfgList.noteOf(listing)
+        if not note then
+            releaseNote(kind, key)
+            return nil
+        end
+        if not holder then
+            holder = table.remove(freeNotes[kind])
+            if not holder then
+                holder = CreateFrame("Frame", nil, UIParent)
+                holder:SetSize(width, NOTE_HEIGHT)
+                holder.text = ns.DS:Text(holder, "note", "")
+                holder.text:SetPoint("LEFT")
+                holder.text:SetWidth(width)
+                holder.text:SetJustifyH("LEFT")
+                holder.text:SetWordWrap(false)
+                holder.measure = ns.DS:Text(holder, "note", "")
+                holder.measure:Hide()
+            end
+            keptNotes[kind][key] = holder
+        end
+        holder.text:SetText(note)
+    elseif holder and looksUnknown(holder) then
+        releaseNote(kind, key)
+        return nil
+    end
+    return holder
+end
+
+-- Shows that holder on owner (a card or row) at the anchor given, and takes
+-- away the one owner showed before.
+local function placeNote(owner, holder, point, relative, relativePoint, x, y)
+    local before = owner.noteHolder
+    if before and before ~= holder and before.owner == owner then
+        before.owner = nil
+        before:Hide()
+    end
+    owner.noteHolder = holder
+    if holder then
+        holder.owner = owner
+        holder:SetParent(owner)
+        holder:ClearAllPoints()
+        holder:SetPoint(point, relative, relativePoint, x, y)
+        holder:Show()
+    end
+end
+
+-- Notes of listings no longer in the list painted go.
+local function forgetNotes(kind, items)
+    local listed = {}
+    for _, item in ipairs(items) do
+        local key = noteKey(item.group or item.listing)
+        if key then
+            listed[key] = true
+        end
+    end
+    for key in pairs(keptNotes[kind]) do
+        if not listed[key] then
+            releaseNote(kind, key)
+        end
+    end
+end
+
 -- How a table is sorted: each table keeps its own column and order, until
 -- the game is closed or reloaded.
 local sorts = {}
@@ -791,11 +903,6 @@ local function buildPlayerRow(list, i)
     DS:SetTextColor(row.time, "textDim")
     row.time:SetJustifyH("RIGHT")
     row.time:SetPoint("TOPRIGHT", row.top, "RIGHT", -28, -2)
-    row.note = DS:Text(row, "note", "")
-    row.note:SetPoint("TOPLEFT", row.sub, "BOTTOMLEFT", 0, -4)
-    row.note:SetWidth(INNER - 4 - 28 - DS.space.m - 28)
-    row.note:SetJustifyH("LEFT")
-    row.note:SetWordWrap(false)
     row:EnableMouse(true)
     -- The wheel over a row scrolls the list.
     row:EnableMouseWheel(true)
@@ -853,8 +960,11 @@ local function paintPills(owner, after, names, color, room)
     end
 end
 
+local ROW_NOTE_WIDTH = INNER - 4 - 28 - ns.DS.space.m - 28
+local CARD_NOTE_WIDTH = INNER - 10 - CARD_PAD - NOTE_ICON - 6 - 15
+
 local function playerNote(item)
-    return ns.LfgList.noteOf(item.group or item.listing)
+    return noteHolder("row", item.group or item.listing, ROW_NOTE_WIDTH)
 end
 
 local function playerRowHeight(item)
@@ -935,8 +1045,7 @@ local function paintPlayerRow(row, item)
     row.level:SetText(level and string.format(L["Lvl %s"], level) or "")
     row.time:SetText(item.time or "")
     local note = playerNote(item)
-    row.note:SetText(note or "")
-    row.note:SetShown(note ~= nil)
+    placeNote(row, note, "TOPLEFT", row.sub, "BOTTOMLEFT", 0, -4)
     row:SetHeight(PLAYER_HEIGHT + (note and NOTE_LINE or 0))
     local source = SOURCES[item.source]
     row.source:SetShown(source ~= nil)
@@ -993,11 +1102,6 @@ local function buildGroupCard(list)
     card.noteIcon:SetTexture(DS.assets.note)
     card.noteIcon:SetSize(NOTE_ICON, NOTE_ICON)
     card.noteIcon:SetVertexColor(DS:Color("goldMuted"))
-    card.note = DS:Text(card, "note", "")
-    card.note:SetPoint("LEFT", card.noteIcon, "RIGHT", 6, 0)
-    card.note:SetWidth(INNER - 10 - CARD_PAD - NOTE_ICON - 6 - 15)
-    card.note:SetJustifyH("LEFT")
-    card.note:SetWordWrap(false)
     local line = card:CreateTexture(nil, "BORDER")
     line:SetColorTexture(DS:Color("line"))
     line:SetHeight(1)
@@ -1183,12 +1287,11 @@ local function paintGroupCard(card, item, mine)
         card.needItems[i]:Hide()
     end
     card.needLabel:SetShown(shown > 0)
-    local note = ns.LfgList.noteOf(item.group or item.listing)
+    local note = noteHolder("card", item.group or item.listing, CARD_NOTE_WIDTH)
     card.noteIcon:ClearAllPoints()
     card.noteIcon:SetPoint("TOPLEFT", shown > 0 and card.needLabel or card.hasLabel, "BOTTOMLEFT", 0, -15)
     card.noteIcon:SetShown(note ~= nil)
-    card.note:SetText(note or "")
-    card.note:SetShown(note ~= nil)
+    placeNote(card, note, "LEFT", card.noteIcon, "RIGHT", 6, 0)
     card:SetHeight(CARD_HEIGHT - (shown > 0 and 0 or NEED_ROW) + (note and NOTE_ROW or 0))
     card.needsYou:SetShown(needsYou)
     local level = item.levelText or (item.level and tostring(item.level))
@@ -1968,6 +2071,7 @@ end
 local function paintList(items, empty)
     local list = sections.list
     local groups = sections.tab == "groups"
+    forgetNotes(groups and "card" or "row", items)
     sections.cardScroll:SetShown(groups)
     -- Only the list shown takes the mouse wheel.
     list:EnableMouseWheel(not groups)
