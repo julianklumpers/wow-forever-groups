@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## 0.39.0 (2026-12-24)
 
 ### New
 
@@ -11,6 +11,9 @@
 
 - **Tanks stay tanks:** when someone leaves, your tank is no longer turned into a DPS while Forever Groups invites
   another tank.
+
+The full list of changes is in
+[CHANGELOG.md](https://github.com/julianklumpers/wow-forever-groups/blob/main/CHANGELOG.md).
 
 ## 0.38.3 (2026-12-16)
 

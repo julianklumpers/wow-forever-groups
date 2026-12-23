@@ -11,17 +11,17 @@ local WhatsNew = {}
 -- and changes the number of points in those RELEASES.md sections, so a
 -- release can't go out with last version's.
 WhatsNew.NOTES = {
-    version = "0.38.3",
-    covers = { "0.38.3", "0.38.2", "0.38.1", "0.38.0" },
-    date = "December 16, 2026",
-    changes = 13,
+    version = "0.39.0",
+    covers = { "0.39.0", "0.38.3", "0.38.2", "0.38.1", "0.38.0" },
+    date = "December 24, 2026",
+    changes = 15,
     new = {
+        { "Nearby only", "Leading a dungeon group, tick it next to Limit levels to invite only players in the "
+            .. "dungeon's zone or a zone next to it." },
         { "Item levels", "See the item level of everyone in your party and raid, and the raid's average. Leading "
             .. "a raid, the planner shows who joined on their spot." },
         { "LookingForGroup chat", "Groups and players posting in WoW's LookingForGroup channel show in Who is "
             .. "looking, and joining asks groups whose post wants your role. Your chat stays clean." },
-        { "More in Who is looking", "Each listing's note, how many zones a player is from your dungeon and the "
-            .. "zone a group's leader is in." },
     },
     improved = {
         { "Who declined", "While your group fills, Who is looking shows who declined your invite or didn't "
@@ -32,11 +32,12 @@ WhatsNew.NOTES = {
             .. "asked to share the entrance in party chat. Click Waypoint to entrance when you want it." },
     },
     fixed = {
+        { "Tanks stay tanks", "When someone leaves, your tank is no longer turned into a DPS while Forever Groups "
+            .. "invites another tank." },
         { "The Stockade for the Alliance", "It shows its levels and finds groups in WoW's Group Finder, like "
             .. "every other dungeon." },
         { "Notes stay", "A group's or player's note in Who is looking no longer disappears when the list "
             .. "refreshes by itself." },
-        { "Who left stays out", "Someone who left your group is not invited again during that run." },
     },
 }
 

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.39.0 (2026-12-24)
 
 - Added: "Nearby only" on the Dungeons tab while you lead, on the Limit levels line, right of the levels after a
   thin line (also on the party's title line while composing; `paintNear` in `wow/ui/window/levels.lua`,
