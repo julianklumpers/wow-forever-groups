@@ -100,7 +100,26 @@ local function zoneWait(listing, dungeon)
     return ns.Zones.waitLeft(steps, most, state.startedAt, state.startedAt, now), steps
 end
 
+-- With "Nearby only" (charDb.nearOnly, beside the level limit while
+-- the player builds the group, and counting as it does) a listed player
+-- further than NEAR_STEPS zones from the dungeon, on another continent or
+-- whose zone WoW does not tell is never invited, and no further zone opens up
+-- over time. No limit while the dungeon's place on the map is not known.
+local NEAR_STEPS = 1
+
+function Filler.tooFar(listing, dungeon)
+    if not ns.charDb.nearOnly or not ns.PartyLevels.wishesCount("dungeons") or not dungeon
+        or select(2, ns.ZoneMap.distance(dungeon)) == nil then
+        return false
+    end
+    local steps = ns.ZoneMap.areaDistance(dungeon, listing.area)
+    return steps == nil or steps > NEAR_STEPS
+end
+
 function Filler.zoneHeld(listing, dungeon)
+    if Filler.tooFar(listing, dungeon) then
+        return true
+    end
     local left = zoneWait(listing, dungeon)
     return left ~= nil and left > 0
 end
@@ -184,7 +203,8 @@ local function skipOpts()
         ranges[id] = rangeOf(id)
     end
     return { dungeons = dungeons, ranges = ranges, exclude = state.exclude, places = Filler.freePlaces(),
-        levels = ns.PartyLevels.rules("dungeons"), avoid = Filler.avoidClasses(), held = Filler.zoneHeld }
+        levels = ns.PartyLevels.rules("dungeons"), avoid = Filler.avoidClasses(), far = Filler.tooFar,
+        held = Filler.zoneHeld }
 end
 
 -- The held player for a role who waits least: " [Duskwood, 3 zones away,
@@ -234,11 +254,12 @@ local function whyNobody(open, all, listings)
                 add(why.class, "of a class your class choices leave out")
                 add(why.variety, string.format("of a class your group has in that role or twice, for %d s more",
                     Filler.varietyLeft(letter)))
+                add(why.far, "further than 1 zone from the dungeon or zone not known (Nearby only)")
                 add(why.held, "further from the dungeon, waiting a little for someone closer"
                     .. soonestHeld(listings, opts, letter))
                 add(style, "of another playstyle")
-                add(why.listed - why.excluded - why.level - why.limit - why.class - why.variety - why.held,
-                    "picked for another role")
+                add(why.listed - why.excluded - why.level - why.limit - why.class - why.variety - why.far
+                    - why.held, "picked for another role")
                 lines[#lines + 1] = string.format("%s: %d listed (%s)", Widgets.ROLE_NAMES[letter], total,
                     table.concat(reasons, ", "))
             end
@@ -682,11 +703,12 @@ function Filler.flexPick()
     return state and state.flex or "H"
 end
 
--- The listed players who would fit a place still open but wait, being
--- further from the dungeon, for someone closer (after the filler's last
--- look): { [name] = { role, left (seconds), steps (zones away, nil for
--- another continent) } }.
-function Filler.held()
+-- The listed players who would fit a place still open but are not invited
+-- for their distance to the dungeon (after the filler's last look), for one
+-- reason of Fill.reason: { [name] = { role, steps (zones away, nil for
+-- another continent or a zone not known), dungeon, left (seconds, "held"
+-- only) } }.
+local function keptAway(why)
     local found = {}
     local opts = state and state.unfilled and state.unfilled ~= "" and skipOpts()
     if not opts then
@@ -695,13 +717,26 @@ function Filler.held()
     for letter in string.gmatch(state.unfilled, ".") do
         for _, listing in ipairs(state.lastListings or {}) do
             local reason, dungeon = Fill.reason(listing, opts, letter)
-            if reason == "held" and not found[listing.name] then
+            if reason == why and not found[listing.name] then
                 local left, steps = zoneWait(listing, dungeon)
+                if why == "far" then
+                    steps = ns.ZoneMap.areaDistance(dungeon, listing.area)
+                end
                 found[listing.name] = { role = letter, left = left or 0, steps = steps, dungeon = dungeon }
             end
         end
     end
     return found
+end
+
+-- Those who wait, further from the dungeon, for someone closer.
+function Filler.held()
+    return keptAway("held")
+end
+
+-- Those never invited under "Nearby only".
+function Filler.tooFarListed()
+    return keptAway("far")
 end
 
 -- Players who declined their invite this fill, or let it run out (or

@@ -429,19 +429,23 @@ function RoleSync.apply()
             end
         elseif type(UnitSetRole) == "function" and canSet(unit) and attempts[name] < MAX_ATTEMPTS then
             trySet(name, unit, role, now)
-        elseif current and attempts[name] >= MAX_ATTEMPTS and (name ~= me() or ownChoice(name, current))
-            and not hasRoom(name, current, units) then
-            -- A role the group has no room for (a fourth DPS) is never
-            -- taken over: try again a little later.
-            Log.debug("WoW never took %s for %s in %d tries (%s); keeping %s, the group has no room for %s, "
-                .. "trying again in %d s", WOW_ROLES[role], name, MAX_ATTEMPTS, unitState(unit), WOW_ROLES[role],
-                WOW_ROLES[current], HOLD_RETRY)
+        elseif current and attempts[name] >= MAX_ATTEMPTS and (name ~= me() or (ownChoice(name, current)
+            and not hasRoom(name, current, units))) then
+            -- A member's role WoW shows is their spec's, not the one they
+            -- play (a Retribution paladin who tanks shows DPS), so it is
+            -- never taken over: once a DPS left, that made the group's tank
+            -- a DPS and looked for another tank. Neither is the player's own
+            -- choice the group has no room for. Try again a little later.
+            Log.debug("WoW never took %s for %s in %d tries (%s); keeping %s, %s, trying again in %d s",
+                WOW_ROLES[role], name, MAX_ATTEMPTS, unitState(unit), WOW_ROLES[role], name ~= me()
+                and "the role they were taken for" or ("the group has no room for " .. WOW_ROLES[current]),
+                HOLD_RETRY)
             attempts[name], attemptedAt[name] = 0, nil
             holdUntil[name] = now + HOLD_RETRY
             retryLater(HOLD_RETRY)
-        elseif current and attempts[name] >= MAX_ATTEMPTS and (name ~= me() or ownChoice(name, current)) then
-            -- The role could not be set: a party member plays the one they
-            -- have.
+        elseif current and attempts[name] >= MAX_ATTEMPTS and ownChoice(name, current) then
+            -- The player's own role could not be set: they play the one
+            -- they have, as they ticked it.
             Log.debug("WoW never took %s for %s in %d tries (%s)", WOW_ROLES[role], name, MAX_ATTEMPTS,
                 unitState(unit))
             settled[name] = true

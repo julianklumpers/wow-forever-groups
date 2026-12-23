@@ -76,17 +76,44 @@ function W.buildLevels()
     ui.levelsDivider:SetSize(1, 19)
     ui.levelsDivider:SetColorTexture(ns.DS:Color("lineStrong"))
     ui.levelsDivider:Hide()
+    -- "Nearby only" on the same line, Dungeons tab only (wow/filler.lua's
+    -- Filler.tooFar), after a thin line of its own.
+    ui.nearToggle = Widgets.check(W.content, "Nearby only", function(self)
+        ns.charDb.nearOnly = self:GetChecked() and true or nil
+        ns.Window.refresh()
+    end)
+    ui.nearToggle:SetSize(23, 23)
+    ui.nearDivider = W.content:CreateTexture(nil, "ARTWORK")
+    ui.nearDivider:SetSize(1, 19)
+    ui.nearDivider:SetColorTexture(ns.DS:Color("lineStrong"))
+    Widgets.tooltip(ui.nearToggle, "Nearby only", "Only players in the dungeon's zone or a zone "
+        .. "bordering it are invited from WoW's Group Finder: nobody further away, on another continent or whose "
+        .. "zone WoW doesn't show, and it doesn't widen to zones further away over time. Players who whisper you "
+        .. "or apply to your group are still invited. Your group may take longer to fill.")
     W.hideLevels()
 end
 
+-- The level limit and "Nearby only" go together: shown while the player
+-- builds the group.
 function W.hideLevels()
     if not ui.levelsToggle then
         return
     end
     for _, widget in ipairs({ ui.levelsToggle, ui.levelsFrom, ui.levelsMin, ui.levelsTo, ui.levelsMax,
-        ui.levelsWarning, ui.levelsDivider }) do
+        ui.levelsWarning, ui.levelsDivider, ui.nearToggle, ui.nearDivider }) do
         widget:Hide()
     end
+end
+
+local function paintNear(tab)
+    local shown = tab == "dungeons"
+    ui.nearToggle:SetShown(shown)
+    ui.nearDivider:SetShown(shown)
+    if shown then
+        ui.nearToggle:SetChecked(ns.charDb.nearOnly == true)
+        Widgets.setEnabled(ui.nearToggle, not W.locked(tab))
+    end
+    return shown
 end
 
 local function boxText(level)
@@ -132,10 +159,19 @@ function W.layoutLevelsInline(y, tab)
     ui.levelsAnchor:ClearAllPoints()
     ui.levelsAnchor:SetPoint("RIGHT", W.content, "TOPRIGHT", W.RIGHT_OFFSET, middle)
     local after = ui.levelsAnchor
+    if paintNear(tab) then
+        ui.nearToggle:ClearAllPoints()
+        ui.nearToggle:SetPoint("RIGHT", ui.levelsAnchor, "RIGHT",
+            -(math.ceil(ui.nearToggle.label:GetStringWidth() or 60) + 1), 0)
+        ui.nearDivider:ClearAllPoints()
+        ui.nearDivider:SetPoint("RIGHT", ui.nearToggle, "LEFT", -10, 0)
+        after = ui.nearDivider
+    end
     if on then
         paintBoxes(tab)
         ui.levelsMax:ClearAllPoints()
-        ui.levelsMax:SetPoint("RIGHT", ui.levelsAnchor, "RIGHT", 0, 0)
+        ui.levelsMax:SetPoint("RIGHT", after, after == ui.levelsAnchor and "RIGHT" or "LEFT",
+            after == ui.levelsAnchor and 0 or -10, 0)
         ui.levelsTo:ClearAllPoints()
         ui.levelsTo:SetPoint("RIGHT", ui.levelsMax, "LEFT", -8, 0)
         ui.levelsMin:ClearAllPoints()
@@ -190,6 +226,16 @@ function W.layoutLevels(y, tab, dungeonIds)
         widget:SetShown(on)
     end
     ui.levelsWarning:Hide()
+    if paintNear(tab) then
+        ui.nearDivider:ClearAllPoints()
+        if on then
+            ui.nearDivider:SetPoint("LEFT", ui.levelsMax, "RIGHT", 10, 0)
+        else
+            ui.nearDivider:SetPoint("LEFT", ui.levelsToggle.label, "RIGHT", 10, 0)
+        end
+        ui.nearToggle:ClearAllPoints()
+        ui.nearToggle:SetPoint("LEFT", ui.nearDivider, "RIGHT", 10, 0)
+    end
     if not on then
         return y - 26
     end

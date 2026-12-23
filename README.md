@@ -36,6 +36,7 @@ people use it, though, the faster groups form.
 - **Join or lead**: join a group, or lead one and choose the classes and levels you want.
 - **A note on your listing**: tell the Group Finder what you're after ("MS > OS", the quest you're doing).
 - **Good groups, not just fast ones**: a mix of classes, players close to the dungeon and close to your level.
+  Leading, tick "Nearby only" to invite only players close to the dungeon.
 - **Who is looking**: see who's searching for the same dungeons, and whisper, invite or ask to join with a
   right-click. Each player shows how many zones they are from your dungeon (a coloured location pin), and each group where its leader is. Groups
   and players show the note on their Group Finder listing. While your group fills, a player who declined your

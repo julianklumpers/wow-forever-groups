@@ -1,5 +1,17 @@
 # Release notes
 
+## Unreleased
+
+### New
+
+- **Nearby only:** leading a dungeon group, tick it next to Limit levels and Forever Groups only invites
+  players in the dungeon's zone or a zone next to it.
+
+### Fixed
+
+- **Tanks stay tanks:** when someone leaves, your tank is no longer turned into a DPS while Forever Groups invites
+  another tank.
+
 ## 0.38.3 (2026-12-16)
 
 ### Fixed

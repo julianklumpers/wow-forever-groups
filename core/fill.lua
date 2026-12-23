@@ -223,12 +223,12 @@ end
 
 -- Why the solo players listed in a role for one of the dungeons were not
 -- picked, for the log. opts: dungeons ({ ids }), ranges ({ [id] = range }),
--- exclude, levels, places, avoid, held. Returns { listed, excluded, level,
--- limit, class, variety, held }
+-- exclude, levels, places, avoid, far, held. Returns { listed, excluded,
+-- level, limit, class, variety, far, held }
 -- (a player counts for the first reason only).
 -- Why one solo player listed in a role for one of the dungeons is not
 -- picked (opts as for Fill.skipped): "excluded", "level", "limit", "class",
--- "variety", "held" or "fits", and the dungeon they are listed for; nil when
+-- "variety", "far", "held" or "fits", and the dungeon they are listed for; nil when
 -- not listed in that role for any of them.
 function Fill.reason(listing, opts, role)
     local dungeon, inRange
@@ -251,6 +251,8 @@ function Fill.reason(listing, opts, role)
         return "class", dungeon
     elseif Fill.avoided(opts.avoid, {}, listing.classToken, role) then
         return "variety", dungeon
+    elseif opts.far and opts.far(listing, dungeon) then
+        return "far", dungeon
     elseif opts.held and opts.held(listing, dungeon) then
         return "held", dungeon
     end
@@ -258,7 +260,7 @@ function Fill.reason(listing, opts, role)
 end
 
 function Fill.skipped(listings, opts, role)
-    local why = { listed = 0, excluded = 0, level = 0, limit = 0, class = 0, variety = 0, held = 0 }
+    local why = { listed = 0, excluded = 0, level = 0, limit = 0, class = 0, variety = 0, far = 0, held = 0 }
     for _, listing in ipairs(listings) do
         local reason = Fill.reason(listing, opts, role)
         if reason then

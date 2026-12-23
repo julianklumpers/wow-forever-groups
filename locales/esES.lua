@@ -1075,4 +1075,8 @@ ns.Locale.add({ "esES", "esMX" }, {
     ["reserved"] = "reservado",
     ["rolled %d"] = "sacó %d",
     ["you hand it out"] = "tú la repartes",
+    ["Too far"] = "Demasiado lejos",
+    ["Nearby only"] = "Solo cercanos",
+    ["Only players in the dungeon's zone or a zone bordering it are invited from WoW's Group Finder: nobody further away, on another continent or whose zone WoW doesn't show, and it doesn't widen to zones further away over time. Players who whisper you or apply to your group are still invited. Your group may take longer to fill."] = "Del Buscador de grupos de WoW solo se invita a jugadores en la zona de la mazmorra o en una zona vecina: a nadie más lejos, en otro continente o cuya zona WoW no muestra, y la búsqueda no se amplía a zonas más lejanas con el tiempo. Los jugadores que te susurran o se apuntan a tu grupo siguen recibiendo invitación. Tu grupo puede tardar más en llenarse.",
+    ["More than 1 zone from %s, or the zone isn't known: not invited (Nearby only)."] = "A más de 1 zona de %s, o zona desconocida: no se invita (Solo cercanos).",
 })

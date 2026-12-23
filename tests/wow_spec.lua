@@ -1180,8 +1180,8 @@ describe("A queue update the queue refuses", function()
         leader:click("CheckButton", "Tank")
         leader:click("Button", "CREATE GROUP")
         world:advance(2)
-        leader.rolesIgnored = { ["Friend Person"] = true }
         leader.roles["Friend Person"] = "TANK"
+        leader:fire("ROLE_CHANGED_INFORM", "Friend Person", "Tanky Mctank", "DAMAGER", "TANK")
         for _ = 1, 4 do
             leader:fire("ROLE_CHANGED_INFORM")
             leader:fire("GROUP_ROSTER_UPDATE")
@@ -1194,14 +1194,13 @@ describe("A queue update the queue refuses", function()
         assert.are.equal(1, count)
         leader:slash("/dq leave")
         world:advance(1)
-        leader.rolesIgnored = {}
         leader.roles["Friend Person"] = "DAMAGER"
         leader.ns.RoleSync.forget("Friend Person")
         leader:click("Button", "CREATE GROUP")
         world:advance(2)
         assert.is_not_nil(leader.ns.engine.myEntry)
-        leader.rolesIgnored = { ["Friend Person"] = true }
         leader.roles["Friend Person"] = "TANK"
+        leader:fire("ROLE_CHANGED_INFORM", "Friend Person", "Tanky Mctank", "DAMAGER", "TANK")
         for _ = 1, 4 do
             leader:fire("ROLE_CHANGED_INFORM")
             leader:fire("GROUP_ROSTER_UPDATE")

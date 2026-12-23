@@ -1157,6 +1157,19 @@ search's start, also for a player who listed later: a group that searched that l
 time (`Filler`'s `zoneWait`; `Fill.pick`'s `held`, `Filler.zoneHeld`; the log counts them and names the one who
 waits least: "further from the dungeon, waiting a little for someone closer [Duskwood, 3 zones away, for 20 s
 more]").
+With "Nearby only" (`charDb.nearOnly`, off by default; a tick box on the Limit levels line of the Dungeons tab
+while the player builds the group, right of the levels after a thin line, `paintNear` in
+`wow/ui/window/levels.lua` from `W.layoutLevels` and `W.layoutLevelsInline` (the party's title line while
+composing), hidden with the level limit by `W.hideLevels`; it counts as the level limit does,
+`PartyLevels.wishesCount("dungeons")`, so not for a search started with Join a group) the limit is hard: `Filler.tooFar`
+keeps out a listed player more than `NEAR_STEPS` (1) zones from the dungeon, on another continent or with no zone
+known (`ZoneMap.areaDistance` gives no steps), for good, so no further ring opens after `STEP_WAIT`; nothing is
+limited while the dungeon's place is not known (`ZoneMap.distance` gives no ring). `Filler.zoneHeld` holds them
+back in `Fill.pick`, and `Fill.reason` gives them "far" (before "held"), so the log says "further than 1 zone from
+the dungeon or zone not known (Nearby only)", `Filler.held()` leaves them out and
+`Filler.tooFarListed()` lists them for Who is looking's "Too far" pill. Players who whisper (`WhisperInvite`) or
+apply (`Listing.checkApplicants`, no zone in `GetApplicantMemberInfo`) are not limited, nor is the queue's
+matchmaker (no field for it on the wire; the queue gets no new work, Group Finder first).
 Each invite's log line says where the player was ("Invited X from the Group Finder as DPS (Durotar, 1 zone from the
 dungeon)", or the dungeon's own zone, another continent or off the map, distance or zone not known; `whereIs`).
 The window shows them too: `Filler.held()` (after the filler's last look, `state.unfilled`/`lastListings`, through
@@ -1300,13 +1313,17 @@ except for a role it set itself in the last `OWN_REPORT_WINDOW` seconds (`ownSet
 did not take is never reported, so it does not count longer), so its
 own set-back reported after the leader's change is not taken for one; on the member's own client `ROLE_CHANGED_INFORM`
 names the leader as the one who changed it, `onRoleChanged`, so it is not set back there either), and the filler then looks for the role that became
-free. A player who is not the leader (who cannot set others' roles) takes the member's role over at once, and so
-does the leader when WoW does not take the role it sets (3 tries, 2 s apart). WoW never says why: `UnitSetRole`
+free. A player who is not the leader (who cannot set others' roles) takes the member's role over at once. The
+leader never takes a member's role over when WoW does not take the role it sets (3 tries, 2 s apart): WoW on Forever
+shows the spec's role, not the role set (below), so a tank paladin without the Protection spec shows DPS; taken
+over, a DPS leaving made room for it and the group looked for another tank (reported 2026-12-23). The role is kept
+and the 3 tries start again after `HOLD_RETRY`; the player's own role is taken over only when they ticked it and
+the group has room for it. WoW never says why: `UnitSetRole`
 returns nothing and no event follows (seen 2026-12-02: a Protection warrior invited as tank stayed DPS through three
 tries, while another took it at once). So each try is logged with what might stop it (`unitState`: the role WoW has,
 in combat, online, visible, in range, dead, the roles `UnitGetAvailableRoles` allows; "n/a" where the client lacks
 the function, "?" where it gives nothing), any `UI_ERROR_MESSAGE` or system message in the second after it, and
-"WoW never took X for Y in 3 tries" before the role is taken over. `UnitSetRole` is restricted: from addon code WoW
+"WoW never took X for Y in 3 tries" (with "keeping X, the role they were taken for" for a member). `UnitSetRole` is restricted: from addon code WoW
 blocks it while the player is in combat (measured 2026-12-03 with `/fgp setrole` as leader in combat:
 `ADDON_ACTION_BLOCKED` with function `UNKNOWN()` fires inside the call, `pcall` returns ok, the role stays; by hand in
 the party frames it works, as that is Blizzard's secure code). The member's own combat does not matter. LFG Forever

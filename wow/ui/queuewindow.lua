@@ -878,7 +878,8 @@ local function buildPlayerRow(list, i)
     row.sub = DS:Text(row, "caption", "")
     row.sub:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -2)
     row.pills = {}
-    -- Fits an open place but waits, further from the dungeon: "Far · 0:20".
+    -- Fits an open place but waits, further from the dungeon: "Far · 0:20";
+    -- "Too far" when never invited (Nearby only).
     row.heldPill = DS:CreateTag(row, "", "levelHard")
     row.heldPill:Hide()
     row.declinedPill = DS:CreateTag(row, "", "danger")
@@ -1020,10 +1021,11 @@ local function paintPlayerRow(row, item)
         ns.DS:SetTextColor(row.where, where.tone)
         left, after = left + 3 + math.ceil(row.where:GetStringWidth() or 0), row.where
     end
-    local held = item.held
+    local held = item.held or item.tooFar
     row.heldPill:SetShown(held ~= nil)
     if held then
-        row.heldPill:SetText(string.format(L["Far · %s"], Widgets.formatTime(held.left)))
+        row.heldPill:SetText(item.tooFar and L["Too far"] or string.format(L["Far · %s"],
+            Widgets.formatTime(held.left)))
         row.heldPill:ClearAllPoints()
         row.heldPill:SetPoint("LEFT", after, "RIGHT", 6, 0)
         left = left + 6 + (row.heldPill:GetWidth() or 0)
@@ -1859,6 +1861,11 @@ function QueueWindow.showRowTooltip(row, item)
                 or string.format(L["Far from %s: Forever Groups waits %s more for someone closer, then invites "
                 .. "them."], name, wait), 1, 0.55, 0.24, true)
         end
+        local tooFar = item.tooFar
+        if tooFar then
+            GameTooltip:AddLine(string.format(L["More than 1 zone from %s, or the zone isn't known: not invited "
+                .. "(Nearby only)."], Dungeons.name(tooFar.dungeon)), 1, 0.55, 0.24, true)
+        end
         local turnedDown = item.turnedDown
         if turnedDown then
             local ago = Widgets.formatTime(GetTime() - turnedDown.at)
@@ -2281,9 +2288,11 @@ function QueueWindow.refresh()
     end
     local allPlayers = sorted(combined(solo, finder, leader), "players")
     local held = mode == "dungeons" and ns.Filler.held() or {}
+    local tooFar = mode == "dungeons" and ns.Filler.tooFarListed() or {}
     local turnedDown = mode == "dungeons" and ns.Filler.turnedDown() or {}
     for _, item in ipairs(allPlayers) do
         item.held = item.source == "finder" and held[item.player or item.name] or nil
+        item.tooFar = item.source == "finder" and tooFar[item.player or item.name] or nil
         item.turnedDown = item.source == "finder" and turnedDown[item.player or item.name] or nil
     end
     if paintQuiet() then

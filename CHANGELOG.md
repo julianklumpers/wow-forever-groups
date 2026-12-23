@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+- Added: "Nearby only" on the Dungeons tab while you lead, on the Limit levels line, right of the levels after a
+  thin line (also on the party's title line while composing; `paintNear` in `wow/ui/window/levels.lua`,
+  `charDb.nearOnly`, off by default; it counts as the level limit does, only for a search started as the builder). On, a
+  player listed in WoW's Group Finder is invited only from the dungeon's zone or a zone bordering it
+  (`Filler.tooFar`, `NEAR_STEPS` in `wow/filler.lua`): nobody further away, on another continent or whose zone WoW
+  doesn't show, and the 15 s a zone after which a player further away is invited anyway (`Zones.STEP_WAIT`) no longer
+  opens further zones. No limit while the dungeon's place on the map is not known. The log counts them as a reason
+  of their own (`Fill.reason` "far", "Nearby only"), Who is looking shows "Too far" on their row with the reason in the tooltip
+  (`Filler.tooFarListed`), and the open places don't say "inviting in". Whisperers and applicants are still invited
+  (their zone isn't known), and the queue's matchmaker is unchanged.
+- Fixed: a tank (a paladin tanking without the Protection spec) could become a DPS in Forever Groups once a DPS left
+  the group, and the leader's Forever Groups then set them to DPS and invited tanks. WoW on Forever shows a member's
+  spec role, not the role set, so a role WoW did not confirm (its report lost, or not sent again after the leader's
+  /reload) looked untaken; after three tries the shown role was taken over as soon as the group had room for it,
+  which the leaver made. A member's role is now never taken over: they keep the role they were taken for and the
+  tries start again after 15 s (`RoleSync.apply`, `wow/rolesync.lua`). Only the leader changing it in WoW's party
+  frames changes it. The player's own role is still taken over when they ticked it and the group has room.
+
 ## 0.38.3 (2026-12-16)
 
 - Fixed: a Group Finder note on a group's card or a player's row in Who is looking went away at the next automatic

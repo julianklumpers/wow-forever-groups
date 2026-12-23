@@ -1075,4 +1075,8 @@ ns.Locale.add({ "ruRU" }, {
     ["reserved"] = "резерв",
     ["rolled %d"] = "выбросил %d",
     ["you hand it out"] = "вы раздаёте",
+    ["Too far"] = "Слишком далеко",
+    ["Nearby only"] = "Только поблизости",
+    ["Only players in the dungeon's zone or a zone bordering it are invited from WoW's Group Finder: nobody further away, on another continent or whose zone WoW doesn't show, and it doesn't widen to zones further away over time. Players who whisper you or apply to your group are still invited. Your group may take longer to fill."] = "Из поиска группы WoW приглашаются только игроки в зоне подземелья или в соседней зоне: никого дальше, на другом континенте или чью зону WoW не показывает, и со временем поиск не расширяется на более далёкие зоны. Игроки, которые пишут вам шёпотом или подают заявку в вашу группу, по-прежнему приглашаются. Группа может собираться дольше.",
+    ["More than 1 zone from %s, or the zone isn't known: not invited (Nearby only)."] = "Дальше 1 зоны от %s или зона неизвестна: не приглашается (Только поблизости).",
 })
