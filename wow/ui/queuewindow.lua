@@ -41,6 +41,7 @@ end
 local function zonesOf(wanted, forLevel)
     local set, list = {}, {}
     local function add(zone)
+        zone = ns.LfgList.zoneName(zone)
         if zone and not set[zone] then
             set[zone] = true
             list[#list + 1] = zone
@@ -110,7 +111,8 @@ local function searchAttunementZones(age)
         return false
     end
     local set, list = zonesOf(QueueWindow.wantedQuests(), true)
-    for _, zone in ipairs(zones) do
+    for _, name in ipairs(zones) do
+        local zone = ns.LfgList.zoneName(name)
         if not set[zone] then
             set[zone], list[#list + 1] = true, zone
         end

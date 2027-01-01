@@ -86,6 +86,9 @@ local anySearchAt = -math.huge
 local version = 0
 local zoneCategory = CATEGORY_ZONES
 local zoneByActivity, activityByZone = {}, {}
+-- The Group Finder's own zone names by zoneKey, and the zones without an
+-- activity already logged.
+local zoneNameByKey, loggedNoActivity = {}, {}
 local zoneListings = {}
 -- The zones of the results we have from our own zone search.
 local resultZones = {}
@@ -1407,6 +1410,21 @@ function LfgList.search(part)
     return ok
 end
 
+-- A zone's name without a leading "The" and letter case: the Group Finder
+-- calls The Hinterlands "Hinterlands".
+local function zoneKey(zone)
+    return (string.gsub(string.lower(zone), "^the%s+", ""))
+end
+
+-- The Group Finder's name for a zone of the map or the quest log; the name
+-- itself when the Group Finder has none.
+function LfgList.zoneName(zone)
+    if not zone or activityByZone[zone] then
+        return zone
+    end
+    return zoneNameByKey[zoneKey(zone)] or zone
+end
+
 -- Searches the "Quests & Zones" category for these zone names; only from a
 -- click or key press.
 function LfgList.searchZones(zones)
@@ -1416,8 +1434,9 @@ function LfgList.searchZones(zones)
     local fn = C_LFGList and C_LFGList.Search
     local activities = {}
     for _, zone in ipairs(zones) do
-        if activityByZone[zone] then
-            activities[#activities + 1] = activityByZone[zone]
+        local activity = activityByZone[LfgList.zoneName(zone)]
+        if activity then
+            activities[#activities + 1] = activity
         end
     end
     if type(fn) ~= "function" or #activities == 0 or not ns.Features.groupFinder() or not roomToSearch() then
@@ -1426,7 +1445,7 @@ function LfgList.searchZones(zones)
     local record = { mine = true, kind = "zones", zones = {}, activities = activitySet(activities),
         undo = { searchedAt = zoneSearchedAt, anySearchAt = anySearchAt } }
     for _, zone in ipairs(zones) do
-        record.zones[zone] = true
+        record.zones[LfgList.zoneName(zone)] = true
     end
     zoneSearchedAt, anySearchAt = GetTime(), GetTime()
     local ok, err = send(fn, record, zoneCategory, 0, 0, languageFilter(), false, nil, activities)
@@ -1592,7 +1611,7 @@ end
 
 -- Whether the zone results we have cover this zone.
 function LfgList.zoneSearched(zone)
-    return zoneUpdatedAt ~= nil and resultZones[zone] == true
+    return zoneUpdatedAt ~= nil and resultZones[LfgList.zoneName(zone)] == true
 end
 
 function LfgList.secondsSinceZoneSearch()
@@ -1615,7 +1634,7 @@ function LfgList.zonesStale(zones, age)
         return true
     end
     for _, zone in ipairs(zones) do
-        if activityByZone[zone] and not LfgList.zoneSearched(zone) then
+        if activityByZone[LfgList.zoneName(zone)] and not LfgList.zoneSearched(zone) then
             return true
         end
     end
@@ -1646,7 +1665,12 @@ end
 
 function LfgList.zoneActivity(zone)
     zonesNeeded()
-    return activityByZone[zone]
+    local activity = activityByZone[LfgList.zoneName(zone)]
+    if not activity and zone and next(activityByZone) ~= nil and not loggedNoActivity[zone] then
+        loggedNoActivity[zone] = true
+        Log.debug("group finder has no activity for the zone %s", zone)
+    end
+    return activity
 end
 
 -- The zone activities of the "Quests & Zones" category, by zone name.
@@ -1667,6 +1691,7 @@ function LfgList.loadZones()
         if type(name) == "string" and not isSecret(name) then
             zoneByActivity[activity] = name
             activityByZone[name] = activity
+            zoneNameByKey[zoneKey(name)] = name
             local min, max = tonumber(info.minLevelSuggestion), tonumber(info.maxLevelSuggestion)
             if min and max and min > 0 and max >= min then
                 zoneLevels[name] = { min, max }
