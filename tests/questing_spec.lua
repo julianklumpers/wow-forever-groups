@@ -1429,6 +1429,70 @@ describe("the questing queue and WoW's Group Finder", function()
         assert.is_false(client.listed)
     end)
 
+    -- The Group Finder's activity for The Hinterlands is named "Hinterlands".
+    describe("in a zone the Group Finder names without \"The\"", function()
+        local HINTERLANDS = 9004
+
+        before_each(function()
+            World.ZONE_ACTIVITIES[HINTERLANDS], World.ZONE_LEVELS[HINTERLANDS] = "Hinterlands", { 30, 50 }
+        end)
+
+        after_each(function()
+            World.ZONE_ACTIVITIES[HINTERLANDS], World.ZONE_LEVELS[HINTERLANDS] = nil, nil
+        end)
+
+        local function hinterlander(world, leads)
+            local client = world:addClient("Solo Quester", { level = 48, questLog = {
+                { "The Hinterlands", true }, { "Saving Sharpbeak", false, 2994, GROUP, 5, level = 48 },
+            } })
+            world:advance(30)
+            client.ns.charDb.wantsLeadQuests = leads
+            client:slash("/dq")
+            client:click("Button", "Quests")
+            world:advance(6)
+            client:click("CheckButton", "Saving Sharpbeak")
+            client:click("CheckButton", "DPS")
+            return client
+        end
+
+        it("lists the group there", function()
+            local world = World.new()
+            local client = hinterlander(world, true)
+            client:click("Button", "CREATE GROUP")
+            world:advance(2)
+            client:press("W")
+            assert.is_true(client.listed)
+            assert.are.same({ HINTERLANDS }, client.listingArgs[1].activityIDs)
+        end)
+
+        it("searches it, and finds and asks the groups listed there", function()
+            local world = World.new()
+            world:listGroup("Hinter Lead", HINTERLANDS, { T = 0, H = 1, D = 2 }, 200)
+            world.listings[#world.listings].level = 48
+            local client = hinterlander(world)
+            local LfgList = client.ns.LfgList
+            client:click("Button", "FIND GROUP")
+            for _ = 1, 3 do
+                client:press("W")
+                world:advance(11)
+            end
+            assert.is_true(LfgList.zoneSearched("The Hinterlands"))
+            assert.is_false(LfgList.zonesStale({ "The Hinterlands" }, 1000))
+            assert.are.same({ "Hinter Lead" }, whispered(client, "could you invite me for .*%[Saving Sharpbeak%]"))
+        end)
+
+        it("counts a player who posts a quest there in the LookingForGroup channel", function()
+            local world = World.new()
+            local client = hinterlander(world)
+            local wanted = { ["2994-5"] = true }
+            local before = client.ns.QueueWindow.playersLooking(wanted, "quests")
+            client:fire("CHAT_MSG_CHANNEL", "Tank LFG |cffffff00|Hquest:2994:48|h[Saving Sharpbeak]|h|r", "Chat Tank",
+                "", "4. LookingForGroup 31", "", "", 26, 4, "LookingForGroup 31", 0, 1, "Player-1-00000001")
+            world:advance(3)
+            assert.are.equal(before + 1, client.ns.QueueWindow.playersLooking(wanted, "quests"))
+        end)
+    end)
+
     it("keeps the dungeon results when it searches the zones", function()
         local world = World.new()
         world:list("Dungeon Dps", "D", 799, 20, 500)

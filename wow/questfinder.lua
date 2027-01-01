@@ -69,6 +69,7 @@ local function pendingRoles()
 end
 
 local function hasZone(listing, zone)
+    zone = ns.LfgList.zoneName(zone)
     for _, name in ipairs(listing.zones or {}) do
         if name == zone then
             return true

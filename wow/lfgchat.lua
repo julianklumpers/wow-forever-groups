@@ -274,7 +274,7 @@ local function zonesOf(quests)
             end
         end
         local known = not zone and ns.GroupQuests.get(id)
-        zone = zone or (known and ns.Quests.mapName(known.zone))
+        zone = ns.LfgList.zoneName(zone or (known and ns.Quests.mapName(known.zone)))
         if zone and not seen[zone] then
             seen[zone] = true
             zones[#zones + 1] = zone
